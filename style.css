@@ -853,3 +853,15 @@ button.tts-mini-t{background:none;border:none;color:inherit;font:inherit;font-si
 [data-theme="dark"] #bibLire .bib-verset.actif::before,[data-theme="dark"] #bibLire .bib-verset.actif::after{background:linear-gradient(90deg,#6E521F 0%,#C9A25C 45%,#8A6A32 80%,#5A4118 100%);box-shadow:0 2px 6px rgba(0,0,0,.6);}
 [data-theme="dark"] #bibLire .bib-verset.actif sup{color:#FF8FA8;}
 [data-theme="dark"] #bibLire .bib-verset.actif .bib-xref{color:#8FD0F5;}
+
+/* ---------- Bible : tout l'écran de l'onglet (lecture, recherche, plans) en parchemin ----------
+   Seuls l'en-tête de l'application, la barre du bas et les boutons flottants gardent leurs couleurs.
+   Le fond de la page et les variables de couleur du contenu changent seulement quand l'onglet Bible est affiché (classe en-bible sur body). */
+body.en-bible{background:#F1E3BD;}
+body.en-bible .content{--cream:#F1E3BD;--paper:#EBDCAF;--card-bg:#FBF3DC;--line:rgba(120,85,30,.38);--ink:#3B2A14;--ink-soft:#6B5230;}
+body.en-bible #bibLire{background:transparent;border:0;box-shadow:none;padding:4px 2px;}
+body.en-bible .bib-res-ref{color:#8F1738;}
+body.en-bible .bib-progres>div{background:linear-gradient(90deg,#C9A227,#8F1738);}
+[data-theme="dark"] body.en-bible{background:#2A2012;}
+[data-theme="dark"] body.en-bible .content{--cream:#2A2012;--paper:#33281A;--card-bg:#33281A;--line:rgba(230,200,140,.28);--ink:#EADCC0;--ink-soft:#CDBB98;}
+[data-theme="dark"] body.en-bible .bib-res-ref{color:#F29AAE;}

@@ -1160,3 +1160,12 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.classList?.contains("vref")) e.target.click(); });
 window.AbbaVersets.lier = lier;
 window.AbbaVersets.lierTexte = (t) => lier(esc(t ?? ""), "ex");
+
+// Fond parchemin sur tout l'écran quand l'onglet Bible est affiché (quel que soit le chemin par lequel on y arrive)
+(function suivreOngletBible() {
+  const panneau = document.getElementById("panel-bible");
+  if (!panneau) return;
+  const maj = () => document.body.classList.toggle("en-bible", panneau.classList.contains("active"));
+  new MutationObserver(maj).observe(panneau, { attributes: true, attributeFilter: ["class"] });
+  maj();
+})();
