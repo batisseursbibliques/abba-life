@@ -1,0 +1,74 @@
+name: Publier sur batisseursbibliques.org
+
+# Le domaine batisseursbibliques.org est servi par Firebase Hosting (projet abba-g, dépôt abba-gestion).
+# Ce dépôt reste la SEULE source de l'app : à chaque envoi sur main, ses fichiers sont copiés
+# automatiquement dans abba-gestion/public/abba-life, ce qui déclenche le déploiement.
+#
+# Tout le dépôt est copié, sauf les fichiers internes (.git, .github, scripts, documentation .md) :
+# un nouveau fichier de l'application arrive donc tout seul sur le site, sans liste à tenir à jour.
+# Les règles Firestore ne sont PAS copiées ici : leur source unique est ABBA-Parcours/firestore.rules.
+# Le dossier android-batisseur (fabrication de l'APK) n'est pas copié non plus : il reste dans ce dépôt.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - ".github/**"
+      - "*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: publier-domaine
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+
+      - name: Vérifier que la clé de déploiement existe
+        id: cle
+        env:
+          KEY: ${{ secrets.GESTION_DEPLOY_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error title=Publication impossible::Le secret GESTION_DEPLOY_KEY est absent de ce dépôt. Rien n'a été publié."
+            exit 1
+          fi
+
+      - name: Préparer l'accès à abba-gestion (clé de déploiement)
+        env:
+          KEY: ${{ secrets.GESTION_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Copier les fichiers dans abba-gestion
+        run: |
+          git clone --filter=blob:none --sparse git@github.com:batisseursbibliques/abba-gestion.git gest
+          cd gest
+          git sparse-checkout set public/abba-life
+          D=public/abba-life
+          # Garde-fou : refuse de publier si la copie a été modifiée directement dans Gestion (cela effacerait ces modifications)
+          bash ../src/scripts/garde-copie.sh "$D"
+          rm -rf "$D" && mkdir -p "$D"
+          cd ../src
+          # Copie TOUT le dépôt sauf ce qui est interne (fichiers de configuration, scripts, documentation) :
+          # un nouveau fichier de l'application est donc publié automatiquement, sans liste à tenir à jour.
+          tar --exclude=./.git --exclude=./.github --exclude=./scripts --exclude=./android-batisseur --exclude=./firebase.json --exclude=./.firebaserc --exclude=./.gitignore --exclude='./*.md' --exclude=./node_modules --exclude=./package.json --exclude=./package-lock.json -cf - . | tar -C "../gest/$D" -xf -
+          cd ../gest
+          # Filet de sécurité : refuse de publier si un fichier utilisé par l'app n'a pas été copié
+          python3 ../src/scripts/verifier-publication.py ../src "$D"
+          git config user.name "Publication automatique"
+          git config user.email "noreply@batisseursbibliques.org"
+          git add -A "$D"
+          if git diff --cached --quiet; then echo "Rien à publier."; exit 0; fi
+          git commit -m "abba-life : publication automatique ($(cd ../src && git rev-parse --short HEAD))"
+          for i in 1 2 3; do
+            git push origin HEAD:main && break
+            git pull --rebase origin main
+          done

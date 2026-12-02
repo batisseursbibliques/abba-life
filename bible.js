@@ -515,13 +515,16 @@ async function telechargerTout() {
 function racine() { return $("bibleRoot"); }
 function squelette() {
   racine().innerHTML = `
+    <div class="bib-haut" id="bibHaut">
     <div class="bib-onglets">
-      <button class="bib-onglet" data-bib="vue-lire">📖 ${T("Lire", "Read")}</button>
-      <button class="bib-onglet" data-bib="vue-chercher">🔍 ${T("Rechercher", "Search")}</button>
-      <button class="bib-onglet" data-bib="vue-plan">📅 ${T("Mes plans", "My plans")}</button>
+      <button class="bib-onglet" data-bib="vue-lire">📖<span class="bib-lib"> ${T("Lire", "Read")}</span></button>
+      <button class="bib-onglet" data-bib="vue-chercher">🔍<span class="bib-lib"> ${T("Rechercher", "Search")}</span></button>
+      <button class="bib-onglet" data-bib="vue-plan">📅<span class="bib-lib"> ${T("Mes plans", "My plans")}</span></button>
+      <span id="bibActions" class="bib-actions"></span>
+    </div>
+    <div id="bibBarre" class="bib-barre"></div>
     </div>
     <div id="bibLire">
-      <div id="bibBarre" class="bib-barre"></div>
       <div id="bibTexte" class="bib-texte"></div>
       <div id="bibNav" class="bib-nav"></div>
       <p class="small bib-credit" id="bibCredit"></p>
@@ -530,9 +533,18 @@ function squelette() {
     <div id="bibPlan" hidden></div>`;
   majOnglets();
 }
+// Hauteur de l'en-tête de l'application : la barre de la Bible se colle juste en dessous quand on fait défiler
+function ajusterHaut() {
+  const tb = document.querySelector(".topbar");
+  document.documentElement.style.setProperty("--bib-top", (tb ? tb.offsetHeight : 70) + "px");
+}
+window.addEventListener("resize", ajusterHaut);
 function majOnglets() {
   racine().querySelectorAll(".bib-onglet").forEach((b) => b.classList.toggle("active", b.dataset.bib === `vue-${S.vue === "lire" ? "lire" : S.vue === "plan" ? "plan" : "chercher"}`));
   $("bibLire").hidden = S.vue !== "lire";
+  if ($("bibBarre")) $("bibBarre").hidden = S.vue !== "lire";
+  if ($("bibActions")) $("bibActions").hidden = S.vue !== "lire";
+  ajusterHaut();
   $("bibChercher").hidden = S.vue !== "chercher";
   if ($("bibPlan")) $("bibPlan").hidden = S.vue !== "plan";
 }
@@ -550,19 +562,20 @@ function rendreBarre() {
     ? `<button class="btn-primary btn-compact" data-bib="ecouter">▶ ${S.verset && S.verset > 1 ? T(`Reprendre v. ${S.verset}`, `Resume v. ${S.verset}`) : T("Écouter", "Listen")}</button>`
     : `<button class="btn-danger btn-compact" data-bib="pause">⏸ ${T("Pause", "Pause")}</button>`);
   el.innerHTML = `
-    <div class="bib-grille2">
+    <div class="bib-ligne4">
       <select data-bib="version" aria-label="${T("Version", "Version")}">${optionsSelect(S.index.versions.map((x) => [x.id, x.nom]), v?.id)}</select>
       <select data-bib="livre" aria-label="${T("Livre", "Book")}">${optionsSelect((EN() ? LIVRES_EN : LIVRES).map((n, i) => [i + 1, n]), S.livre)}</select>
-    </div>
-    <div class="bib-ligne">
       <select data-bib="chap" aria-label="${T("Chapitre", "Chapter")}">${optionsSelect(Array.from({ length: nb }, (_, i) => [i + 1, `${T("Chap.", "Ch.")} ${i + 1}`]), S.chap)}</select>
-      <select data-bib="verset" aria-label="${T("Verset", "Verse")}"><option value="">${T("Verset…", "Verse…")}</option>${optionsSelect(versetsOpts, S.courant ?? S.verset ?? "")}</select>
-      ${bouton}
-      <button class="btn-secondary btn-compact" data-bib="options" aria-label="${T("Options", "Options")}">⚙️</button>
+      <select data-bib="verset" aria-label="${T("Verset", "Verse")}"><option value="">${T("Verset", "Verse")}</option>${optionsSelect(versetsOpts, S.courant ?? S.verset ?? "")}</select>
     </div>
     <div id="bibOptions" class="bib-options" ${S.options ? "" : "hidden"}></div>
     ${S.alerte ? `<p class="small bib-alerte">${esc(S.alerte)}</p>` : ""}
     ${!audio ? `<p class="small">${synthOk() ? T("La lecture audio n'est pas disponible pour cette langue.", "Audio reading is not available for this language.") : T("La lecture audio n'est pas disponible sur ce navigateur.", "Audio reading is not available on this browser.")}</p>` : ""}`;
+  const act = $("bibActions");
+  if (act) act.innerHTML = (!audio ? "" : (!S.ecoute
+    ? `<button type="button" class="bib-play" data-bib="ecouter" title="${S.verset && S.verset > 1 ? T(`Reprendre v. ${S.verset}`, `Resume v. ${S.verset}`) : T("Écouter", "Listen")}" aria-label="${S.verset && S.verset > 1 ? T(`Reprendre v. ${S.verset}`, `Resume v. ${S.verset}`) : T("Écouter", "Listen")}">▶${S.verset && S.verset > 1 ? ` v.${S.verset}` : ""}</button>`
+    : `<button type="button" class="bib-play pause" data-bib="pause" aria-label="${T("Pause", "Pause")}">⏸</button>`))
+    + `<button type="button" class="bib-gear" data-bib="options" aria-label="${T("Options", "Options")}">⚙️</button>`;
   rendreOptions();
   const c = $("bibCredit");
   if (c && v) c.textContent = `${v.nom} — ${EN() && /domaine public/i.test(v.licence) ? "Public domain" : v.licence}. ${T("Références croisées", "Cross-references")} : OpenBible.info (CC-BY).`;
@@ -592,7 +605,7 @@ function rendreTexte() {
   if (S.erreur) { el.innerHTML = `<p class="bib-alerte">${esc(S.erreur)}</p>`; return; }
   const cx = S.xref?.[S.chap] || {};
   el.innerHTML = `<h3>${esc(nomLivre(S.livre))} ${S.chap}</h3>` + (S.versets.length ? S.versets.map((t, i) => (!t ? "" : `
-    <p class="bib-verset" id="bv${i + 1}" data-v="${i + 1}"><sup>${i + 1}</sup>${esc(t)}${cx[i + 1]?.length ? ` <button type="button" class="bib-xref" data-x="${i + 1}" aria-label="${T("Références croisées", "Cross-references")}">🔗 ${cx[i + 1].length}</button>` : ""}</p>`)).join("") : `<p class="small">${T("Chargement…", "Loading…")}</p>`);
+    <p class="bib-verset" id="bv${i + 1}" data-v="${i + 1}"><sup>${i + 1}</sup>${esc(t)}${cx[i + 1]?.length ? ` <button type="button" class="bib-xref" data-x="${i + 1}" aria-label="${T("Références croisées", "Cross-references")}">📚<small>${cx[i + 1].length}</small></button>` : ""}</p>`)).join("") : `<p class="small">${T("Chargement…", "Loading…")}</p>`);
   majSurbrillance();
 }
 function majSurbrillance() {

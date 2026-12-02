@@ -7,7 +7,7 @@
 <meta name="description" content="Suivi spirituel et financier quotidien, simple et gratuit.">
 <meta name="theme-color" content="#1F3B57">
 <script src="i18n.js"></script>
-<link rel="manifest" href="manifest.json">
+<script>/* Pas d'invitation « installer » du navigateur sur Android : l'installation se fait avec l'application Android ABBA Bâtisseur (APK). iPhone et ordinateur gardent le manifeste. */if(!/Android/i.test(navigator.userAgent)){var l=document.createElement("link");l.rel="manifest";l.href="manifest.json";document.head.appendChild(l);}</script>
 <link rel="icon" href="logo.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
@@ -324,7 +324,7 @@
           <p class="abba-invite-cta-text">
             Tu es membre ABBA ? Rejoins ton espace personnel — actualités, activités, vie du mouvement.
           </p>
-          <a href="https://abba-g.web.app/membres" target="_blank" rel="noopener" class="abba-invite-btn">
+          <a href="https://batisseursbibliques.org/membres" class="abba-invite-btn">
             <span>Accéder à mon espace membre</span>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </a>
@@ -460,7 +460,7 @@
 
       <div class="card settings-card">
         <p class="eyebrow">Mes données</p>
-        <p class="settings-hint">Tes données restent sur cet appareil uniquement. Exporte-les régulièrement pour ne pas les perdre si tu changes de téléphone.</p>
+        <p class="settings-hint">Tes données sont sauvegardées dans ton compte : si tu changes de téléphone, tu les retrouves en te reconnectant. Elles restent privées : ni les autres Bâtisseurs ni les coordinateurs ne les voient. Tu peux aussi les exporter dans un fichier, par précaution.</p>
         <div class="settings-actions">
           <button class="btn-secondary" id="exportData">Exporter mes données</button>
           <label class="btn-secondary file-btn">
@@ -562,5 +562,7 @@
 <script type="module" src="lecture.js"></script>
 <script type="module" src="plans.js"></script>
 <script src="/abba-batisseur/barre.js" defer></script>
+<script src="/abba-batisseur/retour.js" defer></script>
+<script src="/abba-batisseur/guide.js" defer></script>
 </body>
 </html>
