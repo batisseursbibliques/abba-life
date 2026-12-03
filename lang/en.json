@@ -94,7 +94,7 @@
 "Ajouter à l'agenda": "Add to agenda",
 "Bilan de ma journée": "Review of my day",
 "Ce que je veux faire demain": "What I want to do tomorrow",
-"Une chose par ligne — chaque ligne deviendra une tâche à cocher demain.": "One thing per line — each line will become a task to tick off tomorrow.",
+"Une chose par ligne — chaque ligne deviendra une tâche à cocher demain. Écris l’heure à la fin (ex. « nourrir les volailles, 7h30 ») : la tâche prendra cette heure, avec un rappel 15 minutes avant.": "One thing per line — each line will become a task to tick off tomorrow. Write the time at the end (e.g. “feed the chickens, 7:30”): the task takes that time, with a reminder 15 minutes before.",
 "Enregistrer mon bilan et mes tâches de demain": "Save my review and tomorrow’s tasks",
 "Mes bilans récents": "My recent reviews",
 "Aucun bilan enregistré pour l'instant.": "No review saved yet.",

@@ -802,6 +802,29 @@ function deleteAgendaTask(id) {
   saveAgendaData();
 }
 
+/* ---------- Heure écrite dans le plan du lendemain ----------
+   « nourrir les volailles, 7h30 » → tâche « nourrir les volailles » à 07:30. Formes comprises : 7h, 7h30, 7 h 30, 07:30, 19h, 7h30 du soir, 7pm, 7:30 am. */
+function extraireHeure(ligne) {
+  const re = /(?<![\w:.,])([01]?\d|2[0-3])\s*(?:h|:)\s*([0-5]\d)?(?!\d)(?:\s*(am|pm|du matin|du soir|de l['’]apr[eè]s-midi))?|(?<![\w:.,])(1[0-2]|0?[1-9])\s*(am|pm)\b/i;
+  const m = re.exec(ligne);
+  if (!m) return { title: ligne, time: "" };
+  let h = Number(m[1] !== undefined ? m[1] : m[4]);
+  const mn = m[2] ? Number(m[2]) : 0;
+  const suf = String(m[3] || m[5] || "").toLowerCase();
+  if (/pm|soir|apr/.test(suf) && h < 12) h += 12;
+  if (/^am$|matin/.test(suf) && h === 12) h = 0;
+  const time = String(h).padStart(2, "0") + ":" + String(mn).padStart(2, "0");
+  let avant = ligne.slice(0, m.index).replace(/(^|\s)(à partir de|à|a|vers|dès|de|at)\s*$/i, "$1");
+  let apres = ligne.slice(m.index + m[0].length).replace(/^\s*(?:à|a|-|–|jusqu['’]à)\s*(?:[01]?\d|2[0-3])\s*(?:h|:)\s*(?:[0-5]\d)?(?!\d)/i, "");   // « de 7h à 9h » : on garde l'heure de début
+  let title = (avant + " " + apres).replace(/\s+/g, " ").trim();
+  title = title.replace(/^[\s,;:\-–(@]+|[\s,;:\-–(@]+$/g, "").replace(/\s+(à|a|vers|at|dès|a partir de|à partir de)$/i, "").replace(/[\s,;:\-–(@]+$/g, "").trim();
+  return { title: title || ligne, time };
+}
+function heureEcrite(time) {   // « 07:30 » → « 7h30 » (pour que l'heure se relise et se réenregistre telle quelle)
+  const [h, m] = time.split(":");
+  return Number(h) + "h" + (m === "00" ? "" : m);
+}
+
 function saveJournal() {
   const bilan = document.getElementById("journalBilan").value.trim();
   const planText = document.getElementById("journalPlan").value;
@@ -818,17 +841,26 @@ function saveJournal() {
   DATA.agenda = DATA.agenda.filter(a => a.planSourceDate !== today);
 
   const lines = planText.split("\n").map(l => l.trim()).filter(l => l !== "");
+  let avecRappel = 0;
   lines.forEach(line => {
+    // Une heure écrite dans la ligne (« nourrir les volailles, 7h30 ») devient l'heure de la tâche, avec un rappel 15 min avant
+    const { title, time } = extraireHeure(line);
     DATA.agenda.push({
       id: "ag_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
-      title: line, date: tomorrow, time: "", done: false, source: "plan", planSourceDate: today,
+      title, date: tomorrow, time, done: false, source: "plan", planSourceDate: today,
+      ...(time ? { rappel: 15 } : {}),
     });
+    if (time) avecRappel++;
   });
   saveAgendaData();
+  if (avecRappel) planifierRappels(true);   // la demande d'autorisation des notifications se fait ici, après un geste de la personne
 
   const btn = document.getElementById("saveJournalBtn");
   const original = btn.textContent;
-  btn.textContent = lines.length > 0 ? `Enregistré ✓ (${lines.length} tâche${lines.length > 1 ? "s" : ""} créée${lines.length > 1 ? "s" : ""} pour demain)` : "Enregistré ✓";
+  btn.textContent = lines.length > 0
+    ? (EN_ ? `Saved ✓ (${lines.length} task${lines.length > 1 ? "s" : ""} created for tomorrow${avecRappel ? ", " + avecRappel + " with a reminder" : ""})`
+           : `Enregistré ✓ (${lines.length} tâche${lines.length > 1 ? "s" : ""} créée${lines.length > 1 ? "s" : ""} pour demain${avecRappel ? ", dont " + avecRappel + " avec rappel" : ""})`)
+    : "Enregistré ✓";
   setTimeout(() => btn.textContent = original, 2200);
   renderAgendaPanel();
   renderDashboard();
@@ -839,7 +871,7 @@ function renderAgendaPanel() {
   const todayJournal = DATA.journal[todayStr()] || {};
   document.getElementById("journalBilan").value = todayJournal.bilan || "";
   const todayPlanTasks = DATA.agenda.filter(a => a.planSourceDate === todayStr());
-  document.getElementById("journalPlan").value = todayPlanTasks.map(a => a.title).join("\n");
+  document.getElementById("journalPlan").value = todayPlanTasks.map(a => a.title + (a.time ? ", " + heureEcrite(a.time) : "")).join("\n");
 
   const today = todayStr();
   const late = DATA.agenda.filter(a => !a.done && a.date < today).sort((a,b) => a.date.localeCompare(b.date));
