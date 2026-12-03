@@ -23,11 +23,18 @@ const MODELES = {
   proverbes: { fr: "Les Proverbes en 31 jours", en: "Proverbs in 31 days", livreDebut: 20, livreFin: 20, nbJours: 31 },
 };
 
-const P = { user: null, plans: [], chapitres: null, boite: null, unsub: null, modele: "nt90", perso: { titre: "", livreDebut: 40, livreFin: 66, nbJours: 90 }, debut: null, info: "", infoErreur: false, aSupprimer: null, ntOuvert: false, ouverts: {}, formOuvert: false };
+const P = { user: null, plans: [], modeles: [], chapitres: null, boite: null, unsub: null, modele: "nt90", perso: { titre: "", livreDebut: 40, livreFin: 66, nbJours: 90 }, debut: null, info: "", infoErreur: false, aSupprimer: null, ntOuvert: false, ouverts: {}, formOuvert: false };
 
 /* ---------- Calculs (identiques à ceux de Gestion) ---------- */
 const plage = (a, b) => { const l = []; for (let x = a; x <= b; x++) for (let c = 1; c <= P.chapitres[x - 1]; c++) l.push([x, c]); return l; };
 function lectureDuJour(p, jour) {
+  if (Array.isArray(p.etapes) && p.etapes.length) { // plan détaillé proposé par le PPV : liste d'étapes (jour, semaine ou mois)
+    const jpe = p.joursParEtape || 7, e = p.etapes[Math.floor((jour - 1) / jpe)];
+    if (!e) return [];
+    const liste = []; (e.lec || []).forEach((x) => { for (let c = x.d; c <= x.f; c++) liste.push([x.l, c]); });
+    const j = (jour - 1) % jpe;
+    return liste.slice(Math.floor((j * liste.length) / jpe), Math.floor(((j + 1) * liste.length) / jpe));
+  }
   const l = plage(p.livreDebut, p.livreFin);
   return l.slice(Math.floor(((jour - 1) * l.length) / p.nbJours), Math.floor((jour * l.length) / p.nbJours));
 }
@@ -43,6 +50,15 @@ async function chargerChapitres() {
   if (P.chapitres) return;
   try { P.chapitres = (await (await fetch("/bible/index.json")).json()).chapitres; } catch { P.chapitres = null; }
 }
+// Plans proposés par le PPV : lus à chaque ouverture de l'onglet ; gardés sur le téléphone pour le hors connexion
+async function chargerModeles() {
+  let liste = null;
+  try { if (S() && S().loadPlansModeles) liste = await S().loadPlansModeles(); } catch (e) { liste = null; }
+  if (liste) { P.modeles = liste; try { localStorage.setItem("abbaPlansModeles", JSON.stringify(liste)); } catch (e) {} }
+  else { try { P.modeles = JSON.parse(localStorage.getItem("abbaPlansModeles") || "[]"); } catch (e) { P.modeles = []; } }
+}
+const modeleChoisi = () => (String(P.modele).startsWith("m:") ? P.modeles.find((m) => `m:${m.id}` === P.modele) : null);
+const dateLongue = (iso) => { const [a, m, j] = String(iso).split("-").map(Number); return new Date(Date.UTC(a, m - 1, j)).toLocaleDateString(EN() ? "en-GB" : "fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); };
 function ecouter() {
   if (P.unsub) { try { P.unsub(); } catch (e) {} P.unsub = null; }
   if (!P.user || !S() || !S().watchPlans) return;
@@ -87,7 +103,14 @@ function formulaire() {
   let h = `<details class="card plan-form" data-form${P.formOuvert ? " open" : ""}><summary><span class="plan-titre">${T("Nouveau plan de lecture", "New reading plan")}</span></summary>`;
   h += `<label class="field"><span>${T("Modèle", "Template")}</span><select class="text-input" data-pl="modele">`;
   h += Object.keys(MODELES).map((k) => `<option value="${k}"${P.modele === k ? " selected" : ""}>${esc(nomModele(k))}</option>`).join("");
+  if (P.modeles.length) h += `<optgroup label="${T("Plans proposés", "Suggested plans")}">${P.modeles.map((m) => `<option value="m:${esc(m.id)}"${P.modele === "m:" + m.id ? " selected" : ""}>${esc(m.titre)}</option>`).join("")}</optgroup>`;
   h += `<option value="perso"${P.modele === "perso" ? " selected" : ""}>${T("Plan personnalisé…", "Custom plan…")}</option></select></label>`;
+  const mc = modeleChoisi();
+  if (mc) {
+    h += `<p class="small">${mc.description ? esc(mc.description) + "<br>" : ""}${mc.nbJours} ${T("jours", "days")}${mc.nbChapitres ? ` · ${mc.nbChapitres} ${T("chapitres", "chapters")}` : ""}`;
+    if (mc.debutConseille) h += `<br>${T("Départ conseillé :", "Suggested start:")} ${esc(dateLongue(mc.debutConseille))} <button class="link-btn" data-pl="date-conseillee" data-d="${esc(mc.debutConseille)}">${T("Utiliser cette date", "Use this date")}</button>`;
+    h += `</p>`;
+  }
   if (P.modele === "perso") {
     h += `<label class="field"><span>${T("Titre", "Title")}</span><input class="text-input" data-pl="p-titre" maxlength="100" value="${esc(P.perso.titre)}"></label>`;
     h += `<div class="plan-deux"><label class="field"><span>${T("De", "From")}</span><select class="text-input" data-pl="p-de">${optionsLivres(P.perso.livreDebut)}</select></label>`;
@@ -119,7 +142,17 @@ function montrerNT() { const nt = P.boite && P.boite.querySelector("#ntBox"); if
 /* ---------- Actions ---------- */
 const nouvelId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 async function creer() {
-  const base = P.modele === "perso" ? { ...P.perso, titre: (P.perso.titre || "").trim() || T("Mon plan de lecture", "My reading plan") }
+  const mc = modeleChoisi();
+  if (String(P.modele).startsWith("m:") && !mc) { P.infoErreur = true; P.info = T("Ce plan n'est plus proposé.", "This plan is no longer offered."); rendre(); return; }
+  if (mc && mc.type === "detail") {
+    P.infoErreur = true;
+    try {
+      await sauver([{ id: nouvelId(), titre: String(mc.titre).slice(0, 100), debut: P.debut || today(), nbJours: mc.nbJours, joursFaits: [], creeLe: Date.now(), etapes: mc.etapes, joursParEtape: mc.joursParEtape, modeleId: mc.id }, ...P.plans]);
+      P.info = T("Plan créé. Ta lecture du jour apparaît ci-dessus.", "Plan created. Today's reading appears above."); P.infoErreur = false;
+    } catch (e) { P.info = T("Création impossible : ", "Could not create: ") + (e.code || e.message); }
+    P.boite && delete P.boite.dataset.vu; rendre(); return;
+  }
+  const base = mc ? { titre: mc.titre, livreDebut: mc.livreDebut, livreFin: mc.livreFin, nbJours: mc.nbJours } : P.modele === "perso" ? { ...P.perso, titre: (P.perso.titre || "").trim() || T("Mon plan de lecture", "My reading plan") }
     : { titre: nomModele(P.modele), ...MODELES[P.modele] };
   const de = Number(base.livreDebut), a = Number(base.livreFin);
   P.infoErreur = true;
@@ -149,6 +182,7 @@ document.addEventListener("click", async (ev) => {
     if (a === "lire") { if (window.AbbaBible && window.AbbaBible.lire) window.AbbaBible.lire(Number(b.dataset.l), Number(b.dataset.c)); }
     else if (a === "fait") await basculer(b.dataset.id, Number(b.dataset.j));
     else if (a === "creer") await creer();
+    else if (a === "date-conseillee") { P.debut = b.dataset.d; delete P.boite.dataset.vu; rendre(); }
     else if (a === "suppr") { P.aSupprimer = b.dataset.id; delete P.boite.dataset.vu; rendre(); }
     else if (a === "suppr-non") { P.aSupprimer = null; delete P.boite.dataset.vu; rendre(); }
     else if (a === "suppr-oui") { await sauver(P.plans.filter((p) => p.id !== b.dataset.id)); P.aSupprimer = null; delete P.boite.dataset.vu; rendre(); }
@@ -182,6 +216,7 @@ window.AbbaLecture = {
     P.boite = boite; delete boite.dataset.vu;
     if (!P.debut) P.debut = today();
     rendre();
+    chargerModeles().then(() => { rendre(); }); // sans attendre : les plans proposés s'ajoutent à la liste dès qu'ils arrivent
     await chargerChapitres();
     if (P.user && !P.unsub) ecouter();
     delete boite.dataset.vu; rendre();

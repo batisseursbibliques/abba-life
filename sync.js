@@ -9,13 +9,23 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot, serverTimestamp,
-  enableIndexedDbPersistence, getDocFromCache, getDocsFromCache, collection, getDocs,
+  enableIndexedDbPersistence, getDocFromCache, getDocsFromCache, collection, getDocs, query, where,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, ADMIN_EMAILS } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
+
+// Les plans de lecture proposés par le PPV sont créés dans Gestion (autre projet Firebase). On les lit d'abord là-bas (immédiat) ;
+// si Gestion ne répond pas, on prend la copie que la synchronisation dépose dans la base des Bâtisseurs.
+let dbGestion = null;
+try {
+  dbGestion = getFirestore(initializeApp({
+    apiKey: "AIzaSyAZQjTt-LO5Hbvxo85bdhbbJwDfihfDZ7Y", authDomain: "abba-g.firebaseapp.com", projectId: "abba-g",
+    storageBucket: "abba-g.firebasestorage.app", messagingSenderId: "902480845978", appId: "1:902480845978:web:0491a8bb5f7434ba3f1323",
+  }, "gestion"));
+} catch (e) { dbGestion = null; }
 
 // Permet à l'app de continuer à fonctionner hors connexion (le PWA reste utilisable dans le bus, au village, etc.)
 try { enableIndexedDbPersistence(db); } catch (e) { /* déjà activé dans un autre onglet — sans gravité */ }
@@ -216,13 +226,26 @@ async function aDemandeParcours(uid) {
   const s = await getDoc(doc(db, "enrollments", uid + "_parcours"));
   return s.exists();
 }
+const msVers = (x) => (x && x.toMillis ? x.toMillis() : Number(x) || 0);
+async function lirePlansModeles(base) {
+  const s = await getDocs(query(collection(base, "plans_modeles"), where("publie", "==", true)));
+  return s.docs.map((d) => { const x = d.data(); return { id: d.id, ...x, creeLe: msVers(x.creeLe), majLe: msVers(x.majLe) }; });
+}
+async function loadPlansModeles() {
+  const delai = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error("delai")), ms));
+  const direct = dbGestion ? Promise.race([lirePlansModeles(dbGestion), delai(6000)]) : Promise.reject(new Error("pas de lien"));
+  const copie = lirePlansModeles(db); copie.catch(() => {});
+  let liste;
+  try { liste = await direct; } catch (e) { liste = await copie; } // si les deux échouent, l'erreur remonte : l'appelant garde sa copie du téléphone
+  return liste.sort((a, b) => (a.creeLe || 0) - (b.creeLe || 0));
+}
 async function loadBibleLivre(cle) {
   const s = await getDoc(doc(db, "bibles_protegees", cle));
   return s.exists() ? s.data() : null;
 }
 
 window.AbbaSync = {
-  loadBibleMetas, loadBibleLivre, aDemandeParcours, watchPlans, savePlans,
+  loadBibleMetas, loadBibleLivre, loadPlansModeles, aDemandeParcours, watchPlans, savePlans,
   watchLecture, saveLecture,
   isAdminEmail,
   signUp, logIn, logOut, watchAuth, getUserProfile,
