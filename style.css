@@ -4,16 +4,16 @@
   --navy-deep:#122C73;
   --gold:#C9A227;
   --gold-soft:#E0C168;
-  --cream:#FBF7EE;
-  --paper:#F5EFE1;
+  --cream:#F8F0DA;
+  --paper:#F1E6C8;
   --ink:#241F18;
   --ink-soft:#5B5548;
-  --line:#E1D6BC;
+  --line:#E0D1A8;
   --sage:#4C7A5E;
   --sage-soft:#DCE6DA;
   --brick:#A6483A;
   --brick-soft:#F2DFDA;
-  --card-bg:#FFFFFF;
+  --card-bg:#FCF7E8;
   --radius:10px;
   --font-display:'Fraunces', Georgia, serif;
   --font-body:'Work Sans', system-ui, sans-serif;
@@ -596,7 +596,7 @@ html.i18n-wait body{visibility:hidden;}
 
 /* Tableaux à remplir (exercices M11) */
 .fm-tb{margin:6px 0 14px;}
-.fm-tb-row{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;background:#fff;}
+.fm-tb-row{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;background:var(--card-bg);}
 .fm-tb-l{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--navy);}
 .fm-tb-cells{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;}
 .fm-tb-cells label,.fm-tb-c{display:flex;flex-direction:column;gap:3px;}
@@ -865,3 +865,8 @@ body.en-bible .bib-progres>div{background:linear-gradient(90deg,#C9A227,#8F1738)
 [data-theme="dark"] body.en-bible{background:#2A2012;}
 [data-theme="dark"] body.en-bible .content{--cream:#2A2012;--paper:#33281A;--card-bg:#33281A;--line:rgba(230,200,140,.28);--ink:#EADCC0;--ink-soft:#CDBB98;}
 [data-theme="dark"] body.en-bible .bib-res-ref{color:#F29AAE;}
+
+
+/* ---------- Fond papyrus clair partout (les blancs deviennent crème ; la Bible garde son papyrus plus soutenu ; mode sombre inchangé) ----------
+   Les champs où l'on écrit restent très clairs, pour bien lire ce qu'on tape. */
+html:not([data-theme="dark"]) body:not(.en-bible) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, select){background-color:#FFFDF6;}
