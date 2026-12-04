@@ -869,4 +869,4 @@ body.en-bible .bib-progres>div{background:linear-gradient(90deg,#C9A227,#8F1738)
 
 /* ---------- Fond papyrus clair partout (les blancs deviennent crème ; la Bible garde son papyrus plus soutenu ; mode sombre inchangé) ----------
    Les champs où l'on écrit restent très clairs, pour bien lire ce qu'on tape. */
-html:not([data-theme="dark"]) body:not(.en-bible) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, select){background-color:#FFFDF6;}
+html:not([data-theme="dark"]) body:not(.en-bible) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, select:not(.tts-rate)){background-color:#FFFDF6;}   /* la liste de vitesse du lecteur audio garde son fond translucide (texte blanc) */
