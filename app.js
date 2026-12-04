@@ -946,23 +946,16 @@ function renderReminderBanner() {
   const wrap = document.getElementById("reminderBannerWrap");
   if (!wrap) return;
   const today = todayStr();
-  const now = new Date();
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
   const late = DATA.agenda.filter(a => !a.done && a.date < today);
-  const dueSoon = DATA.agenda.filter(a => !a.done && a.date === today && a.time && (timeToMinutes(a.time) - nowMinutes) <= 60 && (timeToMinutes(a.time) - nowMinutes) >= -180);
-  // Toutes les tâches du jour pas encore faites, avec ou sans heure (une tâche écrite « nourrir les volailles, 7h30 » a une heure)
+  // Tâches du jour qui restent à faire (les tâches cochées ne comptent pas), avec ou sans heure
   const todayPending = DATA.agenda.filter(a => !a.done && a.date === today);
 
   wrap.innerHTML = "";
+  // Une seule ligne : les retards d'abord, sinon ce qui reste à faire aujourd'hui
   if (late.length > 0) {
     wrap.innerHTML += `<div class="reminder-banner">⏰ ${late.length} tâche${late.length > 1 ? "s" : ""} en retard — <button class="link-btn" data-goto="agenda" style="color:inherit;">voir l'agenda →</button></div>`;
   } else if (todayPending.length > 0) {
     wrap.innerHTML += `<div class="reminder-banner">📋 ${todayPending.length} tâche${todayPending.length > 1 ? "s" : ""} prévue${todayPending.length > 1 ? "s" : ""} aujourd'hui — <button class="link-btn" data-goto="agenda" style="color:inherit;">voir l'agenda →</button></div>`;
-  }
-  if (late.length === 0 && dueSoon.length > 0) {   // la prochaine tâche proche s'ajoute au compte du jour
-    const t = dueSoon[0];
-    wrap.innerHTML += `<div class="reminder-banner">⏰ « ${escapeAttr(t.title)} » à ${t.time} — <button class="link-btn" data-goto="agenda" style="color:inherit;">voir l'agenda →</button></div>`;
   }
   wrap.querySelectorAll("[data-goto]").forEach(btn => btn.addEventListener("click", () => goToTab(btn.dataset.goto)));
 }
