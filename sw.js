@@ -1,4 +1,4 @@
-const CACHE_NAME = "abba-life-v47";
+const CACHE_NAME = "abba-life-v48";
 const ASSETS = [
   "./", "./index.html", "./style.css", "./i18n.js", "./lang/en.json", "./bible.js", "./lecture.js", "./plans.js", "./voixNative.js", "./rappelsAgenda.js", "./app.js", "./sync.js", "./firebase-config.js",
   "./manifest.json", "/bible/index.json", "./logo.png", "./icon-192.png", "./icon-512.png",
@@ -30,38 +30,54 @@ function connexionLente() {
   const c = self.navigator && self.navigator.connection;
   return !!c && (!!c.saveData || /2g$/.test(c.effectiveType || ""));
 }
-// Remet un fichier à jour dans le cache ; renvoie true si son contenu a changé par rapport à la copie précédente.
-async function revalider(cache, u) {
-  try {
-    const ancien = await cache.match(u);
-    const res = await fetch(new Request(u, { cache: "no-cache" }));
-    if (!res || !res.ok || res.type === "opaque") return false;
-    let change = false;
-    if (ancien) {
-      const e1 = ancien.headers.get("etag"), e2 = res.headers.get("etag");
-      change = e1 && e2 ? e1 !== e2 : ancien.headers.get("content-length") !== res.headers.get("content-length");
-    }
-    await cache.put(u, res);
-    return !!ancien && change;
-  } catch (e) { return false; }
+// Remet les fichiers à jour « en bloc » : tout est d'abord téléchargé dans une zone d'attente ; si un seul téléchargement échoue,
+// rien ne change et l'app garde sa version actuelle, cohérente. Les fichiers ne sont recopiés dans la mémoire de l'app qu'une fois TOUS arrivés.
+async function lireNouveau(u) {
+  const res = await fetch(new Request(u, { cache: "no-cache" }));
+  if (!res || res.type === "opaque") return null;
+  if (res.status === 404) return "absent";   // fichier retiré du site : il ne bloque pas les autres
+  return res.ok ? res : null;
+}
+function aChange(ancien, res) {
+  if (!ancien) return false;
+  const e1 = ancien.headers.get("etag"), e2 = res.headers.get("etag");
+  return e1 && e2 ? e1 !== e2 : ancien.headers.get("content-length") !== res.headers.get("content-length");
 }
 // listes : [{ nom: nom du cache, urls: [...], lourd: true pour les gros fichiers rarement utilisés }]
 async function verifierTout(listes, force) {
   if (verifEnCours) return;
   if (!force && Date.now() - (await derniereVerif()) < INTERVALLE) return;
   verifEnCours = true;
-  let change = false;
+  let change = false, complet = true;
+  const ATTENTE = "abba-attente-" + META;
   try {
+    await caches.delete(ATTENTE);
+    const attente = await caches.open(ATTENTE), aCopier = []; let compteur = 0;
     for (const { nom, urls, lourd } of listes) {
       if (lourd && connexionLente()) continue; // les gros fichiers attendront une meilleure connexion
       const cache = await caches.open(nom);
-      for (let i = 0; i < urls.length; i += 3) {
-        const lot = await Promise.all(urls.slice(i, i + 3).map(async (u) => (await revalider(cache, u)) && !/\.(png|jpe?g|webp|woff2?)(\?|$)/.test(u)));
+      for (let i = 0; i < urls.length && complet; i += 3) {
+        const lot = await Promise.all(urls.slice(i, i + 3).map(async (u) => {
+          try {
+            const res = await lireNouveau(u);
+            if (res === "absent") return false;
+            if (!res) { complet = false; return false; }
+            const ch = aChange(await cache.match(u), res) && !/\.(png|jpe?g|webp|woff2?)(\?|$)/.test(u);
+            if (lourd) { await cache.put(u, res); return ch; }   // gros fichiers isolés : mis à jour au fur et à mesure
+            const cle = "https://attente.invalid/" + (compteur++);   // numéro pris tout de suite : deux fichiers en parallèle ne partagent jamais la même clé
+            aCopier.push([nom, u, cle]); await attente.put(cle, res);
+            return ch;
+          } catch (e) { complet = false; return false; }
+        }));
         if (lot.some(Boolean)) change = true;
       }
+      if (!complet) break;
     }
-    await noterVerif();
-  } finally { verifEnCours = false; }
+    if (complet) {
+      for (const [nom, u, cle] of aCopier) { const r = await attente.match(cle); if (r) await (await caches.open(nom)).put(u, r); }
+      await noterVerif();
+    } else change = false;   // un téléchargement a échoué : on ne touche à rien, on réessaiera plus tard
+  } finally { try { await caches.delete(ATTENTE); } catch (e) {} verifEnCours = false; }
   if (change) await prevenir();
 }
 // À chaque fichier servi : si la dernière vérification date de plus de 6 h, on la lance 8 secondes plus tard.
@@ -94,9 +110,14 @@ async function cacheDabord(req, nomCache) {
 // Fichiers surveillés : ceux de l'app (même adresse), pas la bibliothèque Firebase (versionnée, jamais modifiée).
 function listes() { return [{ nom: CACHE_NAME, urls: ASSETS.filter((u) => !u.startsWith("https://")) }]; }
 
+// Installation « tout ou rien » : si un téléchargement échoue (réseau faible), la nouvelle version n'est pas installée et l'app
+// garde l'ancienne, cohérente ; l'installation reprendra à la prochaine ouverture. Un fichier absent du site (404) ne bloque pas.
+const prendre = (c, u) => fetch(new Request(u, { cache: "reload" })).then((r) => (r.ok ? c.put(u, r) : r.status === 404 ? null : Promise.reject(new Error("HTTP " + r.status + " " + u))));
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => Promise.all(ASSETS.map((u) => cache.match(u).then((hit) => (hit ? null : fetch(new Request(u, { cache: "reload" })).then((r) => (r.ok ? cache.put(u, r) : null)))).catch(() => null)))) // on ne retélécharge que ce qui manque.then(() => self.skipWaiting())
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.all(ASSETS.map((u) => cache.match(u).then((hit) => (hit ? null : prendre(cache, u)))))) // on ne retélécharge que ce qui manque
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -111,6 +132,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
+  if (url.pathname.endsWith("/purge.json")) return;   // jeton de nettoyage : toujours lu sur le réseau, jamais gardé en copie
 
   // Le SDK Firebase (fichiers statiques, versionnés dans l'adresse) : on le sert du cache
   // pour que l'app puisse démarrer même sans connexion.
