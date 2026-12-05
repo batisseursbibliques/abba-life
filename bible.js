@@ -17,6 +17,10 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const nn = (n) => String(n).padStart(2, "0");
 const plat = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch { return d; } };
+/* Police de lecture de la Bible : « serif » (Lora, par défaut), « sans » (Open Sans) ou « script » (Playball). Choix gardé sur l'appareil. */
+const POLICES = ["serif", "sans", "script"];
+function appliquerPolice(k) { const v = POLICES.includes(k) ? k : "serif"; try { document.documentElement.dataset.biblePolice = v; } catch { /* ignoré */ } return v; }
+appliquerPolice(lsGet("abba_bible_police", "serif"));
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignoré */ } };
 
 /* ---------- Langue de l'application (Français / English) : choisie dans les Réglages, lue via I18N ---------- */
@@ -591,6 +595,9 @@ function rendreOptions() {
     : dl.phase === "pret" ? T("✓ Toutes les Bibles sont sur ce téléphone", "✓ All Bibles are on this phone")
     : dl.phase === "partiel" ? T("Téléchargement incomplet : réessayez avec du réseau", "Download incomplete: try again with a network connection") : "";
   el.innerHTML = `
+    <label class="bib-opt">${T("Police de lecture", "Reading font")}
+      <select data-bib="police">${optionsSelect([["serif", T("Lora (lecture)", "Lora (reading)")], ["sans", T("Open Sans (simple)", "Open Sans (plain)")], ["script", T("Playball (calligraphie)", "Playball (calligraphy)")]], lsGet("abba_bible_police", "serif"))}</select>
+    </label>
     <label class="bib-opt">${T("Vitesse", "Speed")}
       <select data-bib="vitesse">${optionsSelect([[0.8, T("Lente", "Slow")], [1, T("Normale", "Normal")], [1.25, T("Rapide", "Fast")]], S.vitesse)}</select>
     </label>
@@ -805,6 +812,7 @@ function brancher() {
         if (n) $(`bv${n}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
         break;
       }
+      case "police": lsSet("abba_bible_police", appliquerPolice(t.value)); break;
       case "vitesse": S.vitesse = Number(t.value) || 1; lsSet("abba_bible_vitesse", String(S.vitesse)); if (S.ecoute) lire((S.courant || 1) - 1); else majMini(); break;
       case "enchainer": S.enchainer = t.checked; lsSet("abba_bible_enchainer", t.checked ? "oui" : "non"); break;
       case "ecran": S.ecranAllume = t.checked; lsSet("abba_bible_ecran", t.checked ? "oui" : "non"); if (!t.checked) verrouLiberer(); else if (S.ecoute) verrouPrendre(); majMini(); break;
