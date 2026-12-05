@@ -595,6 +595,7 @@ function rendreOptions() {
     : dl.phase === "pret" ? T("✓ Toutes les Bibles sont sur ce téléphone", "✓ All Bibles are on this phone")
     : dl.phase === "partiel" ? T("Téléchargement incomplet : réessayez avec du réseau", "Download incomplete: try again with a network connection") : "";
   el.innerHTML = `
+    <div class="bib-opt"><button class="btn-secondary btn-compact" data-notes="1">📝 ${T("Mes notes", "My notes")}</button></div>
     <label class="bib-opt">${T("Police de lecture", "Reading font")}
       <select data-bib="police">${optionsSelect([["serif", T("Lora (lecture)", "Lora (reading)")], ["sans", T("Open Sans (simple)", "Open Sans (plain)")], ["script", T("Playball (calligraphie)", "Playball (calligraphy)")]], lsGet("abba_bible_police", "serif"))}</select>
     </label>
@@ -614,7 +615,24 @@ function rendreTexte() {
   el.innerHTML = `<h3>${esc(nomLivre(S.livre))} ${S.chap}</h3>` + (S.versets.length ? S.versets.map((t, i) => (!t ? "" : `
     <p class="bib-verset" id="bv${i + 1}" data-v="${i + 1}"><sup>${i + 1}</sup>${esc(t)}${cx[i + 1]?.length ? ` <button type="button" class="bib-xref" data-x="${i + 1}" aria-label="${T("Références croisées", "Cross-references")}">📚<small>${cx[i + 1].length}</small></button>` : ""}</p>`)).join("") : `<p class="small">${T("Chargement…", "Loading…")}</p>`);
   majSurbrillance();
+  marquerNotes();
 }
+/* Petit 📝 devant le numéro des versets qui ont une note : un toucher ouvre la note (lire, modifier, supprimer, ajouter). */
+function marquerNotes() {
+  const A = window.AbbaNotes;
+  if (!A || !A.versetsAvecNotes || !S.livre) return;
+  const m = A.versetsAvecNotes(S.livre, S.chap);
+  document.querySelectorAll("#bibTexte .bib-verset").forEach((p) => {
+    const v = Number(p.dataset.v), old = p.querySelector(":scope > .bib-note");
+    if (!m.get(v)) { if (old) old.remove(); return; }
+    if (old) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "bib-note"; b.dataset.vn = String(v); b.textContent = "📝";
+    b.setAttribute("aria-label", T("Voir ma note sur ce verset", "See my note on this verse"));
+    p.insertBefore(b, p.firstChild);
+  });
+}
+window.addEventListener("abba-notes-maj", marquerNotes);
 function majSurbrillance() {
   document.querySelectorAll("#bibTexte .bib-verset").forEach((p) => {
     const n = Number(p.dataset.v);
@@ -771,8 +789,9 @@ async function chercher() {
 /* ---------- Événements ---------- */
 function brancher() {
   racine().addEventListener("click", (e) => {
-    const b = e.target.closest("[data-bib], .bib-xref, .bib-verset, .bib-res");
+    const b = e.target.closest("[data-bib], .bib-xref, .bib-note, .bib-verset, .bib-res");
     if (!b) return;
+    if (b.classList.contains("bib-note")) { e.stopPropagation(); if (window.AbbaNotes) window.AbbaNotes.ouvrirVerset(S.livre, S.chap, Number(b.dataset.vn)); return; }
     if (b.classList.contains("bib-xref")) { e.stopPropagation(); ouvrirReferences(Number(b.dataset.x)); return; }
     if (b.classList.contains("bib-res")) {
       S.version = $("bibVersionR")?.value || S.version;

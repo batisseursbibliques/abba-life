@@ -1,6 +1,6 @@
-const CACHE_NAME = "abba-life-v52";
+const CACHE_NAME = "abba-life-v53";
 const ASSETS = [
-  "./", "./index.html", "./style.css", "./i18n.js", "./lang/en.json", "./bible.js", "./lecture.js", "./plans.js", "./voixNative.js", "./rappelsAgenda.js", "./app.js", "./sync.js", "./firebase-config.js",
+  "./", "./index.html", "./style.css", "./i18n.js", "./lang/en.json", "./bible.js", "./notes.js", "./lecture.js", "./plans.js", "./voixNative.js", "./rappelsAgenda.js", "./app.js", "./sync.js", "./firebase-config.js",
   "./manifest.json", "/bible/index.json", "./logo.png", "./icon-192.png", "./icon-512.png",
   // Habillage commun (même adresse que l'accueil : l'image n'est téléchargée qu'une fois pour les trois apps)
   "/fonts/playball-latin.woff2", "/fonts/playball-latin-ext.woff2", "/fonts/playball-vietnamese.woff2", "/fonts/lora-latin-400-normal.woff2", "/fonts/lora-latin-700-normal.woff2", "/fonts/lora-latin-ext-400-normal.woff2", "/fonts/lora-latin-ext-700-normal.woff2", "/fonts/lora-vietnamese-400-normal.woff2", "/fonts/lora-vietnamese-700-normal.woff2", "/fonts/open-sans-latin-400-normal.woff2", "/fonts/open-sans-latin-700-normal.woff2", "/fonts/open-sans-latin-ext-400-normal.woff2", "/fonts/open-sans-latin-ext-700-normal.woff2", "/fonts/open-sans-vietnamese-400-normal.woff2", "/fonts/open-sans-vietnamese-700-normal.woff2", "/abba-batisseur/habillage.css", "/abba-batisseur/habillage.js", "/abba-batisseur/barre.js", "/abba-batisseur/retour.js", "/abba-batisseur/guide.js", "/abba-batisseur/guide-data.js", "/abba-batisseur/fond-accueil.webp",

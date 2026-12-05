@@ -887,3 +887,46 @@ html:not([data-theme="dark"]) body:not(.en-bible) :is(input:not([type=checkbox])
 :root{--bible-font:"ABBA Serif",Georgia,serif;--bible-px:17px;--bible-lh:1.7;--bible-h3:23px;--bible-h3w:700;}
 html[data-bible-police="sans"]{--bible-font:"ABBA Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--bible-px:16px;--bible-lh:1.65;--bible-h3:21px;--bible-h3w:700;}
 html[data-bible-police="script"]{--bible-font:"ABBA Script",Georgia,serif;--bible-px:18px;--bible-lh:1.6;--bible-h3:27px;--bible-h3w:400;}
+
+/* ===== Notes personnelles (reprises de Parcours) ===== */
+#noteBtn{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 74px + var(--note-haut,0px));z-index:65;width:50px;height:50px;border-radius:50%;border:none;background:color-mix(in srgb,var(--gold) 72%,transparent);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);color:#fff;font-size:22px;box-shadow:0 3px 10px rgba(0,0,0,.28);cursor:pointer;transition:bottom .2s ease;}
+#noteBtn.on{background:color-mix(in srgb,var(--navy) 82%,transparent);}
+#noteBtn[hidden],#noteSheet[hidden],#noteToast[hidden]{display:none;}
+#noteSheet{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 132px + var(--note-haut,0px));z-index:66;max-width:520px;margin-left:auto;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);}
+#noteSheet textarea,.note-edit{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);resize:vertical;}
+.note-ctx{margin:0 0 8px;font-size:12.5px;color:var(--ink-soft);}
+.note-erreur{color:#b3342d;font-size:13px;margin:6px 0 0;}
+.note-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;}
+.note-toutes{margin-left:auto;}
+#noteToast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 140px);z-index:90;background:var(--navy);color:#fff;border-radius:999px;padding:8px 16px;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.3);}
+#notesEcran{position:fixed;inset:0;z-index:80;overflow-y:auto;background:var(--paper);color:var(--ink);padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(24px + env(safe-area-inset-bottom,0px));}
+body.notes-ouvert{overflow:hidden;}
+.notes-tete{display:flex;align-items:center;gap:10px;margin-bottom:4px;}
+.notes-tete h2{margin:0;font-size:20px;color:var(--navy);}
+.notes-tete small{font-weight:400;color:var(--ink-soft);}
+.note-prive{font-size:13px;color:var(--ink-soft);margin:4px 0 10px;}
+#notesRecherche{width:100%;margin-bottom:8px;}
+.note-filtres{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.note-filtre{background:var(--card-bg);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;color:var(--ink);cursor:pointer;}
+.note-filtre.on{background:var(--navy);color:#fff;border-color:var(--navy);}
+.note-carte{background:var(--card-bg);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:12px;padding:12px;margin-bottom:10px;}
+.note-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--ink-soft);margin-bottom:6px;}
+.note-lieu{background:none;border:none;color:var(--navy);font-size:12.5px;font-weight:600;padding:0;cursor:pointer;text-align:left;}
+.note-texte{margin:0;white-space:pre-wrap;word-break:break-word;font-size:16px;line-height:1.5;}
+.note-vide{color:var(--ink-soft);text-align:center;padding:24px 8px;}
+.note-suppr{margin-left:auto;color:#b3342d;}
+.note-conf{margin-left:auto;font-size:14px;}
+@media (min-width:641px){#noteBtn{bottom:24px;}#noteSheet{bottom:86px;}}
+[data-theme="dark"] .note-carte,[data-theme="dark"] .note-filtre{background:var(--card,#241f19);}
+#noteBtn{background:var(--gold)!important;}
+#noteBtn.on{background:var(--navy)!important;}
+/* ===== 📝 devant un verset + fenêtre de la note ===== */
+#bibLire .bib-note{border:0;background:transparent;padding:0 3px 0 0;margin:0 2px 0 0;font-size:.8em;line-height:1;cursor:pointer;vertical-align:baseline;opacity:.9;}
+#noteVerset{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px));}
+#noteVerset[hidden]{display:none;}
+.nv-carte{width:100%;max-width:520px;max-height:82vh;overflow-y:auto;background:var(--card-bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.3);}
+.nv-tete{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:var(--navy);font-size:16px;}
+.nv-note{border-top:1px solid var(--line);padding:8px 0;}
+.nv-note:first-of-type{border-top:0;}
+#noteVerset textarea{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);resize:vertical;}
+@media (min-width:641px){#noteVerset{align-items:center;}}
