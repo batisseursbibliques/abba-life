@@ -930,3 +930,11 @@ body.notes-ouvert{overflow:hidden;}
 .nv-note:first-of-type{border-top:0;}
 #noteVerset textarea{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);resize:vertical;}
 @media (min-width:641px){#noteVerset{align-items:center;}}
+
+/* ===== Checklist : déclaration en accordéon, choix des cases ===== */
+.decl-acc{margin:4px 0 8px;border:1px dashed var(--line);border-radius:10px;padding:6px 10px;background:var(--card-bg);}
+.decl-acc summary{cursor:pointer;font-weight:600;color:var(--navy,#1f5e3a);}
+.decl-texte p{margin:8px 0;line-height:1.55;font-size:15px;}
+#casesChooser{margin-top:8px;}
+#chooseCasesBtn{display:block;margin:10px auto;}
+.editor-base{display:inline-flex;align-items:center;gap:2px;font-size:13px;margin:0 6px;white-space:nowrap;}

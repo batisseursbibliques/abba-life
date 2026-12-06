@@ -6,6 +6,7 @@
    ============================================================ */
 
 import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappelsAgenda.js";
+import { DECLARATION } from "./declaration.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -60,6 +61,97 @@ const DEFAULT_MODULES = [
   { id: "m13", titre: "M13" },
   { id: "m14", titre: "M14" },
 ];
+
+/* ============================================================
+   LISTE RECOMMANDÉE (déc. 2026) : cases « indispensables » affichées d'emblée, les autres au choix.
+   Les cases sont retrouvées par leur intitulé pour garder le même identifiant (donc l'historique de chacun).
+   ============================================================ */
+const T_ = (re, ...autres) => (l) => re.test(l) && autres.every((r) => r.test(l));
+const RECO_CHECKLIST = [
+  { id: "sommeil", title: "Sommeil & Rythme", items: [
+    { id: "s1", label: "Dormir 7–8 heures", base: true, ok: T_(/dormir/) },
+    { id: "s2", label: "Me coucher à l'heure que je me suis fixée", ok: T_(/coucher/) },
+    { id: "s3", label: "Me lever à l'heure que je me suis fixée", ok: T_(/lever/) },
+    { id: "s4", label: "Pas de téléphone au lit (sauf pour lire la Bible)", base: true, ok: T_(/t[ée]l[ée]phone/) },
+  ]},
+  { id: "declaration", title: "Déclaration d'identité en Christ", items: [
+    { id: "d1", label: "Déclaration d'identité — matin", base: true, ok: T_(/d[ée]claration/, /matin/) },
+    { id: "d2", label: "Déclaration d'identité — soir", base: true, ok: T_(/d[ée]claration/, /soir/) },
+  ]},
+  { id: "priere", title: "Gratitude & Prière", items: [
+    { id: "gr1", label: "Remercier Dieu (trois choses)", base: true, ok: T_(/remercier|gratitude/) },
+    { id: "p1", label: "Prière du matin", base: true, ok: T_(/pri[eè]re/, /matin/) },
+    { id: "p2", label: "Prière de l'après-midi", base: true, ok: T_(/pri[eè]re/, /midi|apr[eè]s/) },
+    { id: "p3", label: "Prière du soir", base: true, ok: T_(/pri[eè]re/, /soir/) },
+    { id: "p4", label: "Intercéder pour quelqu'un", ok: T_(/interc[ée]d/) },
+    { id: "p5", label: "Prier pour mon pays et mon église", ok: T_(/^prier pour/) },
+  ]},
+  { id: "etude", title: "Étude & Méditation", items: [
+    { id: "e1", label: "Lecture biblique du jour", base: true, ok: T_(/bible|biblique/) },
+    { id: "e2", label: "Lire un livre ou écouter un enseignement chrétien", ok: T_(/livre|enseignement/) },
+    { id: "e3", label: "Méditer un passage", ok: T_(/m[ée]diter/) },
+  ]},
+  { id: "service", title: "Service & Générosité", items: [
+    { id: "g1", label: "Encourager quelqu'un", base: true, ok: T_(/encourager/) },
+    { id: "g2", label: "Aider ou bénir quelqu'un concrètement", ok: T_(/\bdon\b|aider|b[ée]nir/) },
+    { id: "g3", label: "Partager sa foi", ok: T_(/partager/) },
+  ]},
+  { id: "planification", title: "Planification", items: [
+    { id: "pl1", label: "Bilan de ma journée", base: true, ok: T_(/bilan/) },
+    { id: "pl2", label: "Plan de demain", base: true, ok: (l) => /plan/.test(l) && !/bilan/.test(l) },
+  ]},
+];
+function recommander(actuelle) {
+  const plat = []; (actuelle || []).forEach((c) => (c.items || []).forEach((i) => plat.push(i)));
+  const pris = new Set();
+  const sortie = RECO_CHECKLIST.map((cat) => ({ id: cat.id, title: cat.title, items: cat.items.map((r) => {
+    const trouve = plat.find((i) => !pris.has(i.id) && r.ok(String(i.label || "").toLowerCase()));
+    if (trouve) pris.add(trouve.id);
+    return { id: trouve ? trouve.id : r.id, label: r.label, ...(r.base ? { base: true } : {}) };
+  }) }));
+  const reste = plat.filter((i) => !pris.has(i.id) && String(i.label || "").trim());
+  if (reste.length) sortie.push({ id: "autres", title: "Autres cases", items: reste.map((i) => ({ id: i.id, label: i.label })) });
+  return sortie;
+}
+/* Qui voit quoi : si la liste a des cases « indispensables », un nouveau Bâtisseur voit celles-là, plus ce qu'il choisit.
+   Les comptes créés avant le changement gardent toutes leurs cases (ils peuvent en retirer). */
+const CHECKLIST_NOUVEAUX_DES = "2026-12-07";
+function listeAvecChoix() { return SPIRITUAL_CATEGORIES.some((c) => c.items.some((i) => i.base)); }
+function compteAncien() {
+  try { const t = CURRENT_USER && CURRENT_USER.metadata && CURRENT_USER.metadata.creationTime; return !t || new Date(t) < new Date(CHECKLIST_NOUVEAUX_DES + "T00:00:00Z"); } catch (e) { return true; }
+}
+function caseVisible(it) {
+  if (!listeAvecChoix() || it.base) return true;
+  const ch = DATA.settings && DATA.settings.casesChoisies;
+  return Array.isArray(ch) ? ch.includes(it.id) : compteAncien();
+}
+function categoriesVisibles() { return SPIRITUAL_CATEGORIES.map((c) => ({ ...c, items: c.items.filter(caseVisible) })).filter((c) => c.items.length); }
+const escH = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+let declOuverte = false, choixOuvert = false;
+function declarationHtml() {
+  const nom = (CURRENT_USER && String(CURRENT_USER.displayName || "").trim()) || "…";
+  return `<details class="decl-acc"${declOuverte ? " open" : ""}><summary>📖 Lire ma déclaration</summary><div class="decl-texte">${DECLARATION.map((p) => `<p>${escH(p.join(" ").replace("{nom}", nom))}</p>`).join("")}</div></details>`;
+}
+function renderChoixCases() {
+  const bt = document.getElementById("chooseCasesBtn"), box = document.getElementById("casesChooser");
+  if (!bt || !box) return;
+  bt.hidden = !listeAvecChoix();
+  box.hidden = bt.hidden || !choixOuvert;
+  if (box.hidden) return;
+  let h = '<p class="settings-hint">Les cases « indispensables » restent toujours. Ajoute celles qui t\'aident, retire les autres.</p>';
+  SPIRITUAL_CATEGORIES.forEach((c) => {
+    h += `<p class="eyebrow">${escH(c.title)}</p>`;
+    c.items.forEach((i) => {
+      h += `<label class="check-item"><input type="checkbox" data-choix="${escH(i.id)}" ${i.base ? "checked disabled" : caseVisible(i) ? "checked" : ""}><span>${escH(i.label)}${i.base ? ' <small>(indispensable)</small>' : ""}</span></label>`;
+    });
+  });
+  box.innerHTML = h;
+  box.querySelectorAll("input[data-choix]:not([disabled])").forEach((inp) => inp.addEventListener("change", () => {
+    const choisies = [];
+    SPIRITUAL_CATEGORIES.forEach((c) => c.items.forEach((i) => { if (!i.base) { const el = box.querySelector(`input[data-choix="${i.id}"]`); if (el && el.checked) choisies.push(i.id); } }));
+    DATA.settings.casesChoisies = choisies; saveSettingsData(); renderSpiritualPanel(); renderDashboard();
+  }));
+}
 function computeTotalItems() {
   return SPIRITUAL_CATEGORIES.reduce((n, c) => n + c.items.length, 0);
 }
@@ -551,7 +643,7 @@ function renderSpiritualPanel() {
   wrap.innerHTML = "";
   const dayData = DATA.spiritual[spiritViewDate] || {};
 
-  SPIRITUAL_CATEGORIES.forEach(cat => {
+  categoriesVisibles().forEach(cat => {
     const done = cat.items.filter(it => dayData[it.id]).length;
     const catEl = document.createElement("div");
     catEl.className = "category";
@@ -561,6 +653,11 @@ function renderSpiritualPanel() {
         <span class="category-frac">${done}/${cat.items.length}</span>
       </div>
     `;
+    if (cat.items.some(it => /d[ée]claration/i.test(it.label))) {
+      const tmp = document.createElement("div"); tmp.innerHTML = declarationHtml();
+      const det = tmp.firstElementChild; det.addEventListener("toggle", () => { declOuverte = det.open; });
+      catEl.appendChild(det);
+    }
     cat.items.forEach(item => {
       const checked = !!dayData[item.id];
       const row = document.createElement("label");
@@ -575,6 +672,7 @@ function renderSpiritualPanel() {
     });
     wrap.appendChild(catEl);
   });
+  renderChoixCases();
 }
 
 // Quand un jour du calendrier de lecture est coché, « Lecture biblique du jour » se coche aussi pour aujourd'hui
@@ -602,8 +700,9 @@ function toggleSpiritItem(dateStr, itemId, value) {
 function dayPercent(dateStr) {
   const dayData = DATA.spiritual[dateStr];
   if (!dayData) return 0;
-  const done = Object.values(dayData).filter(Boolean).length;
-  return TOTAL_ITEMS > 0 ? Math.round((done / TOTAL_ITEMS) * 100) : 0;
+  const ids = []; categoriesVisibles().forEach((c) => c.items.forEach((i) => ids.push(i.id)));
+  const done = ids.filter((id) => dayData[id]).length;
+  return ids.length > 0 ? Math.round((done / ids.length) * 100) : 0;
 }
 
 /* ============================================================
@@ -615,6 +714,12 @@ function setupChecklistEditor() {
     EDIT_CHECKLIST.push({ id: "cat_" + Date.now(), title: "Nouvelle catégorie", items: [] });
     renderChecklistEditorDom();
   });
+  document.getElementById("applyRecoBtn").addEventListener("click", () => {
+    if (!confirm("Remplacer l'éditeur par la liste recommandée (11-12 cases indispensables, le reste au choix) ? Rien n'est enregistré tant que tu n'appuies pas sur « Enregistrer la checklist ». Les identifiants sont conservés : l'historique de chacun reste intact.")) return;
+    EDIT_CHECKLIST = recommander(EDIT_CHECKLIST);
+    renderChecklistEditorDom();
+  });
+  document.getElementById("chooseCasesBtn").addEventListener("click", () => { choixOuvert = !choixOuvert; renderChoixCases(); });
   document.getElementById("saveChecklistBtn").addEventListener("click", async () => {
     // Nettoie les catégories/éléments vides
     const clean = EDIT_CHECKLIST
@@ -658,10 +763,14 @@ function renderChecklistEditorDom() {
       row.className = "editor-item-row";
       row.innerHTML = `
         <input type="text" class="text-input editor-item-label" value="${escapeAttr(item.label)}">
+        <label class="editor-base" title="Indispensable : affichée d'emblée à tous"><input type="checkbox" class="editor-item-base" ${item.base ? "checked" : ""}> ★</label>
         <button type="button" class="editor-del-item" title="Supprimer">🗑</button>
       `;
       row.querySelector(".editor-item-label").addEventListener("input", (e) => {
         EDIT_CHECKLIST[ci].items[ii].label = e.target.value;
+      });
+      row.querySelector(".editor-item-base").addEventListener("change", (e) => {
+        if (e.target.checked) EDIT_CHECKLIST[ci].items[ii].base = true; else delete EDIT_CHECKLIST[ci].items[ii].base;
       });
       row.querySelector(".editor-del-item").addEventListener("click", () => {
         if (!confirm(`Supprimer "${item.label}" ?`)) return;
