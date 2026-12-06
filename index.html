@@ -456,14 +456,16 @@
     <section class="panel" id="panel-reglages">
       <div class="panel-head"><h1>Réglages</h1></div>
 
-      <div class="card settings-card admin-only" id="checklistEditorCard" style="display:none;">
-        <p class="eyebrow">Checklist spirituelle (visible par tous les Bâtisseurs)</p>
-        <p class="settings-hint">Modifie les catégories et les éléments à cocher chaque jour. Enregistré ici, ça se met à jour pour tout le monde.</p>
-        <div id="checklistEditor"></div>
-        <button class="btn-secondary" id="applyRecoBtn" type="button">★ Appliquer la liste recommandée</button>
-        <button class="btn-secondary" id="addChecklistCategory" type="button">+ Ajouter une catégorie</button>
-        <button class="btn-primary" id="saveChecklistBtn" type="button" style="margin-top:10px;">Enregistrer la checklist</button>
-      </div>
+      <details class="card acc admin-only" id="checklistEditorCard" style="display:none;">
+        <summary><span class="acc-title">Checklist spirituelle (visible par tous les Bâtisseurs)</span></summary>
+        <div class="acc-body">
+          <p class="settings-hint">Modifie les catégories et les éléments à cocher chaque jour. Enregistré ici, ça se met à jour pour tout le monde.</p>
+          <div id="checklistEditor"></div>
+          <button class="btn-secondary" id="applyRecoBtn" type="button">★ Appliquer la liste recommandée</button>
+          <button class="btn-secondary" id="addChecklistCategory" type="button">+ Ajouter une catégorie</button>
+          <button class="btn-primary" id="saveChecklistBtn" type="button" style="margin-top:10px;">Enregistrer la checklist</button>
+        </div>
+      </details>
 
       <div class="card settings-card"><p class="eyebrow">Langue · Language</p><div data-no-i18n style="margin-top:4px;"><label class="field"><span>Langue · Language</span><select data-lang-select class="text-input"><option value="fr">Français</option><option value="en">English</option></select></label></div></div>
 

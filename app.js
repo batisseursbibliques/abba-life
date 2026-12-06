@@ -1148,7 +1148,9 @@ function renderReminderBanner() {
   if (ech.length > 0) {
     const retard = ech.some(d => d.echeance < today);
     const noms = ech.slice(0, 2).map(d => escapeAttr(d.nom)).join(", ") + (ech.length > 2 ? "…" : "");
-    wrap.innerHTML += `<div class="reminder-banner">💸 ${ech.length} échéance${ech.length > 1 ? "s" : ""} ${retard ? "dépassée" + (ech.length > 1 ? "s" : "") + " ou proche" + (ech.length > 1 ? "s" : "") : "proche" + (ech.length > 1 ? "s" : "")} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">voir la finance →</button></div>`;
+    wrap.innerHTML += EN_
+      ? `<div class="reminder-banner">💸 ${ech.length} payment${ech.length > 1 ? "s" : ""} ${retard ? "overdue or due soon" : "due soon"} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">see finance →</button></div>`
+      : `<div class="reminder-banner">💸 ${ech.length} échéance${ech.length > 1 ? "s" : ""} ${retard ? "dépassée" + (ech.length > 1 ? "s" : "") + " ou proche" + (ech.length > 1 ? "s" : "") : "proche" + (ech.length > 1 ? "s" : "")} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">voir la finance →</button></div>`;
   }
   wrap.querySelectorAll("[data-goto]").forEach(btn => btn.addEventListener("click", () => goToTab(btn.dataset.goto)));
 }
@@ -1519,8 +1521,8 @@ function renderAccResumes() {
   const set = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
   set("accBudgetSum", `${cur} · ${s.tithe}/${s.savings}/${s.generosity}/${s.living}`);
   const np = (s.postes || []).length;
-  set("accPostesSum", np ? `${np} poste${np > 1 ? "s" : ""}` : "Aucun");
-  set("accDettesSum", (t.dois || t.du) ? `Je dois ${fmtNum(t.dois)} · On me doit ${fmtNum(t.du)}` : "Aucune");
+  set("accPostesSum", np ? (EN_ ? `${np} item${np > 1 ? "s" : ""}` : `${np} poste${np > 1 ? "s" : ""}`) : (EN_ ? "None" : "Aucun"));
+  set("accDettesSum", (t.dois || t.du) ? (EN_ ? `I owe ${fmtNum(t.dois)} · Owed to me ${fmtNum(t.du)}` : `Je dois ${fmtNum(t.dois)} · On me doit ${fmtNum(t.du)}`) : (EN_ ? "None" : "Aucune"));
 }
 function setupDettes() {
   document.getElementById("addDetteForm").addEventListener("submit", (e) => {
@@ -1544,7 +1546,8 @@ function tachesRappels() {
   const cur = DATA.settings.currency;
   const dettes = (DATA.dettes || []).filter(d => detteOuverte(d) && /^\d{4}-\d\d-\d\d$/.test(d.echeance || "")).map(d => ({
     id: "echeance_" + d.id, date: d.echeance, time: "08:00", rappel: 0, done: false,
-    title: sensDe(d) === "dois" ? `Rembourser ${d.nom} (${fmtNum(d.montantRestant)} ${cur})` : `${d.nom} doit te rembourser ${fmtNum(d.montantRestant)} ${cur}`,
+    title: EN_ ? (sensDe(d) === "dois" ? `Repay ${d.nom} (${fmtNum(d.montantRestant)} ${cur})` : `${d.nom} should repay you ${fmtNum(d.montantRestant)} ${cur}`)
+      : (sensDe(d) === "dois" ? `Rembourser ${d.nom} (${fmtNum(d.montantRestant)} ${cur})` : `${d.nom} doit te rembourser ${fmtNum(d.montantRestant)} ${cur}`),
   }));
   return (DATA.agenda || []).concat(dettes);
 }
