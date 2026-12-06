@@ -7,6 +7,7 @@
 
 import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappelsAgenda.js";
 import { DECLARATION } from "./declaration.js";
+import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -128,9 +129,82 @@ function caseVisible(it) {
 function categoriesVisibles() { return SPIRITUAL_CATEGORIES.map((c) => ({ ...c, items: c.items.filter(caseVisible) })).filter((c) => c.items.length); }
 const escH = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 let declOuverte = false, choixOuvert = false;
+const declNom = () => (CURRENT_USER && String(CURRENT_USER.displayName || "").trim()) || "…";
+const declTextes = () => { const n = declNom(); const out = []; DECLARATION.forEach((p) => p.forEach((x) => out.push(x.t.replace("{nom}", n)))); return out; };
+/* Lecture à voix haute de la déclaration (voix du téléphone ; service Android dans l'application) */
+const DV = { etat: "stop", i: 0, tok: 0, rate: Number(localStorage.getItem("abba_decl_rate")) || 1 };
+function declBarHtml() {
+  const lib = DV.etat === "play" ? "⏸ Pause" : DV.etat === "pause" ? "▶ Reprendre" : "▶ Écouter";
+  return `<button type="button" class="decl-btn decl-play" data-dl="${DV.etat === "play" ? "pause" : "play"}">${lib}</button>${DV.etat !== "stop" ? '<button type="button" class="decl-btn" data-dl="stop" aria-label="Arrêter">⏹</button>' : ""}<select class="decl-rate" data-dl="vitesse" aria-label="Vitesse">${[[0.8, "Lent"], [1, "Normal"], [1.25, "Rapide"]].map(([v, l]) => `<option value="${v}"${DV.rate === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
+}
+function declUi() { document.querySelectorAll(".decl-lecteur").forEach((el) => { el.innerHTML = declBarHtml(); }); }
+function declMarquer(i) { document.querySelectorAll(".decl-s").forEach((el) => el.classList.toggle("lu", i !== null && Number(el.dataset.i) === i)); }
+function declStop() {
+  DV.tok++; DV.etat = "stop"; DV.i = 0;
+  try { if (estNatif()) pauseNatif().catch(() => {}); else if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (e) { /* ignoré */ }
+  declUi(); declMarquer(null);
+}
+function declPause() {
+  if (DV.etat !== "play") return;
+  DV.tok++; DV.etat = "pause";
+  try { if (estNatif()) pauseNatif().catch(() => {}); else window.speechSynthesis.cancel(); } catch (e) { /* ignoré */ }
+  declUi();
+}
+async function declLire(depuis) {
+  const textes = declTextes();
+  window.dispatchEvent(new Event("abba:voix-bible"));   // les autres lectures à voix haute s'arrêtent
+  DV.tok++; const moi = DV.tok;
+  DV.etat = "play"; DV.i = depuis; declUi(); declMarquer(depuis);
+  if (estNatif()) {
+    try {
+      await lireNatif({ textes, depuis, vitesse: DV.rate, titre: "Déclaration d'identité en Christ", details: "ABBA Life",
+        onIndex: (i) => { if (moi === DV.tok) { DV.i = i; declMarquer(i); } }, onFin: () => { if (moi === DV.tok) declStop(); }, onErreur: () => { if (moi === DV.tok) declStop(); } });
+    } catch (e) { if (moi === DV.tok) declStop(); }
+    return;
+  }
+  if (!("speechSynthesis" in window)) { alert("La lecture à voix haute n'est pas disponible sur cet appareil."); declStop(); return; }
+  window.speechSynthesis.cancel();
+  textes.forEach((t, i) => {
+    if (i < depuis) return;
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = "fr-FR"; u.rate = DV.rate;
+    u.onstart = () => { if (moi === DV.tok) { DV.i = i; declMarquer(i); } };
+    u.onend = () => { if (i === textes.length - 1 && moi === DV.tok) declStop(); };
+    u.onerror = (e) => { if (moi === DV.tok && e.error !== "interrupted" && e.error !== "canceled") declStop(); };
+    window.speechSynthesis.speak(u);
+  });
+}
+window.addEventListener("abba:voix-bible", () => { if (DV.etat === "play") declStop(); });
+window.addEventListener("pagehide", () => { if (DV.etat === "play" && !estNatif()) declStop(); });
 function declarationHtml() {
-  const nom = (CURRENT_USER && String(CURRENT_USER.displayName || "").trim()) || "…";
-  return `<details class="decl-acc"${declOuverte ? " open" : ""}><summary>📖 Lire ma déclaration</summary><div class="decl-texte">${DECLARATION.map((p) => `<p>${escH(p.join(" ").replace("{nom}", nom))}</p>`).join("")}</div></details>`;
+  const nom = declNom();
+  let k = 0;
+  const corps = DECLARATION.map((p, i) => `<p>${p.map((x, j) => {
+    const idx = k++;
+    return `<span class="decl-s" data-i="${idx}">${escH(x.t.replace("{nom}", nom))}</span>${x.refs && x.refs.length ? ` <button type="button" class="decl-pj" data-pj="${i}.${j}" aria-label="Voir les versets">📎</button>` : ""}`;
+  }).join(" ")}</p>`).join("");
+  return `<details class="decl-acc"${declOuverte ? " open" : ""}><summary>📖 Lire ma déclaration</summary><div class="decl-lecteur">${declBarHtml()}</div><p class="small decl-aide">Touche 📎 pour voir les versets d'une phrase. La lecture à voix haute lit seulement le texte.</p><div class="decl-texte">${corps}</div></details>`;
+}
+/* Le texte de la déclaration ne se copie pas : pas de sélection, pas de menu de copie, pas de glisser-déposer */
+function declBrancher(det) {
+  det.addEventListener("toggle", () => { declOuverte = det.open; });
+  ["copy", "cut", "contextmenu", "dragstart", "selectstart"].forEach((ev) => det.addEventListener(ev, (e) => { if (e.target.closest && e.target.closest(".decl-texte")) e.preventDefault(); }));
+  det.addEventListener("click", (e) => {
+    const pj = e.target.closest("[data-pj]");
+    if (pj) {
+      const [i, j] = pj.dataset.pj.split(".").map(Number), x = (DECLARATION[i] || [])[j];
+      if (x && window.AbbaVersets) window.AbbaVersets.ouvrir({ refs: x.refs, texte: x.t.replace("{nom}", declNom()) });
+      return;
+    }
+    const b = e.target.closest("button[data-dl]"); if (!b) return;
+    const a = b.dataset.dl;
+    if (a === "play") declLire(DV.etat === "pause" ? DV.i : 0); else if (a === "pause") declPause(); else if (a === "stop") declStop();
+  });
+  det.addEventListener("change", (e) => {
+    const sel = e.target.closest("select[data-dl='vitesse']"); if (!sel) return;
+    DV.rate = Number(sel.value) || 1; try { localStorage.setItem("abba_decl_rate", String(DV.rate)); } catch (x) { /* ignoré */ }
+    if (DV.etat === "play") { const depuis = DV.i; declLire(depuis); }
+  });
 }
 function renderChoixCases() {
   const bt = document.getElementById("chooseCasesBtn"), box = document.getElementById("casesChooser");
@@ -655,7 +729,7 @@ function renderSpiritualPanel() {
     `;
     if (cat.items.some(it => /d[ée]claration/i.test(it.label))) {
       const tmp = document.createElement("div"); tmp.innerHTML = declarationHtml();
-      const det = tmp.firstElementChild; det.addEventListener("toggle", () => { declOuverte = det.open; });
+      const det = tmp.firstElementChild; declBrancher(det);
       catEl.appendChild(det);
     }
     cat.items.forEach(item => {
@@ -673,6 +747,7 @@ function renderSpiritualPanel() {
     wrap.appendChild(catEl);
   });
   renderChoixCases();
+  if (DV.etat === "play") declMarquer(DV.i);
 }
 
 // Quand un jour du calendrier de lecture est coché, « Lecture biblique du jour » se coche aussi pour aujourd'hui

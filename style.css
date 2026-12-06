@@ -938,3 +938,14 @@ body.notes-ouvert{overflow:hidden;}
 #casesChooser{margin-top:8px;}
 #chooseCasesBtn{display:block;margin:10px auto;}
 .editor-base{display:inline-flex;align-items:center;gap:2px;font-size:13px;margin:0 6px;white-space:nowrap;}
+
+/* Déclaration : lecture, références, texte non copiable */
+.decl-texte,.decl-texte *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+.decl-texte{-webkit-tap-highlight-color:transparent;}
+.decl-lecteur{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;}
+.decl-aide{margin:2px 0 4px;color:var(--ink-soft);}
+.decl-s.lu{background:rgba(201,162,39,.28);border-radius:4px;}
+.decl-pj{border:0;background:#efe3b8;border-radius:999px;padding:0 7px;font-size:.8em;cursor:pointer;vertical-align:baseline;}
+@media print{.decl-acc{display:none!important;}}
+.decl-btn{border:1px solid var(--line);background:var(--card-bg);color:var(--navy,#1f5e3a);border-radius:999px;padding:7px 14px;font-size:15px;font-weight:600;cursor:pointer;}
+.decl-rate{border:1px solid var(--line);background:var(--card-bg);color:var(--ink);border-radius:999px;padding:7px 10px;font-size:14px;}
