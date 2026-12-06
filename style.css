@@ -974,3 +974,6 @@ body.notes-ouvert{overflow:hidden;}
 .dictee-ligne{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:15px;}
 .dictee-solde{border-top:1px solid var(--line);margin-top:3px;padding-top:5px;color:var(--navy,#1f5e3a);}
 .dictee-ok{color:#1f5e23;font-weight:600;}
+#dicteeMic.ecoute{background:#c62828;color:#fff;border-color:#c62828;animation:dicteePulse 1.4s ease-in-out infinite;}
+@keyframes dicteePulse{0%,100%{box-shadow:0 0 0 0 rgba(198,40,40,.5);}50%{box-shadow:0 0 0 8px rgba(198,40,40,0);}}
+@media (prefers-reduced-motion:reduce){#dicteeMic.ecoute{animation:none;}}

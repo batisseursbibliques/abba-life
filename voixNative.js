@@ -66,3 +66,19 @@ export async function dicterNatif({ langue = "fr-FR", invite = "Parle…" } = {}
   const r = await m.dicter({ langue, invite });
   return String(r?.texte || "");
 }
+
+// Dictée continue (finances) : l'écoute ne s'arrête que quand on appelle arreterDicteeNatif()
+let ecMic = [];
+const micPlugin = () => { const C = window.Capacitor; const m = typeof C.registerPlugin === "function" ? C.registerPlugin("AbbaMic") : C.Plugins?.AbbaMic; if (!m) throw new Error("native mic unavailable"); return m; };
+async function oublierMic() { const a = ecMic; ecMic = []; await Promise.all(a.map((x) => Promise.resolve().then(() => x?.remove?.()).catch(() => {}))); }
+export async function demarrerDicteeNatif({ langue = "fr-FR", onTexte, onPartiel, onEtat, onErreur } = {}) {
+  const m = micPlugin();
+  if (typeof m.demarrer !== "function") throw new Error("continuous mic unavailable");
+  await oublierMic();
+  ecMic.push(await m.addListener("texte", (e) => onTexte?.(String(e?.texte || ""))));
+  ecMic.push(await m.addListener("partiel", (e) => onPartiel?.(String(e?.texte || ""))));
+  ecMic.push(await m.addListener("etat", (e) => onEtat?.(e?.etat)));
+  ecMic.push(await m.addListener("erreur", (e) => onErreur?.(e?.type)));
+  await m.demarrer({ langue });
+}
+export async function arreterDicteeNatif() { try { await micPlugin().arreter(); } catch { /* ignoré */ } await oublierMic(); }

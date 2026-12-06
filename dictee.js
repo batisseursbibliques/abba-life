@@ -134,7 +134,7 @@ export function analyser(texteBrut, { aujourdhui = new Date() } = {}) {
     const coupures = [ds];
     for (let a = 0; a < dans.length - 1; a++) {
       const zone = t.slice(dans[a].fin, dans[a + 1].debut);
-      const mm = [...zone.matchAll(/(,|\bet puis\b|\bpuis\b|\bensuite\b|\bet\b)/g)];
+      const mm = [...zone.matchAll(/(,|\bet puis\b|\bpuis\b|\bensuite\b|\bj'ai\b|\bj ai\b|\bjai\b|\bet\b)/g)];
       coupures.push(mm.length ? dans[a].fin + mm[mm.length - 1].index : dans[a].fin);
     }
     coupures.push(fs);

@@ -7,7 +7,7 @@
 
 import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappelsAgenda.js";
 import { DECLARATION } from "./declaration.js";
-import { estNatif, lireNatif, pauseNatif, dicterNatif } from "./voixNative.js";
+import { estNatif, lireNatif, pauseNatif, dicterNatif, demarrerDicteeNatif, arreterDicteeNatif } from "./voixNative.js";
 import { analyser } from "./dictee.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
@@ -1619,35 +1619,63 @@ function setupTxModal() {
 /* ============================================================
    DICTÉE DES FINANCES : on raconte, l'app propose, on vérifie, on enregistre.
    ============================================================ */
-let dicteeLignes = [], dicteeReco = null, dicteeEcoute = false;
+let dicteeLignes = [], dicteeReco = null, dicteeEcoute = false, dicteeVeut = false;
 const dEl = (id) => document.getElementById(id);
 function dicteeOuvrir() { dEl("dicteeOverlay").classList.add("open"); dEl("dicteeEtat").textContent = ""; }
 function dicteeFermer() { dicteeStopWeb(); dEl("dicteeOverlay").classList.remove("open"); }
 function dicteeAjouterTexte(t) {
   const z = dEl("dicteeTexte"); t = String(t || "").trim(); if (!t) return;
-  z.value = (z.value.trim() ? z.value.trim() + (/[.!?]$/.test(z.value.trim()) ? " " : ". ") : "") + t;
+  z.value = (z.value.trim() ? z.value.trim() + " " : "") + t;   // simple espace : une pause ne coupe pas la phrase
 }
-function dicteeStopWeb() { if (dicteeReco) { try { dicteeReco.stop(); } catch (e) { /* ignoré */ } } dicteeEcoute = false; const b = dEl("dicteeMic"); if (b) b.textContent = "🎤 Dicter"; }
+function dicteeBouton(ecoute) { dicteeEcoute = ecoute; const b = dEl("dicteeMic"); if (b) { b.textContent = ecoute ? "⏹ Terminer" : "🎤 Dicter"; b.classList.toggle("ecoute", ecoute); } }
+function dicteeStopWeb() {
+  dicteeVeut = false;
+  if (dicteeReco) { try { dicteeReco.stop(); } catch (e) { /* ignoré */ } }
+  if (estNatif() && dicteeEcoute) arreterDicteeNatif();
+  dicteeBouton(false);
+}
 async function dicteeMicro() {
   const etat = dEl("dicteeEtat");
-  if (estNatif()) {   // application Android : écran de dictée du téléphone
-    try { etat.textContent = "Parle maintenant…"; const t = await dicterNatif({ langue: "fr-FR", invite: "Dis tes dépenses et tes revenus" }); dicteeAjouterTexte(t); etat.textContent = t ? "Tu peux dicter encore, corriger le texte, ou appuyer sur « Analyser »." : ""; }
-    catch (e) { etat.textContent = "La dictée n'est pas disponible sur ce téléphone. Utilise le micro 🎤 de ton clavier dans la zone de texte."; }
+  if (dicteeEcoute) { dicteeStopWeb(); etat.textContent = "Dictée terminée. Tu peux corriger le texte, puis appuyer sur « Analyser »."; return; }
+  const invite = "🔴 Je t'écoute… Parle sans te presser. Appuie sur « Terminer » quand tu as fini.";
+  if (estNatif()) {   // application Android : écoute continue, qui ne s'arrête que sur « Terminer »
+    try {
+      dicteeBouton(true); etat.textContent = invite;
+      await demarrerDicteeNatif({
+        langue: "fr-FR",
+        onTexte: (t) => { dicteeAjouterTexte(t); etat.textContent = invite; },
+        onPartiel: (t) => { etat.textContent = "🔴 … " + t; },
+        onEtat: (e) => { if (e === "arret") dicteeBouton(false); },
+        onErreur: (type) => { dicteeBouton(false); etat.textContent = type === "permission" ? "Le micro est refusé : autorise-le pour l'application dans les réglages du téléphone." : type === "reseau" ? "La dictée a besoin d'Internet." : "Le micro s'est arrêté. Appuie sur 🎤 pour reprendre."; },
+      });
+    } catch (e) {
+      dicteeBouton(false);
+      const msg = String((e && (e.message || e.code)) || e);
+      if (/permission/i.test(msg)) { etat.textContent = "Le micro est refusé : autorise-le pour l'application dans les réglages du téléphone."; return; }
+      try { etat.textContent = "Parle maintenant…"; const t = await dicterNatif({ langue: "fr-FR", invite: "Dis tes dépenses et tes revenus" }); dicteeAjouterTexte(t); etat.textContent = t ? "Tu peux dicter encore, corriger le texte, ou appuyer sur « Analyser »." : ""; }   // secours : écran de dictée de Google
+      catch (x) { etat.textContent = "La dictée n'est pas disponible sur ce téléphone. Utilise le micro 🎤 de ton clavier dans la zone de texte."; }
+    }
     return;
   }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { etat.textContent = "Ton navigateur ne propose pas la dictée. Utilise le micro 🎤 de ton clavier dans la zone de texte."; return; }
-  if (dicteeEcoute) { dicteeStopWeb(); return; }
-  const r = new SR(); dicteeReco = r;
-  r.lang = "fr-FR"; r.continuous = true; r.interimResults = true;
-  r.onresult = (e) => {
-    let interim = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) dicteeAjouterTexte(x[0].transcript); else interim += x[0].transcript; }
-    etat.textContent = interim ? "… " + interim : "Je t'écoute…";
+  const demarrer = () => {
+    const r = new SR(); dicteeReco = r;
+    r.lang = "fr-FR"; r.continuous = true; r.interimResults = true;
+    r.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) dicteeAjouterTexte(x[0].transcript); else interim += x[0].transcript; }
+      etat.textContent = interim ? "🔴 … " + interim : invite;
+    };
+    r.onerror = (e) => {
+      if (e.error === "no-speech" || e.error === "aborted") return;   // on réécoute tout seul (onend)
+      dicteeVeut = false;
+      etat.textContent = e.error === "not-allowed" || e.error === "service-not-allowed" ? "Le micro est refusé : autorise-le dans les réglages du navigateur." : "La dictée s'est arrêtée (" + e.error + ").";
+    };
+    r.onend = () => { if (dicteeVeut) { try { demarrer(); } catch (x) { dicteeStopWeb(); } } else dicteeBouton(false); };   // le navigateur coupe sur silence : on relance
+    r.start();
   };
-  r.onerror = (e) => { etat.textContent = e.error === "not-allowed" || e.error === "service-not-allowed" ? "Le micro est refusé : autorise-le dans les réglages du navigateur." : e.error === "no-speech" ? "Je n'ai rien entendu." : "La dictée s'est arrêtée (" + e.error + ")."; dicteeStopWeb(); };
-  r.onend = () => { dicteeStopWeb(); };
-  try { r.start(); dicteeEcoute = true; dEl("dicteeMic").textContent = "⏹ Arrêter"; etat.textContent = "Je t'écoute…"; } catch (e) { etat.textContent = "Impossible de démarrer le micro."; }
+  try { dicteeVeut = true; demarrer(); dicteeBouton(true); etat.textContent = invite; } catch (e) { dicteeVeut = false; etat.textContent = "Impossible de démarrer le micro."; }
 }
 function dicteeAnalyser() {
   dicteeStopWeb();
