@@ -949,3 +949,7 @@ body.notes-ouvert{overflow:hidden;}
 @media print{.decl-acc{display:none!important;}}
 .decl-btn{border:1px solid var(--line);background:var(--card-bg);color:var(--navy,#1f5e3a);border-radius:999px;padding:7px 14px;font-size:15px;font-weight:600;cursor:pointer;}
 .decl-rate{border:1px solid var(--line);background:var(--card-bg);color:var(--ink);border-radius:999px;padding:7px 10px;font-size:14px;}
+/* Le bouton « Aa » règle aussi la taille de la déclaration */
+.decl-texte{font-size:calc(17px*var(--tl,1));}
+.decl-texte p{font-size:inherit;line-height:1.6;}
+.decl-aide{font-size:calc(13px*var(--tl,1));}
