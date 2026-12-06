@@ -238,11 +238,14 @@ const EXPENSE_CATEGORIES = [
   "Éducation des enfants", "Soins aux parents",
   "Aide aux pauvres / Générosité",
   "Épargne", "Loisirs / Personnel", "Autre dépense",
+  "Remboursement de dette", "Prêt accordé",
 ];
-const INCOME_CATEGORIES = ["Salaire", "Commerce", "Don reçu", "Autre revenu"];
+const INCOME_CATEGORIES = ["Salaire", "Commerce", "Don reçu", "Autre revenu", "Emprunt reçu", "Remboursement reçu"];
+// Argent qui n'est pas un revenu : compte dans le solde, jamais dans la base de la dîme, de l'épargne et de la générosité
+const NON_REVENU = ["Emprunt reçu", "Remboursement reçu"];
 
 const GENEROSITY_CATS = ["Offrandes / Missions", "Aide aux pauvres / Générosité"];
-const LIVING_EXCLUDE = ["Dîme", "Épargne", ...GENEROSITY_CATS];
+const LIVING_EXCLUDE = ["Dîme", "Épargne", ...GENEROSITY_CATS, "Prêt accordé"];
 
 const EN_ = !!(window.I18N && window.I18N.lang === "en");
 const MONTHS_FR = EN_ ? ["January","February","March","April","May","June","July","August","September","October","November","December"] : ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
@@ -601,7 +604,6 @@ async function onAuthChanged(user) {
   unsubDettes = window.AbbaSync.watchDettes(user.uid, (list) => {
     DATA.dettes = list || [];
     saveLocalCache();
-    renderDettesSettingsList();
     renderFinancePanel();
   });
 
@@ -922,7 +924,7 @@ function planifierRappels(demander) {
   clearTimeout(rappelTimer);
   rappelTimer = setTimeout(async () => {
     const d = rappelDemander; rappelDemander = false;
-    try { afficherEtatRappels(await reprogrammer(DATA.agenda, { demander: d, lang: EN_ ? "en" : "fr" }), false); }
+    try { afficherEtatRappels(await reprogrammer(tachesRappels(), { demander: d, lang: EN_ ? "en" : "fr" }), false); }
     catch (e) { console.error("rappels:", e); }
   }, 400);
 }
@@ -1142,6 +1144,12 @@ function renderReminderBanner() {
   } else if (todayPending.length > 0) {
     wrap.innerHTML += `<div class="reminder-banner">📋 ${todayPending.length} tâche${todayPending.length > 1 ? "s" : ""} prévue${todayPending.length > 1 ? "s" : ""} aujourd'hui — <button class="link-btn" data-goto="agenda" style="color:inherit;">voir l'agenda →</button></div>`;
   }
+  const ech = dettesAEcheance();
+  if (ech.length > 0) {
+    const retard = ech.some(d => d.echeance < today);
+    const noms = ech.slice(0, 2).map(d => escapeAttr(d.nom)).join(", ") + (ech.length > 2 ? "…" : "");
+    wrap.innerHTML += `<div class="reminder-banner">💸 ${ech.length} échéance${ech.length > 1 ? "s" : ""} ${retard ? "dépassée" + (ech.length > 1 ? "s" : "") + " ou proche" + (ech.length > 1 ? "s" : "") : "proche" + (ech.length > 1 ? "s" : "")} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">voir la finance →</button></div>`;
+  }
   wrap.querySelectorAll("[data-goto]").forEach(btn => btn.addEventListener("click", () => goToTab(btn.dataset.goto)));
 }
 function timeToMinutes(hhmm) {
@@ -1178,10 +1186,10 @@ function renderDashboard() {
 
   // finance du mois courant (mois réel, pas celui navigué)
   const now = new Date();
-  const { revenus, depenses, tithePaid } = monthTotals(now.getFullYear(), now.getMonth());
+  const { revenus, entrees, depenses, tithePaid } = monthTotals(now.getFullYear(), now.getMonth());
   document.getElementById("dashRevenus").textContent = fmtNum(revenus) + " " + DATA.settings.currency;
   document.getElementById("dashDepenses").textContent = fmtNum(depenses) + " " + DATA.settings.currency;
-  document.getElementById("dashSolde").textContent = fmtNum(revenus - depenses) + " " + DATA.settings.currency;
+  document.getElementById("dashSolde").textContent = fmtNum(entrees - depenses) + " " + DATA.settings.currency;
   const titheDue = revenus * (DATA.settings.tithe / 100);
   document.getElementById("dashTithe").textContent = `${fmtNum(tithePaid)} / ${fmtNum(titheDue)} ${DATA.settings.currency}`;
 }
@@ -1194,23 +1202,27 @@ function monthTotals(year, month) {
     const d = parseDate(t.date);
     return d.getFullYear() === year && d.getMonth() === month;
   });
-  const revenus = txs.filter(t => t.type === "revenu").reduce((s, t) => s + t.amount, 0);
+  const entrees = txs.filter(t => t.type === "revenu").reduce((s, t) => s + t.amount, 0);
+  const revenus = txs.filter(t => t.type === "revenu" && !NON_REVENU.includes(t.category)).reduce((s, t) => s + t.amount, 0);
   const depenses = txs.filter(t => t.type === "depense").reduce((s, t) => s + t.amount, 0);
   const tithePaid = txs.filter(t => t.type === "depense" && t.category === "Dîme").reduce((s, t) => s + t.amount, 0);
   const savingsPaid = txs.filter(t => t.type === "depense" && t.category === "Épargne").reduce((s, t) => s + t.amount, 0);
   const generosityPaid = txs.filter(t => t.type === "depense" && GENEROSITY_CATS.includes(t.category)).reduce((s, t) => s + t.amount, 0);
   const livingPaid = txs.filter(t => t.type === "depense" && !LIVING_EXCLUDE.includes(t.category)).reduce((s, t) => s + t.amount, 0);
-  return { txs, revenus, depenses, tithePaid, savingsPaid, generosityPaid, livingPaid };
+  return { txs, revenus, entrees, depenses, tithePaid, savingsPaid, generosityPaid, livingPaid };
 }
 
 function renderFinancePanel() {
   document.getElementById("finCurrentMonth").textContent = `${MONTHS_FR[financeViewMonth]} ${financeViewYear}`;
-  const { txs, revenus, depenses, tithePaid } = monthTotals(financeViewYear, financeViewMonth);
+  const { txs, revenus, entrees, depenses, tithePaid } = monthTotals(financeViewYear, financeViewMonth);
   const cur = DATA.settings.currency;
 
   document.getElementById("finRevenus").textContent = fmtNum(revenus) + " " + cur;
   document.getElementById("finDepenses").textContent = fmtNum(depenses) + " " + cur;
-  document.getElementById("finSolde").textContent = fmtNum(revenus - depenses) + " " + cur;
+  document.getElementById("finSolde").textContent = fmtNum(entrees - depenses) + " " + cur;
+  const autres = entrees - revenus;
+  document.getElementById("finAutresRow").style.display = autres > 0 ? "" : "none";
+  document.getElementById("finAutres").textContent = fmtNum(autres) + " " + cur;
 
   const titheDue = revenus * (DATA.settings.tithe / 100);
   document.getElementById("finTitheDue").textContent = fmtNum(titheDue) + " " + cur;
@@ -1349,90 +1361,190 @@ function renderPostesTracking(year, month, revenus) {
 }
 
 /* ============================================================
-   DETTES (Réglages : gestion — Finance : suivi et remboursement)
+   DETTES ET PRÊTS (Finance, accordéon) — « Je dois » et « On me doit »
+   Une dette ancienne n'a pas de champ « sens » : elle est « Je dois ».
+   Emprunt reçu / Remboursement reçu : dans le solde, jamais dans la base de la dîme.
+   Prêt accordé : sort du solde, mais pas de la « vie courante ».
+   Remboursement de dette : dépense de vie courante.
    ============================================================ */
+const sensDe = (d) => (d.sens === "du" ? "du" : "dois");
+const cleNom = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const joliNom = (s) => String(s || "").trim().replace(/\s+/g, " ").replace(/(^|[\s-])([a-zà-ÿ])/g, (m, p, c) => p + c.toUpperCase());
+const newTxId = () => "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+const detteOuverte = (d) => !d.abandon && d.montantRestant > 0;
+
 function saveDettesData() {
   saveLocalCache();
   if (CURRENT_USER) {
     window.AbbaSync.saveDettes(CURRENT_USER.uid, DATA.dettes)
       .catch(err => console.error("Sauvegarde des dettes :", err));
   }
+  planifierRappels(false);
+}
+// La dette ouverte de cette personne, dans ce sens (sans tenir compte des accents ni des majuscules)
+function trouverDette(nom, sens) {
+  const k = cleNom(nom);
+  if (!k) return null;
+  return (DATA.dettes || []).find(d => sensDe(d) === sens && cleNom(d.nom) === k && detteOuverte(d)) || null;
+}
+// Crée la dette (ou la créance) de cette personne, ou augmente celle qui existe déjà
+function creerOuAugmenter(sens, nom, montant, echeance) {
+  let d = trouverDette(nom, sens);
+  if (d) { d.montantInitial += montant; d.montantRestant += montant; }
+  else {
+    d = { id: "dette_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), nom: joliNom(nom), sens, montantInitial: montant, montantRestant: montant };
+    DATA.dettes.push(d);
+  }
+  if (echeance) d.echeance = echeance;
+  return d;
+}
+// Fait avancer la barre (remboursement donné ou reçu). Renvoie le montant réellement appliqué, ou 0 si la personne est introuvable.
+function faireAvancer(sens, nom, montant) {
+  const d = trouverDette(nom, sens);
+  if (!d) return 0;
+  const m = Math.min(montant, d.montantRestant);
+  d.montantRestant -= m;
+  return m;
+}
+async function enregistrerTx(tx) {
+  const mk = monthKeyOf(tx.date);
+  await ensureMonthLoaded(mk);
+  if (!MONTHS_CACHE[mk]) MONTHS_CACHE[mk] = emptyMonthBucket();
+  MONTHS_CACHE[mk].transactions.push(tx);
+  saveMonthData(mk);
+  const dd = parseDate(tx.date);
+  financeViewMonth = dd.getMonth(); financeViewYear = dd.getFullYear();
+}
+function majApresDette() {
+  saveDettesData();
+  renderFinancePanel(); renderDashboard(); renderHistorique();
+}
+
+// Bouton « Rembourser » (dettes) ou « Reçu » (créances) : mouvement + barre, comme la dictée
+async function mouvementDette(d, montant) {
+  const sens = sensDe(d), cur = DATA.settings.currency;
+  let m = Math.round(montant);
+  if (!m || m <= 0) return;
+  if (m > d.montantRestant) {
+    if (!confirm(`Le montant dépasse le reste (${fmtNum(d.montantRestant)} ${cur}). Enregistrer seulement ${fmtNum(d.montantRestant)} ${cur} ?`)) return;
+    m = d.montantRestant;
+  }
+  d.montantRestant -= m;
+  await enregistrerTx({
+    id: newTxId(), type: sens === "dois" ? "depense" : "revenu",
+    category: sens === "dois" ? "Remboursement de dette" : "Remboursement reçu",
+    date: todayStr(), note: sens === "dois" ? `Remboursement — ${d.nom}` : `${d.nom} m'a remboursé`, amount: m,
+  });
+  majApresDette();
+}
+
+function echeanceInfo(d) {
+  if (!d.echeance || !detteOuverte(d)) return null;
+  const today = todayStr(), dd = parseDate(d.echeance);
+  const txt = `${dd.getDate()} ${MONTHS_FR[dd.getMonth()]}`;
+  if (d.echeance < today) return { txt: `⚠ Échéance dépassée (${txt})`, cls: "late" };
+  if (d.echeance <= addDays(today, 3)) return { txt: d.echeance === today ? "⏰ Échéance aujourd'hui" : `⏰ Échéance bientôt (${txt})`, cls: "soon" };
+  return { txt: `Échéance : ${txt}`, cls: "" };
+}
+
+function carteDette(d) {
+  const sens = sensDe(d), cur = DATA.settings.currency, ouverte = detteOuverte(d);
+  const pct = d.montantInitial > 0 ? Math.min(100, Math.round(((d.montantInitial - d.montantRestant) / d.montantInitial) * 100)) : 100;
+  const etat = d.abandon ? " — Abandonnée" : (d.montantRestant <= 0 ? " — Soldée ✓" : "");
+  const ech = echeanceInfo(d);
+  const row = document.createElement("div");
+  row.className = "dette-track";
+  row.innerHTML = `
+    <div class="dette-track-head"><p class="dette-track-title ${ouverte ? "" : "soldee"}">${escapeAttr(d.nom)}${etat}</p><button type="button" class="poste-del" title="Supprimer">🗑</button></div>
+    <div class="dette-progress-track"><div class="dette-progress-fill ${sens === "du" ? "creance" : ""}" style="width:${pct}%;"></div></div>
+    <p class="dette-track-nums">${sens === "dois" ? "Reste à rembourser" : "Reste à recevoir"} ${fmtNum(d.montantRestant)} / ${fmtNum(d.montantInitial)} ${cur} (${pct}% ${sens === "dois" ? "remboursé" : "reçu"})</p>
+    ${ech ? `<p class="dette-ech ${ech.cls}">${ech.txt}</p>` : ""}
+    ${ouverte ? `
+    <label class="dette-ech-edit">Échéance <input type="date" class="text-input dette-ech-input" value="${d.echeance || ""}"></label>
+    <div class="dette-track-form">
+      <input type="number" class="text-input dette-repay-input" placeholder="${sens === "dois" ? "Montant remboursé" : "Montant reçu"}" min="0" inputmode="numeric">
+      <button type="button" class="btn-secondary dette-repay-btn">${sens === "dois" ? "Rembourser" : "Reçu"}</button>
+    </div>
+    ${sens === "du" ? `<button type="button" class="link-btn dette-grace-btn">Je lui fais grâce du reste</button>` : ""}` : ""}
+  `;
+  row.querySelector(".poste-del").addEventListener("click", () => {
+    if (!confirm(`Supprimer « ${d.nom} » de la liste ? Les mouvements déjà enregistrés restent dans tes finances.`)) return;
+    DATA.dettes = DATA.dettes.filter(x => x.id !== d.id);
+    majApresDette();
+  });
+  if (ouverte) {
+    row.querySelector(".dette-repay-btn").addEventListener("click", () => {
+      const input = row.querySelector(".dette-repay-input");
+      const montant = Number(input.value);
+      if (!montant || montant <= 0) return;
+      mouvementDette(d, montant);
+    });
+    row.querySelector(".dette-ech-input").addEventListener("change", (e) => {
+      if (e.target.value) d.echeance = e.target.value; else delete d.echeance;
+      majApresDette();
+    });
+    const grace = row.querySelector(".dette-grace-btn");
+    if (grace) grace.addEventListener("click", () => {
+      if (!confirm(`Effacer les ${fmtNum(d.montantRestant)} ${cur} que ${d.nom} te doit encore ? Aucun mouvement d'argent ne sera enregistré.`)) return;
+      d.abandon = true;
+      majApresDette();
+    });
+  }
+  return row;
+}
+
+function totauxDettes() {
+  const l = DATA.dettes || [];
+  const somme = (sens) => l.filter(d => sensDe(d) === sens && detteOuverte(d)).reduce((s, d) => s + d.montantRestant, 0);
+  return { dois: somme("dois"), du: somme("du") };
+}
+function renderDettesTracking() {
+  const l = DATA.dettes || [], cur = DATA.settings.currency;
+  const dois = document.getElementById("dettesTracking"), du = document.getElementById("creancesTracking");
+  if (!dois || !du) return;
+  dois.innerHTML = ""; du.innerHTML = "";
+  const parEcheance = (a, b) => (detteOuverte(b) - detteOuverte(a)) || String(a.echeance || "9999").localeCompare(String(b.echeance || "9999"));
+  const A = l.filter(d => sensDe(d) === "dois").sort(parEcheance), B = l.filter(d => sensDe(d) === "du").sort(parEcheance);
+  A.forEach(d => dois.appendChild(carteDette(d)));
+  B.forEach(d => du.appendChild(carteDette(d)));
+  document.getElementById("dettesVide").style.display = A.length ? "none" : "";
+  document.getElementById("creancesVide").style.display = B.length ? "none" : "";
+  const t = totauxDettes();
+  document.getElementById("dettesBilan").textContent = `Je dois ${fmtNum(t.dois)} ${cur} · On me doit ${fmtNum(t.du)} ${cur}`;
+}
+function renderAccResumes() {
+  const s = DATA.settings, t = totauxDettes(), cur = s.currency;
+  const set = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
+  set("accBudgetSum", `${cur} · ${s.tithe}/${s.savings}/${s.generosity}/${s.living}`);
+  const np = (s.postes || []).length;
+  set("accPostesSum", np ? `${np} poste${np > 1 ? "s" : ""}` : "Aucun");
+  set("accDettesSum", (t.dois || t.du) ? `Je dois ${fmtNum(t.dois)} · On me doit ${fmtNum(t.du)}` : "Aucune");
 }
 function setupDettes() {
   document.getElementById("addDetteForm").addEventListener("submit", (e) => {
     e.preventDefault();
+    const sens = document.getElementById("detteSens").value === "du" ? "du" : "dois";
     const nom = document.getElementById("detteNom").value.trim();
     const montant = Number(document.getElementById("detteMontant").value);
+    const echeance = document.getElementById("detteEcheance").value || "";
     if (!nom || !montant || montant <= 0) return;
-    DATA.dettes.push({ id: "dette_" + Date.now(), nom, montantInitial: montant, montantRestant: montant });
-    saveDettesData();
+    creerOuAugmenter(sens, nom, montant, echeance);
     document.getElementById("addDetteForm").reset();
-    renderDettesSettingsList();
-    renderFinancePanel();
+    majApresDette();
   });
 }
-function renderDettesSettingsList() {
-  const wrap = document.getElementById("dettesList");
-  if (!wrap) return;
-  const dettes = DATA.dettes || [];
-  wrap.innerHTML = "";
-  dettes.forEach(d => {
-    const row = document.createElement("div");
-    row.className = "poste-row";
-    row.innerHTML = `
-      <div class="poste-row-body"><strong>${escapeAttr(d.nom)}</strong> — reste ${fmtNum(d.montantRestant)} / ${fmtNum(d.montantInitial)} ${DATA.settings.currency}</div>
-      <button type="button" class="poste-del" title="Supprimer">🗑</button>
-    `;
-    row.querySelector(".poste-del").addEventListener("click", () => {
-      if (!confirm(`Supprimer la dette "${d.nom}" ?`)) return;
-      DATA.dettes = DATA.dettes.filter(x => x.id !== d.id);
-      saveDettesData();
-      renderDettesSettingsList();
-      renderFinancePanel();
-    });
-    wrap.appendChild(row);
-  });
+// Échéances proches ou dépassées (bandeau d'accueil) et rappels du téléphone
+function dettesAEcheance() {
+  const limite = addDays(todayStr(), 3);
+  return (DATA.dettes || []).filter(d => detteOuverte(d) && d.echeance && d.echeance <= limite);
 }
-function renderDettesTracking() {
-  const card = document.getElementById("dettesTrackingCard");
-  const wrap = document.getElementById("dettesTracking");
-  const dettes = DATA.dettes || [];
-  if (dettes.length === 0) { card.style.display = "none"; return; }
-  card.style.display = "";
-  wrap.innerHTML = "";
-
-  const totalRestant = dettes.reduce((s, d) => s + d.montantRestant, 0);
-  document.getElementById("dettesTotalHint").textContent = `Total restant à rembourser : ${fmtNum(totalRestant)} ${DATA.settings.currency}`;
-
-  dettes.forEach(d => {
-    const pct = d.montantInitial > 0 ? Math.min(100, Math.round(((d.montantInitial - d.montantRestant) / d.montantInitial) * 100)) : 100;
-    const soldee = d.montantRestant <= 0;
-    const row = document.createElement("div");
-    row.className = "dette-track";
-    row.innerHTML = `
-      <p class="dette-track-title ${soldee ? "soldee" : ""}">${escapeAttr(d.nom)}${soldee ? " — Soldée ✓" : ""}</p>
-      <div class="dette-progress-track"><div class="dette-progress-fill" style="width:${pct}%;"></div></div>
-      <p class="dette-track-nums">Reste ${fmtNum(d.montantRestant)} / ${fmtNum(d.montantInitial)} ${DATA.settings.currency} (${pct}% remboursé)</p>
-      ${soldee ? "" : `
-      <div class="dette-track-form">
-        <input type="number" class="text-input dette-repay-input" placeholder="Montant remboursé" min="0">
-        <button type="button" class="btn-secondary dette-repay-btn">Rembourser</button>
-      </div>`}
-    `;
-    if (!soldee) {
-      row.querySelector(".dette-repay-btn").addEventListener("click", () => {
-        const input = row.querySelector(".dette-repay-input");
-        const amount = Number(input.value);
-        if (!amount || amount <= 0) return;
-        const dette = DATA.dettes.find(x => x.id === d.id);
-        if (dette) dette.montantRestant = Math.max(0, dette.montantRestant - amount);
-        saveDettesData();
-        renderDettesTracking();
-        renderDettesSettingsList();
-      });
-    }
-    wrap.appendChild(row);
-  });
+function tachesRappels() {
+  const cur = DATA.settings.currency;
+  const dettes = (DATA.dettes || []).filter(d => detteOuverte(d) && /^\d{4}-\d\d-\d\d$/.test(d.echeance || "")).map(d => ({
+    id: "echeance_" + d.id, date: d.echeance, time: "08:00", rappel: 0, done: false,
+    title: sensDe(d) === "dois" ? `Rembourser ${d.nom} (${fmtNum(d.montantRestant)} ${cur})` : `${d.nom} doit te rembourser ${fmtNum(d.montantRestant)} ${cur}`,
+  }));
+  return (DATA.agenda || []).concat(dettes);
 }
 
 /* ============================================================
@@ -1635,14 +1747,29 @@ function dicteeAnalyser() {
   etat.textContent = "";
   dicteeRendre();
 }
+const DETTE_CAT_ACTION = { "Emprunt reçu": "emprunt", "Remboursement reçu": "recu", "Prêt accordé": "pret", "Remboursement de dette": "remboursement" };
+function dicteeSyncDette(l) {   // la catégorie décide s'il y a un lien avec une dette ou un prêt
+  const action = DETTE_CAT_ACTION[l.categorie];
+  if (action) l.dette = { action, nom: (l.dette && l.dette.nom) || "" }; else delete l.dette;
+}
+function dicteeDetteHint(l) {
+  if (!l.dette) return "";
+  const { action, nom } = l.dette, cur = DATA.settings.currency;
+  if (!nom.trim()) return "⚠ Écris le nom de la personne pour que la dette suive.";
+  const sens = (action === "emprunt" || action === "remboursement") ? "dois" : "du", d = trouverDette(nom, sens);
+  if (action === "emprunt" || action === "pret") return d ? `↳ La ${sens === "dois" ? "dette" : "créance"} de ${escapeAttr(d.nom)} sera augmentée (reste ${fmtNum(d.montantRestant)} ${cur}).` : `↳ ${sens === "dois" ? "Une dette" : "Une créance"} « ${escapeAttr(joliNom(nom))} » sera créée.`;
+  if (!d) return `⚠ Je ne trouve ${sens === "dois" ? "aucune dette" : "aucune créance"} à ce nom : seul le mouvement sera enregistré. Choisis un nom de la liste.`;
+  return l.montant > d.montantRestant ? `↳ La barre de ${escapeAttr(d.nom)} avancera de ${fmtNum(d.montantRestant)} ${cur} (le montant dépasse le reste).` : `↳ La barre de ${escapeAttr(d.nom)} avancera (reste ${fmtNum(d.montantRestant)} ${cur} avant ce mouvement).`;
+}
 function dicteeCats(type) { return type === "revenu" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES; }
 function dicteeResume() {
   const ok = dicteeLignes.filter((l) => l.garde && l.montant > 0);
-  const rev = ok.filter((l) => l.type === "revenu").reduce((s, l) => s + l.montant, 0);
+  const entrees = ok.filter((l) => l.type === "revenu").reduce((s, l) => s + l.montant, 0);
+  const rev = ok.filter((l) => l.type === "revenu" && !NON_REVENU.includes(l.categorie)).reduce((s, l) => s + l.montant, 0);
   const dep = ok.filter((l) => l.type === "depense").reduce((s, l) => s + l.montant, 0);
   const st = DATA.settings, cur = st.currency;
   const vie = rev * (st.living / 100), depVie = ok.filter((l) => l.type === "depense" && !LIVING_EXCLUDE.includes(l.categorie)).reduce((s, l) => s + l.montant, 0);
-  let h = `<div class="dictee-resume"><div class="dictee-ligne"><span>Revenus</span><strong>${fmtNum(rev)} ${cur}</strong></div><div class="dictee-ligne"><span>Dépenses</span><strong>${fmtNum(dep)} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Solde de cette dictée</span><strong>${fmtNum(rev - dep)} ${cur}</strong></div>`;
+  let h = `<div class="dictee-resume"><div class="dictee-ligne"><span>Revenus</span><strong>${fmtNum(rev)} ${cur}</strong></div>${entrees > rev ? `<div class="dictee-ligne"><span>Emprunts et remboursements reçus</span><strong>${fmtNum(entrees - rev)} ${cur}</strong></div>` : ""}<div class="dictee-ligne"><span>Dépenses</span><strong>${fmtNum(dep)} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Solde de cette dictée</span><strong>${fmtNum(entrees - dep)} ${cur}</strong></div>`;
   if (rev > 0) h += `<p class="eyebrow">Sur ces revenus, à mettre de côté</p><div class="dictee-ligne"><span>Dîme (${st.tithe} %)</span><strong>${fmtNum(Math.round(rev * st.tithe / 100))} ${cur}</strong></div><div class="dictee-ligne"><span>Épargne (${st.savings} %)</span><strong>${fmtNum(Math.round(rev * st.savings / 100))} ${cur}</strong></div><div class="dictee-ligne"><span>Générosité (${st.generosity} %)</span><strong>${fmtNum(Math.round(rev * st.generosity / 100))} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Utilisable pour la vie courante (${st.living} %)</span><strong>${fmtNum(Math.round(vie))} ${cur}</strong></div><div class="dictee-ligne"><span>Dépensé en vie courante</span><strong>${fmtNum(depVie)} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Reste utilisable</span><strong>${fmtNum(Math.round(vie - depVie))} ${cur}</strong></div>`;
   return h + "</div>";
 }
@@ -1654,19 +1781,23 @@ function dicteeRendre() {
       <input type="number" inputmode="numeric" min="1" data-f="montant" value="${l.montant}" aria-label="Montant"></div>
     <select data-f="categorie">${dicteeCats(l.type).map((c) => `<option value="${escapeAttr(c)}"${c === l.categorie ? " selected" : ""}>${escapeAttr(c)}</option>`).join("")}</select>
     <div class="dictee-mvt-b"><input type="text" data-f="note" value="${escapeAttr(l.note)}" placeholder="Note" aria-label="Note"><input type="date" data-f="date" value="${l.date}" aria-label="Date"></div>
+    ${l.dette ? `<div class="dictee-dette"><input type="text" list="dicteeNoms" data-f="detteNom" value="${escapeAttr(l.dette.nom)}" placeholder="Nom de la personne" aria-label="Personne"><p class="small dictee-dette-hint">${dicteeDetteHint(l)}</p></div>` : ""}
     ${l.doute ? '<p class="small dictee-doute">⚠ À vérifier : je ne suis pas sûr du type ou de la catégorie.</p>' : ""}</div>`).join("");
   const nb = dicteeLignes.filter((l) => l.garde && l.montant > 0).length;
-  zone.innerHTML = `<p class="eyebrow">Voici ce que j'ai compris — vérifie avant d'enregistrer</p>${lignes}<div id="dicteeResume">${dicteeResume()}</div><button type="button" class="btn-primary full" id="dicteeEnregistrer" ${nb ? "" : "disabled"}>Enregistrer ${nb} mouvement${nb > 1 ? "s" : ""}</button>`;
+  const noms = [...new Set((DATA.dettes || []).filter(detteOuverte).map((d) => d.nom))];
+  zone.innerHTML = `<datalist id="dicteeNoms">${noms.map((n) => `<option value="${escapeAttr(n)}"></option>`).join("")}</datalist><p class="eyebrow">Voici ce que j'ai compris — vérifie avant d'enregistrer</p>${lignes}<div id="dicteeResume">${dicteeResume()}</div><button type="button" class="btn-primary full" id="dicteeEnregistrer" ${nb ? "" : "disabled"}>Enregistrer ${nb} mouvement${nb > 1 ? "s" : ""}</button>`;
 }
 function dicteeChamp(e) {
   const t = e.target.closest("[data-f]"); if (!t) return;
   const row = t.closest(".dictee-mvt"), l = dicteeLignes.find((x) => String(x.id) === row.dataset.id); if (!l) return;
   const f = t.dataset.f;
+  if (f === "detteNom") { if (l.dette) l.dette.nom = t.value; const h = row.querySelector(".dictee-dette-hint"); if (h) h.innerHTML = dicteeDetteHint(l); return; }
   if (f === "garde") l.garde = t.checked;
   else if (f === "montant") l.montant = Math.max(0, Math.round(Number(t.value) || 0));
-  else if (f === "type") { l.type = t.value; if (!dicteeCats(l.type).includes(l.categorie)) l.categorie = l.type === "revenu" ? "Autre revenu" : "Autre dépense"; l.doute = false; }
+  else if (f === "type") { l.type = t.value; if (!dicteeCats(l.type).includes(l.categorie)) l.categorie = l.type === "revenu" ? "Autre revenu" : "Autre dépense"; l.doute = false; dicteeSyncDette(l); }
   else l[f] = t.value;
-  if (f === "type" || f === "garde") { dicteeRendre(); return; }   // la liste des catégories change, ou la ligne se grise
+  if (f === "categorie") { dicteeSyncDette(l); l.doute = false; }
+  if (f === "type" || f === "garde" || f === "categorie") { dicteeRendre(); return; }   // la liste des catégories change, ou la ligne se grise
   dEl("dicteeResume").innerHTML = dicteeResume();
   const nb = dicteeLignes.filter((x) => x.garde && x.montant > 0).length, bt = dEl("dicteeEnregistrer");
   if (bt) { bt.disabled = !nb; bt.textContent = `Enregistrer ${nb} mouvement${nb > 1 ? "s" : ""}`; }
@@ -1683,6 +1814,17 @@ async function dicteeEnregistrer() {
     MONTHS_CACHE[mk].transactions.push(tx); mois.add(mk);
   }
   mois.forEach((mk) => saveMonthData(mk));
+  let dettesTouchees = false;
+  aGarder.forEach((l) => {
+    if (!l.dette || !l.dette.nom.trim()) return;
+    const { action, nom } = l.dette;
+    if (action === "emprunt") creerOuAugmenter("dois", nom, l.montant);
+    else if (action === "pret") creerOuAugmenter("du", nom, l.montant);
+    else if (action === "remboursement") faireAvancer("dois", nom, l.montant);
+    else if (action === "recu") faireAvancer("du", nom, l.montant);
+    dettesTouchees = true;
+  });
+  if (dettesTouchees) saveDettesData();
   const d = parseDate(aGarder[aGarder.length - 1].date || todayStr());
   financeViewMonth = d.getMonth(); financeViewYear = d.getFullYear();
   renderFinancePanel(); renderDashboard(); renderHistorique();
@@ -1696,7 +1838,7 @@ function setupDictee() {
   dEl("dicteeOverlay").addEventListener("click", (e) => { if (e.target === dEl("dicteeOverlay")) dicteeFermer(); });
   dEl("dicteeAnalyser").addEventListener("click", dicteeAnalyser);
   const z = dEl("dicteeResultat");
-  z.addEventListener("change", dicteeChamp); z.addEventListener("input", (e) => { if (e.target.matches("input[data-f='montant'],input[data-f='note']")) dicteeChamp(e); });
+  z.addEventListener("change", dicteeChamp); z.addEventListener("input", (e) => { if (e.target.matches("input[data-f='montant'],input[data-f='note'],input[data-f='detteNom']")) dicteeChamp(e); });
   z.addEventListener("click", (e) => { if (e.target.id === "dicteeEnregistrer") dicteeEnregistrer(); else if (e.target.id === "dicteeFermerOk") dicteeFermer(); });
 }
 
@@ -1760,9 +1902,9 @@ function renderHistorique() {
   for (let i = 5; i >= 0; i--) {
     let m = now.getMonth() - i, y = now.getFullYear();
     while (m < 0) { m += 12; y--; }
-    const { revenus, depenses } = monthTotals(y, m);
-    months.push({ m, y, net: revenus - depenses });
-    maxVal = Math.max(maxVal, Math.abs(revenus - depenses));
+    const { entrees, depenses } = monthTotals(y, m);
+    months.push({ m, y, net: entrees - depenses });
+    maxVal = Math.max(maxVal, Math.abs(entrees - depenses));
   }
   months.forEach(mo => {
     const h = Math.max(4, (Math.abs(mo.net) / maxVal) * 110);
@@ -1826,7 +1968,6 @@ function setupSettingsValues() {
   document.getElementById("settingLiving").value = s.living;
   updateSettingsSum();
   renderPostesSettingsList();
-  renderDettesSettingsList();
 }
 function updateSettingsSum() {
   const total = ["settingTithe","settingSavings","settingGenerosity","settingLiving"]

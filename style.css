@@ -981,3 +981,24 @@ body.notes-ouvert{overflow:hidden;}
 .dictee-guide p{margin:4px 0;}
 .dictee-guide ol{margin:4px 0 6px;padding-left:20px;line-height:1.5;}
 .dictee-aide summary{cursor:pointer;color:var(--navy,#1f5e3a);font-size:14px;}
+
+/* ---- Accordéons Finance (budget, postes fixes, dettes et prêts) ---- */
+.acc{padding:0;margin-bottom:12px;}
+.acc>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;}
+.acc>summary::-webkit-details-marker{display:none;}
+.acc>summary::after{content:"▾";font-size:13px;color:var(--ink-soft);transition:transform .15s;}
+.acc[open]>summary::after{transform:rotate(180deg);}
+.acc-title{font-weight:600;font-size:14.5px;}
+.acc-hint{margin-left:auto;font-size:12px;color:var(--ink-soft);text-align:right;}
+.acc-body{padding:2px 14px 14px;border-top:1px solid var(--line);padding-top:12px;}
+.dette-track-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.dette-progress-fill.creance{background:var(--navy);}
+.dette-ech{font-size:12px;margin:-2px 0 6px;color:var(--ink-soft);}
+.dette-ech.soon{color:#a86a00;font-weight:600;}
+.dette-ech.late{color:var(--brick);font-weight:600;}
+.dette-ech-edit{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-soft);margin-bottom:8px;}
+.dette-ech-edit input{flex:1;}
+.dette-grace-btn{margin-top:6px;font-size:12.5px;}
+.dictee-dette{margin-top:6px;}
+.dictee-dette input{width:100%;}
+.dictee-dette-hint{margin:4px 0 0;color:var(--ink-soft);}

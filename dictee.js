@@ -111,6 +111,49 @@ function dateDe(t, aujourdhui) {
   return fmtDate(d);
 }
 
+
+/* ---- Dettes et prêts : « j'ai emprunté 50 000 chez Jean », « j'ai donné 10 000 à Jean pour sa dette »,
+        « j'ai prêté 20 000 à Awa », « Awa m'a remboursé 5 000 » ---- */
+const STOP_NOM = new Set(["pour", "de", "du", "des", "la", "le", "les", "sur", "hier", "avant-hier", "aujourd'hui", "aujourdhui", "et", "puis", "qui", "car", "comme", "en", "par", "avec", "ce", "cette", "ma", "mon", "sa", "son", "ses", "mes", "a", "au", "aux", "dans", "dette", "rembourse", "remboursement", "partie", "solde", "somme", "fcfa", "francs", "franc", "cfa", "mobile", "money", "momo", "cash", "especes", "ce", "matin", "soir", "midi", "semaine", "parce", "afin", "ensuite", "mais", "ou", "il", "elle", "m'a", "ma"]);
+function nomApres(texte) {
+  const mots = String(texte || "").trim().split(/\s+/), out = [];
+  for (const w of mots) {
+    const x = w.replace(/[,.;:!?]+$/, "");
+    if (!x || STOP_NOM.has(x) || /\d/.test(x)) break;
+    out.push(x);
+    if (out.length === 2 || /[,.;:!?]$/.test(w)) break;
+  }
+  return out.join(" ");
+}
+const NOM_RE = "((?:[a-z][a-z'-]*)(?:\\s+[a-z][a-z'-]*)?)";
+function detecterDette(...textes) {
+  for (const t of textes) {
+    if (!t) continue;
+    let m;
+    // Awa m'a remboursé / remboursement reçu de Awa / remboursé par Awa  → remboursement reçu
+    if ((m = t.match(new RegExp("\\b" + NOM_RE + "\\s+m'?a\\s+rembourse")))) { const n = nomApres(m[1].replace(/^(j'ai|jai|et|puis|ensuite)\s+/, "")); if (n) return { action: "recu", nom: n }; }
+    if ((m = t.match(new RegExp("\\brembourse\\s+par\\s+" + NOM_RE))) || (m = t.match(new RegExp("\\bremboursement\\b.*?\\b(?:de|par)\\s+" + NOM_RE)))) { if (/\b(recu|recus|recue|m'a|par)\b/.test(t)) { const n = nomApres(m[1]); if (n) return { action: "recu", nom: n }; } }
+    // emprunt : j'ai emprunté … chez Jean / Jean m'a prêté
+    if ((m = t.match(new RegExp("\\bemprunte\\b.*?\\b(?:chez|aupres de|a|de)\\s+" + NOM_RE)))) { const n = nomApres(m[1]); if (n) return { action: "emprunt", nom: n }; }
+    if ((m = t.match(new RegExp("\\b" + NOM_RE + "\\s+m'?a\\s+(?:prete|avance)")))) { const n = nomApres(m[1].replace(/^(j'ai|jai|et|puis|ensuite)\s+/, "")); if (n) return { action: "emprunt", nom: n }; }
+    // prêt accordé : j'ai prêté … à Awa
+    if ((m = t.match(new RegExp("\\bprete\\b.*?\\b(?:a|aupres de)\\s+" + NOM_RE)))) { const n = nomApres(m[1]); if (n) return { action: "pret", nom: n }; }
+    // remboursement de ma dette : j'ai remboursé Jean / remboursé … à Jean / donné … à Jean pour sa dette
+    if ((m = t.match(new RegExp("\\brembourse\\s+(?!de\\b|a\\b|une?\\b|la\\b|le\\b|les\\b|ma\\b|mon\\b|sa\\b)" + NOM_RE)))) { const n = nomApres(m[1]); if (n && !/\d/.test(n)) return { action: "remboursement", nom: n }; }
+    if ((m = t.match(new RegExp("\\brembours\\w*\\b.*?\\ba\\s+" + NOM_RE)))) { const n = nomApres(m[1]); if (n) return { action: "remboursement", nom: n }; }
+    if (/\b(dette|rembours\w*)\b/.test(t) && (m = t.match(new RegExp("\\b(?:donne|paye|verse|envoye|remis|rendu)\\b.*?\\ba\\s+" + NOM_RE)))) { const n = nomApres(m[1]); if (n) return { action: "remboursement", nom: n }; }
+    if ((m = t.match(new RegExp("\\b(?:dette|rembours\\w*)\\b.*?\\b(?:de|a|chez)\\s+" + NOM_RE))) && /\b(donne|paye|verse|rendu)\b/.test(t)) { const n = nomApres(m[1]); if (n) return { action: "remboursement", nom: n }; }
+  }
+  return null;
+}
+const DETTE_TYPES = {
+  emprunt: { type: "revenu", categorie: "Emprunt reçu" },
+  recu: { type: "revenu", categorie: "Remboursement reçu" },
+  pret: { type: "depense", categorie: "Prêt accordé" },
+  remboursement: { type: "depense", categorie: "Remboursement de dette" },
+};
+export { DETTE_TYPES };
+
 /* ---- Analyse ---- */
 export function analyser(texteBrut, { aujourdhui = new Date() } = {}) {
   const u = motsEnChiffres(norm(texteBrut).replace(/\s+/g, " ").trim());   // minuscules, accents gardés (pour la note)
@@ -169,6 +212,15 @@ export function analyser(texteBrut, { aujourdhui = new Date() } = {}) {
     const mots = sg.brut.replace(RE_MONTANT, " ").replace(/[,.;:!?]/g, " ").split(/\s+/).filter((w) => w && !vide.has(unacc(w)) && !/^\d+h?$/.test(w) && !MOYENS.some(([, r]) => r.test(unacc(w))));
     let note = mots.slice(0, 6).join(" ").replace(/\b(d'|l'|j')/g, "");
     note = note.charAt(0).toUpperCase() + note.slice(1);
+    // dettes et prêts : le sens, la catégorie et la personne viennent de la phrase
+    const dette = detecterDette(seg, sg.nbDansPhrase === 1 ? contexte : "");
+    if (dette) {
+      const dt = DETTE_TYPES[dette.action];
+      type = dt.type; cat = dt.categorie; doute = false; sens = type;
+      const nomLisible = dette.nom.replace(/(^|[\s-])([a-z])/g, (mm, p, c) => p + c.toUpperCase());
+      note = ({ emprunt: "Emprunt chez ", recu: "Remboursement reçu de ", pret: "Prêt à ", remboursement: "Remboursement à " })[dette.action] + nomLisible;
+      return { type, montant: sg.montant, categorie: cat, date: dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute, dette: { action: dette.action, nom: nomLisible } };
+    }
     return { type, montant: sg.montant, categorie: cat, date: dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute };
   });
   return sorties;

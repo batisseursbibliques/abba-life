@@ -183,6 +183,7 @@
       <div class="finance-grid">
         <div class="card ledger-card">
           <div class="ledger-row"><span>Revenus du mois</span><span class="num" id="finRevenus">0</span></div>
+          <div class="ledger-row" id="finAutresRow" style="display:none;"><span>Emprunts et remboursements reçus</span><span class="num" id="finAutres">0</span></div>
           <div class="ledger-row"><span>Dépenses du mois</span><span class="num" id="finDepenses">0</span></div>
           <div class="ledger-row total"><span>Solde</span><span class="num" id="finSolde">0</span></div>
         </div>
@@ -193,16 +194,71 @@
         </div>
       </div>
 
-      <div class="card" id="postesTrackingCard" style="display:none;">
-        <p class="eyebrow">Suivi de mes postes (ce mois-ci)</p>
-        <div id="postesTracking"></div>
-      </div>
+      <details class="card acc" id="accBudget">
+        <summary><span class="acc-title">Mon budget</span><span class="acc-hint" id="accBudgetSum"></span></summary>
+        <div class="acc-body">
+          <p class="eyebrow">Devise</p>
+          <input type="text" id="settingCurrency" maxlength="6" class="text-input small">
+          <p class="eyebrow" style="margin-top:14px;">Répartition biblique du budget (%)</p>
+          <p class="settings-hint">La somme doit faire 100%.</p>
+          <div class="settings-grid">
+            <label>Dîme <input type="number" id="settingTithe" min="0" max="100"></label>
+            <label>Épargne <input type="number" id="settingSavings" min="0" max="100"></label>
+            <label>Générosité <input type="number" id="settingGenerosity" min="0" max="100"></label>
+            <label>Vie courante <input type="number" id="settingLiving" min="0" max="100"></label>
+          </div>
+          <p class="settings-sum" id="settingsSum"></p>
+          <button class="btn-primary" id="saveSettings">Enregistrer</button>
+        </div>
+      </details>
 
-      <div class="card" id="dettesTrackingCard" style="display:none;">
-        <p class="eyebrow">Mes dettes</p>
-        <p class="settings-hint" id="dettesTotalHint"></p>
-        <div id="dettesTracking"></div>
-      </div>
+      <details class="card acc" id="accPostes">
+        <summary><span class="acc-title">Mes postes fixes</span><span class="acc-hint" id="accPostesSum"></span></summary>
+        <div class="acc-body">
+          <p class="settings-hint">Ex. Loyer, scolarité — un montant fixe chaque mois, ou un pourcentage de tes revenus. Ils sont comptés dans Vie courante.</p>
+          <div id="postesList"></div>
+          <form id="addPosteForm" style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
+            <input type="text" id="posteNom" class="text-input" placeholder="Ex. Loyer" required>
+            <div style="display:flex;gap:8px;">
+              <select id="posteType" class="text-input" style="flex:1;">
+                <option value="fixe">Montant fixe</option>
+                <option value="pourcentage">Pourcentage des revenus</option>
+              </select>
+              <input type="number" id="posteValeur" class="text-input" placeholder="Ex. 25000" min="0" required style="flex:1;">
+            </div>
+            <button class="btn-primary" type="submit">Ajouter ce poste</button>
+          </form>
+          <div id="postesTrackingCard" style="display:none;margin-top:14px;">
+            <p class="eyebrow">Suivi de mes postes (ce mois-ci)</p>
+            <div id="postesTracking"></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="card acc" id="accDettes">
+        <summary><span class="acc-title">Dettes et prêts</span><span class="acc-hint" id="accDettesSum"></span></summary>
+        <div class="acc-body">
+          <p class="settings-hint" id="dettesBilan"></p>
+          <p class="eyebrow">Je dois</p>
+          <div id="dettesTracking"></div>
+          <p class="empty-hint" id="dettesVide">Aucune dette en cours.</p>
+          <p class="eyebrow" style="margin-top:14px;">On me doit</p>
+          <div id="creancesTracking"></div>
+          <p class="empty-hint" id="creancesVide">Personne ne te doit rien.</p>
+          <form id="addDetteForm" style="display:flex;flex-direction:column;gap:10px;margin-top:14px;">
+            <p class="eyebrow">➕ Ajouter</p>
+            <select id="detteSens" class="text-input">
+              <option value="dois">Je dois de l'argent (dette)</option>
+              <option value="du">On me doit de l'argent (prêt accordé)</option>
+            </select>
+            <input type="text" id="detteNom" class="text-input" placeholder="Nom de la personne (ex. Jean)" required>
+            <input type="number" id="detteMontant" class="text-input" placeholder="Montant" min="0" required>
+            <label class="field"><span>Échéance (facultative)</span><input type="date" id="detteEcheance" class="text-input"></label>
+            <p class="settings-hint" id="detteAjoutHint">Un montant déjà donné ou emprunté aujourd'hui s'enregistre mieux avec la dictée ou « + Mouvement » (catégorie Emprunt reçu ou Prêt accordé) : le solde suit. Ici, on crée juste le suivi.</p>
+            <button class="btn-primary" type="submit">Ajouter</button>
+          </form>
+        </div>
+      </details>
 
       <div class="tx-list-wrap">
         <p class="eyebrow">Mouvements du mois</p>
@@ -392,52 +448,6 @@
     <!-- ================= RÉGLAGES ================= -->
     <section class="panel" id="panel-reglages">
       <div class="panel-head"><h1>Réglages</h1></div>
-
-      <div class="card settings-card">
-        <p class="eyebrow">Devise</p>
-        <input type="text" id="settingCurrency" maxlength="6" class="text-input small">
-      </div>
-
-      <div class="card settings-card">
-        <p class="eyebrow">Répartition biblique du budget (%)</p>
-        <p class="settings-hint">La somme doit faire 100%.</p>
-        <div class="settings-grid">
-          <label>Dîme <input type="number" id="settingTithe" min="0" max="100"></label>
-          <label>Épargne <input type="number" id="settingSavings" min="0" max="100"></label>
-          <label>Générosité <input type="number" id="settingGenerosity" min="0" max="100"></label>
-          <label>Vie courante <input type="number" id="settingLiving" min="0" max="100"></label>
-        </div>
-        <p class="settings-sum" id="settingsSum"></p>
-        <button class="btn-primary" id="saveSettings">Enregistrer</button>
-      </div>
-
-      <div class="card settings-card">
-        <p class="eyebrow">Mes postes fixes (dans Vie courante)</p>
-        <p class="settings-hint">Ex. Loyer, scolarité — un montant fixe chaque mois, ou un pourcentage de tes revenus.</p>
-        <div id="postesList"></div>
-        <form id="addPosteForm" style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
-          <input type="text" id="posteNom" class="text-input" placeholder="Ex. Loyer" required>
-          <div style="display:flex;gap:8px;">
-            <select id="posteType" class="text-input" style="flex:1;">
-              <option value="fixe">Montant fixe</option>
-              <option value="pourcentage">Pourcentage des revenus</option>
-            </select>
-            <input type="number" id="posteValeur" class="text-input" placeholder="Ex. 25000" min="0" required style="flex:1;">
-          </div>
-          <button class="btn-primary" type="submit">Ajouter ce poste</button>
-        </form>
-      </div>
-
-      <div class="card settings-card">
-        <p class="eyebrow">Mes dettes</p>
-        <p class="settings-hint">Ce que tu dois encore rembourser. Suis-les ici, et rembourse-les depuis l'onglet Finance au fil de tes remboursements.</p>
-        <div id="dettesList"></div>
-        <form id="addDetteForm" style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
-          <input type="text" id="detteNom" class="text-input" placeholder="Ex. Prêt frère Michel" required>
-          <input type="number" id="detteMontant" class="text-input" placeholder="Montant dû" min="0" required>
-          <button class="btn-primary" type="submit">Ajouter cette dette</button>
-        </form>
-      </div>
 
       <div class="card settings-card admin-only" id="checklistEditorCard" style="display:none;">
         <p class="eyebrow">Checklist spirituelle (visible par tous les Bâtisseurs)</p>
