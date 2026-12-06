@@ -1,0 +1,175 @@
+/* ============================================================
+   DICTÉE DES FINANCES : analyse par règles (aucun serveur, aucune IA).
+   On raconte sa journée (« j'ai dépensé 2 000 pour le transport, 30 000 sont entrés par Mobile Money »),
+   et l'analyse propose des mouvements : revenu ou dépense, montant, catégorie, date, moyen de paiement.
+   Rien n'est enregistré sans que la personne ait relu et validé.
+   ============================================================ */
+
+const AVEC = "àâäáéèêëíìîïóòôöúùûüçœ", SANS = "aaaaeeeeiiiioooouuuucô".replace("ô", "o");
+const unacc = (s) => String(s).replace(/[àâäáéèêëíìîïóòôöúùûüçœ]/g, (c) => SANS[AVEC.indexOf(c)]);   // 1 caractère → 1 caractère : les positions restent alignées
+const norm = (s) => String(s || "").toLowerCase().replace(/[’`]/g, "'");
+
+/* ---- Nombres écrits en lettres → chiffres (« deux mille cinq cents » → 2500) ---- */
+const UNITES = { zero: 0, dix: 10, un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, treize: 13, quatorze: 14, quinze: 15, seize: 16 };
+const DIZAINES = { vingt: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60, quatrevingt: 80 };
+function motsEnChiffres(texte) {
+  const mots = texte.replace(/quatre-vingts?/g, "quatrevingt").split(/(\s+)/);
+  const sortie = [];
+  let i = 0;
+  while (i < mots.length) {
+    const m = mots[i];
+    const base = unacc(m.replace(/[,.;:!?]+$/, ""));
+    const precedent = sortie.length ? sortie[sortie.length - 1] : "";
+    const apresChiffre = /\d$/.test(sortie.slice().reverse().find((x) => x.trim()) || "");
+    const debutNb = (base in UNITES && base !== "un" && base !== "une") || base in DIZAINES || base === "cent" || base === "cents" || ((base === "mille" || base === "million" || base === "millions") && !apresChiffre);
+    if (/^[a-z-]+$/.test(base) && debutNb) {
+      // on prend la suite de mots-nombres
+      let j = i, total = 0, courant = 0, vu = false, derniere = i;
+      const suivant = [];
+      while (j < mots.length) {
+        const t = mots[j];
+        if (/^\s+$/.test(t)) { j++; continue; }
+        const w = unacc(t.replace(/[,.;:!?]+$/, "")).split("-");
+        let ok = true;
+        const memo = { total, courant };
+        for (const p of w) {
+          if (p === "et" && vu) continue;
+          if (p in UNITES) courant += UNITES[p];
+          else if (p in DIZAINES) courant += DIZAINES[p];
+          else if (p === "cent" || p === "cents") courant = (courant || 1) * 100;
+          else if (p === "mille") { total += (courant || 1) * 1000; courant = 0; }
+          else if (p === "million" || p === "millions") { total += (courant || 1) * 1000000; courant = 0; }
+          else if (p === "" ) continue;
+          else { ok = false; break; }
+        }
+        if (!ok) { total = memo.total; courant = memo.courant; break; }
+        vu = true; derniere = j; j++;
+        if (/[,.;:!?]$/.test(t)) break;
+      }
+      // « quatre-vingt(s) » : 4 × 20
+      sortie.push(String(total + courant));
+      i = derniere + 1;
+      continue;
+    }
+    sortie.push(m); i++;
+  }
+  return sortie.join("");
+}
+
+/* ---- Détection des montants ---- */
+const RE_MONTANT = /(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(mille|k|millions?|m\b))?(?:\s*(?:fcfa|francs?|cfa|f\b))?/g;
+function trouverMontants(t) {
+  const res = [];
+  let m;
+  RE_MONTANT.lastIndex = 0;
+  while ((m = RE_MONTANT.exec(t))) {
+    const brut = m[1], suite = t.slice(m.index + m[0].length, m.index + m[0].length + 3);
+    if (/^\s*(h\b|%|heure|min|jour|mois|an\b)/.test(t.slice(m.index + brut.length, m.index + brut.length + 8))) continue;   // heures, pourcentages, durées
+    let nb = brut.includes(",") && !/^\d{1,3}(,\d{3})+$/.test(brut) ? parseFloat(brut.replace(",", ".")) : Number(brut.replace(/[ .,\u00a0\u202f]/g, ""));
+    if (/^\d{1,3}(\.\d{3})+$/.test(brut)) nb = Number(brut.replace(/\./g, ""));
+    const u = m[2];
+    if (u === "mille" || u === "k") nb *= 1000; else if (u && u.startsWith("m")) nb *= 1000000;
+    if (!isFinite(nb) || nb <= 0) continue;
+    res.push({ debut: m.index, fin: m.index + m[0].length, montant: Math.round(nb) });
+  }
+  return res;
+}
+
+/* ---- Mots-clés ---- */
+const REV = /\b(recu|recus|recue|entre|entree|entres|entrees|rentre|rentres|gagne|gagnee|encaisse|touche|perçu|percu|vendu|vente|ventes|salaire|paye de|payee? par|virement recu|don recu|cadeau|bonus|prime|benefice|rembourse par|remboursement recu)\b/;
+const DEP = /\b(depense|depensee?s?|achete|achetee?s?|paye|payee?s?|donne|offert|verse|sorti|sortie|sortis|sorties|retire|prete|rembourse|regle|dep)\b/;
+const CATS_DEP = [
+  ["Dîme", /\b(dime|dimes)\b/],
+  ["Offrandes / Missions", /\b(offrande|offrandes|mission|missions|eglise|culte|semence|action de grace)\b/],
+  ["Aide aux pauvres / Générosité", /\b(pauvre|pauvres|aumone|necessiteux|orphelin|veuve|aide a|aider|generosite|bienfaisance)\b/],
+  ["Épargne", /\b(epargne|epargner|economie|economies|tontine|mis de cote|met de cote|coffre|banque)\b/],
+  ["Logement", /\b(loyer|logement|electricite|courant|sbee|soneb|eau|gaz|canal|internet|reparation maison|maison)\b/],
+  ["Nourriture", /\b(nourriture|manger|marche|riz|pain|repas|restaurant|provision|provisions|poisson|viande|legume|legumes|haricot|igname|ignames|huile|tomate|ingredients?|courses|cuisine|nourrir|eau minerale|boisson)\b/],
+  ["Transport", /\b(transport|taxi|zem|zemidjan|moto|essence|carburant|bus|billet|deplacement|trajet|voiture|gasoil|parking)\b/],
+  ["Santé", /\b(sante|medicament|medicaments|pharmacie|hopital|consultation|docteur|medecin|soins|clinique|analyse|ordonnance)\b/],
+  ["Éducation des enfants", /\b(ecole|scolarite|frais scolaires|cahier|cahiers|uniforme|enfant|enfants|fournitures|college|lycee|universite|inscription)\b/],
+  ["Soins aux parents", /\b(parents|maman|papa|mere|pere|grand-mere|grand-pere|ma mere|mon pere)\b/],
+  ["Loisirs / Personnel", /\b(loisir|loisirs|sortie|cinema|vetement|vetements|habit|habits|coiffure|credit|forfait|recharge|telephone|cadeau pour|fete|boisson|bar)\b/],
+];
+const CATS_REV = [
+  ["Salaire", /\b(salaire|paie|paye|mensuel|traitement)\b/],
+  ["Commerce", /\b(vente|ventes|vendu|commerce|client|clients|benefice|boutique|marchandise|activite|travail|prestation|service rendu)\b/],
+  ["Don reçu", /\b(don|dons|cadeau|offert par|aide de|soutien)\b/],
+];
+const MOYENS = [
+  ["Mobile Money", /\b(mobile money|momo|mtn|moov|celtiis|flooz|wave|orange money)\b/],
+  ["Espèces", /\b(especes|cash|liquide|en main)\b/],
+  ["Virement", /\b(virement|banque|compte bancaire|western|moneygram)\b/],
+  ["Carte", /\b(carte|visa|mastercard)\b/],
+];
+const pad = (n) => String(n).padStart(2, "0");
+const fmtDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function dateDe(t, aujourdhui) {
+  const d = new Date(aujourdhui.getTime());
+  if (/\bavant-?hier\b/.test(t)) d.setDate(d.getDate() - 2);
+  else if (/\bhier\b/.test(t)) d.setDate(d.getDate() - 1);
+  return fmtDate(d);
+}
+
+/* ---- Analyse ---- */
+export function analyser(texteBrut, { aujourdhui = new Date() } = {}) {
+  const u = motsEnChiffres(norm(texteBrut).replace(/\s+/g, " ").trim());   // minuscules, accents gardés (pour la note)
+  const t = unacc(u);                                                         // même texte sans accents (pour les mots-clés)
+  const montants = trouverMontants(t);
+  if (!montants.length) return [];
+  // Phrases : on coupe aux points, points-virgules, retours à la ligne
+  const bornesPhrase = [];
+  const re = /[.;!?\n]+/g; let m;
+  while ((m = re.exec(t))) bornesPhrase.push(m.index);
+  const finPhrase = (pos) => { const b = bornesPhrase.find((x) => x >= pos); return b === undefined ? t.length : b; };
+  const debutPhrase = (pos) => { let d = 0; bornesPhrase.forEach((x) => { if (x < pos) d = x + 1; }); return d; };
+  const segments = [];
+  const traites = new Set();
+  montants.forEach((mt, idx) => {
+    if (traites.has(idx)) return;
+    const ds = debutPhrase(mt.debut), fs = finPhrase(mt.fin);
+    const dans = montants.map((x, k) => ({ ...x, k })).filter((x) => x.debut >= ds && x.fin <= fs);
+    dans.forEach((x) => traites.add(x.k));
+    // dans une même phrase : on coupe entre deux montants à la dernière coupure (« et », « puis », virgule)
+    const coupures = [ds];
+    for (let a = 0; a < dans.length - 1; a++) {
+      const zone = t.slice(dans[a].fin, dans[a + 1].debut);
+      const mm = [...zone.matchAll(/(,|\bet puis\b|\bpuis\b|\bensuite\b|\bet\b)/g)];
+      coupures.push(mm.length ? dans[a].fin + mm[mm.length - 1].index : dans[a].fin);
+    }
+    coupures.push(fs);
+    dans.forEach((x, a) => segments.push({ texte: t.slice(coupures[a], coupures[a + 1]), brut: u.slice(coupures[a], coupures[a + 1]), montant: x.montant, phrase: t.slice(ds, fs), nbDansPhrase: dans.length }));
+  });
+
+  let sens = null;   // « j'ai dépensé 2000 … et 5000 … » : le deuxième montant garde le sens du premier
+  const sorties = segments.map((sg) => {
+    const seg = sg.texte, contexte = sg.phrase;
+    const aRev = REV.test(seg), aDep = DEP.test(seg);
+    let type = null, doute = false;
+    if (aRev && !aDep) type = "revenu"; else if (aDep && !aRev) type = "depense";
+    else if (aRev && aDep) type = /\b(recu|entre|entree|entres|rentre|encaisse|gagne|touche)\b/.test(seg) ? "revenu" : "depense";
+    if (!type) { // on regarde la phrase entière
+      const pr = REV.test(contexte), pd = DEP.test(contexte);
+      if (pr && !pd) type = "revenu"; else if (pd && !pr) type = "depense";
+    }
+    if (!type) { // la catégorie peut décider
+      if (CATS_DEP.some(([, r]) => r.test(seg))) type = "depense";
+      else if (CATS_REV.some(([, r]) => r.test(seg))) type = "revenu";
+    }
+    if (!type && sens) { type = sens; doute = true; }
+    if (!type) { type = "depense"; doute = true; }
+    sens = type;
+    const liste = type === "revenu" ? CATS_REV : CATS_DEP;
+    let cat = (liste.find(([, r]) => r.test(seg)) || [])[0];
+    if (!cat) cat = (liste.find(([, r]) => r.test(contexte)) || [])[0];
+    if (!cat) { cat = type === "revenu" ? "Autre revenu" : "Autre dépense"; doute = true; }
+    const moyen = (MOYENS.find(([, r]) => r.test(seg)) || (sg.nbDansPhrase === 1 ? MOYENS.find(([, r]) => r.test(contexte)) : null) || [])[0] || "";
+    // note : quelques mots du morceau de phrase, nettoyés (accents conservés)
+    const vide = new Set(["j'ai", "jai", "ai", "je", "sont", "est", "ete", "de", "des", "du", "la", "le", "les", "un", "une", "pour", "et", "puis", "ensuite", "aussi", "franc", "francs", "fcfa", "cfa", "hier", "aujourd'hui", "aujourdhui", "avant-hier", "avanthier", "par", "en", "a", "mon", "ma", "mes", "l'", "d'", "sur", "avec", "au", "aux", "dans", "ce", "cette", "mobile", "money"]);
+    const mots = sg.brut.replace(RE_MONTANT, " ").replace(/[,.;:!?]/g, " ").split(/\s+/).filter((w) => w && !vide.has(unacc(w)) && !/^\d+h?$/.test(w) && !MOYENS.some(([, r]) => r.test(unacc(w))));
+    let note = mots.slice(0, 6).join(" ").replace(/\b(d'|l'|j')/g, "");
+    note = note.charAt(0).toUpperCase() + note.slice(1);
+    return { type, montant: sg.montant, categorie: cat, date: dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute };
+  });
+  return sorties;
+}

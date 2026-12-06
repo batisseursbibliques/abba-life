@@ -953,3 +953,24 @@ body.notes-ouvert{overflow:hidden;}
 .decl-texte{font-size:calc(17px*var(--tl,1));}
 .decl-texte p{font-size:inherit;line-height:1.6;}
 .decl-aide{font-size:calc(13px*var(--tl,1));}
+
+/* ===== Dictée des finances ===== */
+.fin-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.dictee-actions{display:flex;gap:8px;margin:8px 0;}
+.dictee-actions .btn-primary,.dictee-actions .btn-secondary{flex:1;}
+.dictee-mvt{border:1px solid var(--line);border-radius:12px;padding:8px;margin:8px 0;background:var(--card-bg);}
+.dictee-mvt.off{opacity:.45;}
+.dictee-mvt.doute{border-color:#e08a00;}
+.dictee-mvt select,.dictee-mvt input[type=text],.dictee-mvt input[type=number],.dictee-mvt input[type=date]{width:100%;font:inherit;font-size:15px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);margin-top:6px;}
+.dictee-mvt-t{display:flex;gap:6px;align-items:center;}
+.dictee-mvt-t select{flex:1;margin-top:0;}
+.dictee-mvt-t input[type=number]{flex:1.2;margin-top:0;text-align:right;}
+.dictee-mvt-b{display:flex;gap:6px;}
+.dictee-mvt-b input[type=text]{flex:1.4;}
+.dictee-mvt-b input[type=date]{flex:1;}
+.dictee-garde input{width:22px;height:22px;}
+.dictee-doute{color:#b25e00;margin:4px 0 0;}
+.dictee-resume{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:10px 0;background:var(--card-bg);}
+.dictee-ligne{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:15px;}
+.dictee-solde{border-top:1px solid var(--line);margin-top:3px;padding-top:5px;color:var(--navy,#1f5e3a);}
+.dictee-ok{color:#1f5e23;font-weight:600;}

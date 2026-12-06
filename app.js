@@ -7,7 +7,8 @@
 
 import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappelsAgenda.js";
 import { DECLARATION } from "./declaration.js";
-import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
+import { estNatif, lireNatif, pauseNatif, dicterNatif } from "./voixNative.js";
+import { analyser } from "./dictee.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -1578,6 +1579,7 @@ let txType = "revenu";
 function setupTxModal() {
   const overlay = document.getElementById("txModalOverlay");
   document.getElementById("openTxModal").addEventListener("click", () => openTxModal());
+  setupDictee();
   document.getElementById("closeTxModal").addEventListener("click", closeTxModal);
   overlay.addEventListener("click", (e) => { if (e.target === overlay) closeTxModal(); });
 
@@ -1614,6 +1616,114 @@ function setupTxModal() {
     closeTxModal();
   });
 }
+/* ============================================================
+   DICTÉE DES FINANCES : on raconte, l'app propose, on vérifie, on enregistre.
+   ============================================================ */
+let dicteeLignes = [], dicteeReco = null, dicteeEcoute = false;
+const dEl = (id) => document.getElementById(id);
+function dicteeOuvrir() { dEl("dicteeOverlay").classList.add("open"); dEl("dicteeEtat").textContent = ""; }
+function dicteeFermer() { dicteeStopWeb(); dEl("dicteeOverlay").classList.remove("open"); }
+function dicteeAjouterTexte(t) {
+  const z = dEl("dicteeTexte"); t = String(t || "").trim(); if (!t) return;
+  z.value = (z.value.trim() ? z.value.trim() + (/[.!?]$/.test(z.value.trim()) ? " " : ". ") : "") + t;
+}
+function dicteeStopWeb() { if (dicteeReco) { try { dicteeReco.stop(); } catch (e) { /* ignoré */ } } dicteeEcoute = false; const b = dEl("dicteeMic"); if (b) b.textContent = "🎤 Dicter"; }
+async function dicteeMicro() {
+  const etat = dEl("dicteeEtat");
+  if (estNatif()) {   // application Android : écran de dictée du téléphone
+    try { etat.textContent = "Parle maintenant…"; const t = await dicterNatif({ langue: "fr-FR", invite: "Dis tes dépenses et tes revenus" }); dicteeAjouterTexte(t); etat.textContent = t ? "Tu peux dicter encore, corriger le texte, ou appuyer sur « Analyser »." : ""; }
+    catch (e) { etat.textContent = "La dictée n'est pas disponible sur ce téléphone. Utilise le micro 🎤 de ton clavier dans la zone de texte."; }
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { etat.textContent = "Ton navigateur ne propose pas la dictée. Utilise le micro 🎤 de ton clavier dans la zone de texte."; return; }
+  if (dicteeEcoute) { dicteeStopWeb(); return; }
+  const r = new SR(); dicteeReco = r;
+  r.lang = "fr-FR"; r.continuous = true; r.interimResults = true;
+  r.onresult = (e) => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) dicteeAjouterTexte(x[0].transcript); else interim += x[0].transcript; }
+    etat.textContent = interim ? "… " + interim : "Je t'écoute…";
+  };
+  r.onerror = (e) => { etat.textContent = e.error === "not-allowed" || e.error === "service-not-allowed" ? "Le micro est refusé : autorise-le dans les réglages du navigateur." : e.error === "no-speech" ? "Je n'ai rien entendu." : "La dictée s'est arrêtée (" + e.error + ")."; dicteeStopWeb(); };
+  r.onend = () => { dicteeStopWeb(); };
+  try { r.start(); dicteeEcoute = true; dEl("dicteeMic").textContent = "⏹ Arrêter"; etat.textContent = "Je t'écoute…"; } catch (e) { etat.textContent = "Impossible de démarrer le micro."; }
+}
+function dicteeAnalyser() {
+  dicteeStopWeb();
+  const texte = dEl("dicteeTexte").value.trim(), etat = dEl("dicteeEtat");
+  if (!texte) { etat.textContent = "Dicte ou écris d'abord ce que tu as dépensé et reçu."; return; }
+  dicteeLignes = analyser(texte, { aujourdhui: new Date() }).map((l, i) => ({ ...l, id: i, garde: true }));
+  if (!dicteeLignes.length) { etat.textContent = "Je n'ai trouvé aucun montant. Dis les sommes en chiffres ou en lettres (par exemple « 2 000 pour le transport »)."; dEl("dicteeResultat").innerHTML = ""; return; }
+  etat.textContent = "";
+  dicteeRendre();
+}
+function dicteeCats(type) { return type === "revenu" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES; }
+function dicteeResume() {
+  const ok = dicteeLignes.filter((l) => l.garde && l.montant > 0);
+  const rev = ok.filter((l) => l.type === "revenu").reduce((s, l) => s + l.montant, 0);
+  const dep = ok.filter((l) => l.type === "depense").reduce((s, l) => s + l.montant, 0);
+  const st = DATA.settings, cur = st.currency;
+  const vie = rev * (st.living / 100), depVie = ok.filter((l) => l.type === "depense" && !LIVING_EXCLUDE.includes(l.categorie)).reduce((s, l) => s + l.montant, 0);
+  let h = `<div class="dictee-resume"><div class="dictee-ligne"><span>Revenus</span><strong>${fmtNum(rev)} ${cur}</strong></div><div class="dictee-ligne"><span>Dépenses</span><strong>${fmtNum(dep)} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Solde de cette dictée</span><strong>${fmtNum(rev - dep)} ${cur}</strong></div>`;
+  if (rev > 0) h += `<p class="eyebrow">Sur ces revenus, à mettre de côté</p><div class="dictee-ligne"><span>Dîme (${st.tithe} %)</span><strong>${fmtNum(Math.round(rev * st.tithe / 100))} ${cur}</strong></div><div class="dictee-ligne"><span>Épargne (${st.savings} %)</span><strong>${fmtNum(Math.round(rev * st.savings / 100))} ${cur}</strong></div><div class="dictee-ligne"><span>Générosité (${st.generosity} %)</span><strong>${fmtNum(Math.round(rev * st.generosity / 100))} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Utilisable pour la vie courante (${st.living} %)</span><strong>${fmtNum(Math.round(vie))} ${cur}</strong></div><div class="dictee-ligne"><span>Dépensé en vie courante</span><strong>${fmtNum(depVie)} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Reste utilisable</span><strong>${fmtNum(Math.round(vie - depVie))} ${cur}</strong></div>`;
+  return h + "</div>";
+}
+function dicteeRendre() {
+  const zone = dEl("dicteeResultat");
+  const lignes = dicteeLignes.map((l) => `<div class="dictee-mvt${l.garde ? "" : " off"}${l.doute ? " doute" : ""}" data-id="${l.id}">
+    <div class="dictee-mvt-t"><label class="dictee-garde"><input type="checkbox" data-f="garde" ${l.garde ? "checked" : ""}> </label>
+      <select data-f="type"><option value="revenu"${l.type === "revenu" ? " selected" : ""}>Revenu</option><option value="depense"${l.type === "depense" ? " selected" : ""}>Dépense</option></select>
+      <input type="number" inputmode="numeric" min="1" data-f="montant" value="${l.montant}" aria-label="Montant"></div>
+    <select data-f="categorie">${dicteeCats(l.type).map((c) => `<option value="${escapeAttr(c)}"${c === l.categorie ? " selected" : ""}>${escapeAttr(c)}</option>`).join("")}</select>
+    <div class="dictee-mvt-b"><input type="text" data-f="note" value="${escapeAttr(l.note)}" placeholder="Note" aria-label="Note"><input type="date" data-f="date" value="${l.date}" aria-label="Date"></div>
+    ${l.doute ? '<p class="small dictee-doute">⚠ À vérifier : je ne suis pas sûr du type ou de la catégorie.</p>' : ""}</div>`).join("");
+  const nb = dicteeLignes.filter((l) => l.garde && l.montant > 0).length;
+  zone.innerHTML = `<p class="eyebrow">Voici ce que j'ai compris — vérifie avant d'enregistrer</p>${lignes}<div id="dicteeResume">${dicteeResume()}</div><button type="button" class="btn-primary full" id="dicteeEnregistrer" ${nb ? "" : "disabled"}>Enregistrer ${nb} mouvement${nb > 1 ? "s" : ""}</button>`;
+}
+function dicteeChamp(e) {
+  const t = e.target.closest("[data-f]"); if (!t) return;
+  const row = t.closest(".dictee-mvt"), l = dicteeLignes.find((x) => String(x.id) === row.dataset.id); if (!l) return;
+  const f = t.dataset.f;
+  if (f === "garde") l.garde = t.checked;
+  else if (f === "montant") l.montant = Math.max(0, Math.round(Number(t.value) || 0));
+  else if (f === "type") { l.type = t.value; if (!dicteeCats(l.type).includes(l.categorie)) l.categorie = l.type === "revenu" ? "Autre revenu" : "Autre dépense"; l.doute = false; }
+  else l[f] = t.value;
+  if (f === "type" || f === "garde") { dicteeRendre(); return; }   // la liste des catégories change, ou la ligne se grise
+  dEl("dicteeResume").innerHTML = dicteeResume();
+  const nb = dicteeLignes.filter((x) => x.garde && x.montant > 0).length, bt = dEl("dicteeEnregistrer");
+  if (bt) { bt.disabled = !nb; bt.textContent = `Enregistrer ${nb} mouvement${nb > 1 ? "s" : ""}`; }
+}
+async function dicteeEnregistrer() {
+  const aGarder = dicteeLignes.filter((l) => l.garde && l.montant > 0);
+  if (!aGarder.length) return;
+  const mois = new Set();
+  for (const l of aGarder) {
+    const tx = { id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: l.type, category: l.categorie, date: l.date || todayStr(), note: (l.note || "").trim(), amount: l.montant };
+    const mk = monthKeyOf(tx.date);
+    await ensureMonthLoaded(mk);
+    if (!MONTHS_CACHE[mk]) MONTHS_CACHE[mk] = emptyMonthBucket();
+    MONTHS_CACHE[mk].transactions.push(tx); mois.add(mk);
+  }
+  mois.forEach((mk) => saveMonthData(mk));
+  const d = parseDate(aGarder[aGarder.length - 1].date || todayStr());
+  financeViewMonth = d.getMonth(); financeViewYear = d.getFullYear();
+  renderFinancePanel(); renderDashboard(); renderHistorique();
+  dEl("dicteeTexte").value = ""; dicteeLignes = [];
+  dEl("dicteeResultat").innerHTML = `<p class="dictee-ok">✅ ${aGarder.length} mouvement${aGarder.length > 1 ? "s enregistrés" : " enregistré"}. Le suivi financier est à jour.</p><button type="button" class="btn-secondary full" id="dicteeFermerOk">Fermer</button>`;
+  dEl("dicteeEtat").textContent = "";
+}
+function setupDictee() {
+  dEl("openDictee").addEventListener("click", dicteeOuvrir);
+  dEl("closeDictee").addEventListener("click", dicteeFermer);
+  dEl("dicteeOverlay").addEventListener("click", (e) => { if (e.target === dEl("dicteeOverlay")) dicteeFermer(); });
+  dEl("dicteeMic").addEventListener("click", dicteeMicro);
+  dEl("dicteeAnalyser").addEventListener("click", dicteeAnalyser);
+  const z = dEl("dicteeResultat");
+  z.addEventListener("change", dicteeChamp); z.addEventListener("input", (e) => { if (e.target.matches("input[data-f='montant'],input[data-f='note']")) dicteeChamp(e); });
+  z.addEventListener("click", (e) => { if (e.target.id === "dicteeEnregistrer") dicteeEnregistrer(); else if (e.target.id === "dicteeFermerOk") dicteeFermer(); });
+}
+
 function fillCategorySelect() {
   const sel = document.getElementById("txCategory");
   const cats = txType === "revenu" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;

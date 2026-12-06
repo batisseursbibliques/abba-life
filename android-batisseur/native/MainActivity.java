@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AbbaVoixPlugin.class);
+        registerPlugin(AbbaMicPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

@@ -57,3 +57,12 @@ export const reglagesBatterie = () => P().batterie();
 
 // État du service Android (lecture en cours, en pause, terminée) : sert à remettre l'affichage d'accord avec ce que le téléphone lit
 export async function etatNatif() { try { return await P().etat(); } catch { return null; } }
+
+// Dictée (finances) : l'écran de reconnaissance vocale d'Android ; renvoie le texte dicté ("" si annulé)
+export async function dicterNatif({ langue = "fr-FR", invite = "Parle…" } = {}) {
+  const C = window.Capacitor;
+  const m = typeof C.registerPlugin === "function" ? C.registerPlugin("AbbaMic") : C.Plugins?.AbbaMic;
+  if (!m) throw new Error("native mic unavailable");
+  const r = await m.dicter({ langue, invite });
+  return String(r?.texte || "");
+}
