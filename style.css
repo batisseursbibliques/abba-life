@@ -977,3 +977,7 @@ body.notes-ouvert{overflow:hidden;}
 #dicteeMic.ecoute{background:#c62828;color:#fff;border-color:#c62828;animation:dicteePulse 1.4s ease-in-out infinite;}
 @keyframes dicteePulse{0%,100%{box-shadow:0 0 0 0 rgba(198,40,40,.5);}50%{box-shadow:0 0 0 8px rgba(198,40,40,0);}}
 @media (prefers-reduced-motion:reduce){#dicteeMic.ecoute{animation:none;}}
+.dictee-guide{border:1px dashed var(--line);border-radius:12px;padding:8px 12px;margin:6px 0 10px;background:var(--card-bg);}
+.dictee-guide p{margin:4px 0;}
+.dictee-guide ol{margin:4px 0 6px;padding-left:20px;line-height:1.5;}
+.dictee-aide summary{cursor:pointer;color:var(--navy,#1f5e3a);font-size:14px;}

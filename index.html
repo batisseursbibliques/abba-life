@@ -529,9 +529,24 @@
       <h2 id="dicteeTitre">🎤 Dicter mes finances</h2>
       <button class="modal-close" id="closeDictee" aria-label="Fermer">×</button>
     </div>
-    <p class="settings-hint">Raconte ce que tu as dépensé et reçu. Par exemple : « J'ai dépensé 2 000 pour le transport, 5 000 pour la nourriture, et 30 000 sont entrés par Mobile Money. » Tu pourras tout vérifier avant d'enregistrer.</p>
-    <textarea id="dicteeTexte" rows="5" class="text-input" placeholder="Appuie sur 🎤 puis parle, ou écris ici…"></textarea>
-    <div class="dictee-actions"><button type="button" class="btn-secondary" id="dicteeMic">🎤 Dicter</button><button type="button" class="btn-primary" id="dicteeAnalyser">Analyser</button></div>
+    <div class="dictee-guide">
+      <p><strong>Comment dicter</strong></p>
+      <ol>
+        <li>Touche la zone de texte ci-dessous : le clavier s'ouvre.</li>
+        <li>Touche le petit <strong>micro 🎤 de ton clavier</strong> (en haut à droite du clavier, ou à côté de la barre d'espace).</li>
+        <li>Parle sans te presser : raconte ce que tu as dépensé et reçu. Tu peux faire des pauses, le micro attend.</li>
+        <li>Quand tu as fini, retouche le micro pour l'arrêter, puis appuie sur <strong>Analyser</strong>.</li>
+      </ol>
+      <p class="small">Par exemple : « J'ai dépensé 2 000 pour le transport, 5 000 pour la nourriture, et 30 000 sont entrés par Mobile Money. » Tu pourras tout vérifier avant d'enregistrer.</p>
+      <details class="dictee-aide"><summary>Je ne vois pas le micro sur mon clavier</summary>
+        <p class="small">• Clavier Google (Gboard) : touche l'icône ⚙️ ou « … » du clavier → Saisie vocale → active « Utiliser la saisie vocale ». Pour dicter plus facilement et même sans Internet, télécharge le français dans « Reconnaissance vocale hors connexion ».</p>
+        <p class="small">• Autre clavier (Samsung, Xiaomi…) : cherche l'icône micro dans la barre au-dessus des touches, ou dans ses réglages « Saisie vocale ».</p>
+        <p class="small">• iPhone : touche le micro en bas à droite du clavier.</p>
+        <p class="small">• Si rien n'est possible, tu peux écrire le texte à la main : l'analyse fonctionne pareil.</p>
+      </details>
+    </div>
+    <textarea id="dicteeTexte" rows="6" class="text-input" placeholder="Touche ici, puis le micro 🎤 de ton clavier, et parle…"></textarea>
+    <div class="dictee-actions"><button type="button" class="btn-primary" id="dicteeAnalyser">Analyser</button></div>
     <p class="small" id="dicteeEtat" aria-live="polite"></p>
     <div id="dicteeResultat"></div>
   </div>

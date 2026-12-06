@@ -7,7 +7,7 @@ async function main() {
   // 1. Code natif
   const dest = 'android/app/src/main/java/org/batisseursbibliques/batisseur';
   fs.mkdirSync(dest, { recursive: true });
-  for (const f of ['MainActivity.java', 'VoixService.java', 'AbbaVoixPlugin.java', 'AbbaMicPlugin.java']) {
+  for (const f of ['MainActivity.java', 'VoixService.java', 'AbbaVoixPlugin.java']) {
     const code = fs.readFileSync(path.join('native', f), 'utf8').replace('package org.batisseursbibliques.abba;', 'package org.batisseursbibliques.batisseur;');
     fs.writeFileSync(path.join(dest, f), code);
   }
@@ -20,11 +20,8 @@ async function main() {
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
-        <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
-        <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
 `;
   if (!x.includes('FOREGROUND_SERVICE_MEDIA_PLAYBACK')) x = x.replace('<application', perms + '\n    <application');

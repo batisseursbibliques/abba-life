@@ -7,7 +7,7 @@
 
 import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappelsAgenda.js";
 import { DECLARATION } from "./declaration.js";
-import { estNatif, lireNatif, pauseNatif, dicterNatif, demarrerDicteeNatif, arreterDicteeNatif } from "./voixNative.js";
+import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser } from "./dictee.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
@@ -1619,66 +1619,15 @@ function setupTxModal() {
 /* ============================================================
    DICTÉE DES FINANCES : on raconte, l'app propose, on vérifie, on enregistre.
    ============================================================ */
-let dicteeLignes = [], dicteeReco = null, dicteeEcoute = false, dicteeVeut = false;
+let dicteeLignes = [];
 const dEl = (id) => document.getElementById(id);
-function dicteeOuvrir() { dEl("dicteeOverlay").classList.add("open"); dEl("dicteeEtat").textContent = ""; }
-function dicteeFermer() { dicteeStopWeb(); dEl("dicteeOverlay").classList.remove("open"); }
-function dicteeAjouterTexte(t) {
-  const z = dEl("dicteeTexte"); t = String(t || "").trim(); if (!t) return;
-  z.value = (z.value.trim() ? z.value.trim() + " " : "") + t;   // simple espace : une pause ne coupe pas la phrase
+/* La voix passe par le micro du clavier du téléphone (saisie vocale) : c'est lui qui écoute sans couper. */
+function dicteeOuvrir() {
+  dEl("dicteeOverlay").classList.add("open"); dEl("dicteeEtat").textContent = "";
+  setTimeout(() => { try { dEl("dicteeTexte").focus(); } catch (e) { /* ignoré */ } }, 250);   // le clavier s'ouvre : il ne reste qu'à toucher son micro
 }
-function dicteeBouton(ecoute) { dicteeEcoute = ecoute; const b = dEl("dicteeMic"); if (b) { b.textContent = ecoute ? "⏹ Terminer" : "🎤 Dicter"; b.classList.toggle("ecoute", ecoute); } }
-function dicteeStopWeb() {
-  dicteeVeut = false;
-  if (dicteeReco) { try { dicteeReco.stop(); } catch (e) { /* ignoré */ } }
-  if (estNatif() && dicteeEcoute) arreterDicteeNatif();
-  dicteeBouton(false);
-}
-async function dicteeMicro() {
-  const etat = dEl("dicteeEtat");
-  if (dicteeEcoute) { dicteeStopWeb(); etat.textContent = "Dictée terminée. Tu peux corriger le texte, puis appuyer sur « Analyser »."; return; }
-  const invite = "🔴 Je t'écoute… Parle sans te presser. Appuie sur « Terminer » quand tu as fini.";
-  if (estNatif()) {   // application Android : écoute continue, qui ne s'arrête que sur « Terminer »
-    try {
-      dicteeBouton(true); etat.textContent = invite;
-      await demarrerDicteeNatif({
-        langue: "fr-FR",
-        onTexte: (t) => { dicteeAjouterTexte(t); etat.textContent = invite; },
-        onPartiel: (t) => { etat.textContent = "🔴 … " + t; },
-        onEtat: (e) => { if (e === "arret") dicteeBouton(false); },
-        onErreur: (type) => { dicteeBouton(false); etat.textContent = type === "permission" ? "Le micro est refusé : autorise-le pour l'application dans les réglages du téléphone." : type === "reseau" ? "La dictée a besoin d'Internet." : "Le micro s'est arrêté. Appuie sur 🎤 pour reprendre."; },
-      });
-    } catch (e) {
-      dicteeBouton(false);
-      const msg = String((e && (e.message || e.code)) || e);
-      if (/permission/i.test(msg)) { etat.textContent = "Le micro est refusé : autorise-le pour l'application dans les réglages du téléphone."; return; }
-      try { etat.textContent = "Parle maintenant…"; const t = await dicterNatif({ langue: "fr-FR", invite: "Dis tes dépenses et tes revenus" }); dicteeAjouterTexte(t); etat.textContent = t ? "Tu peux dicter encore, corriger le texte, ou appuyer sur « Analyser »." : ""; }   // secours : écran de dictée de Google
-      catch (x) { etat.textContent = "La dictée n'est pas disponible sur ce téléphone. Utilise le micro 🎤 de ton clavier dans la zone de texte."; }
-    }
-    return;
-  }
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { etat.textContent = "Ton navigateur ne propose pas la dictée. Utilise le micro 🎤 de ton clavier dans la zone de texte."; return; }
-  const demarrer = () => {
-    const r = new SR(); dicteeReco = r;
-    r.lang = "fr-FR"; r.continuous = true; r.interimResults = true;
-    r.onresult = (e) => {
-      let interim = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) dicteeAjouterTexte(x[0].transcript); else interim += x[0].transcript; }
-      etat.textContent = interim ? "🔴 … " + interim : invite;
-    };
-    r.onerror = (e) => {
-      if (e.error === "no-speech" || e.error === "aborted") return;   // on réécoute tout seul (onend)
-      dicteeVeut = false;
-      etat.textContent = e.error === "not-allowed" || e.error === "service-not-allowed" ? "Le micro est refusé : autorise-le dans les réglages du navigateur." : "La dictée s'est arrêtée (" + e.error + ").";
-    };
-    r.onend = () => { if (dicteeVeut) { try { demarrer(); } catch (x) { dicteeStopWeb(); } } else dicteeBouton(false); };   // le navigateur coupe sur silence : on relance
-    r.start();
-  };
-  try { dicteeVeut = true; demarrer(); dicteeBouton(true); etat.textContent = invite; } catch (e) { dicteeVeut = false; etat.textContent = "Impossible de démarrer le micro."; }
-}
+function dicteeFermer() { dEl("dicteeOverlay").classList.remove("open"); }
 function dicteeAnalyser() {
-  dicteeStopWeb();
   const texte = dEl("dicteeTexte").value.trim(), etat = dEl("dicteeEtat");
   if (!texte) { etat.textContent = "Dicte ou écris d'abord ce que tu as dépensé et reçu."; return; }
   dicteeLignes = analyser(texte, { aujourdhui: new Date() }).map((l, i) => ({ ...l, id: i, garde: true }));
@@ -1745,7 +1694,6 @@ function setupDictee() {
   dEl("openDictee").addEventListener("click", dicteeOuvrir);
   dEl("closeDictee").addEventListener("click", dicteeFermer);
   dEl("dicteeOverlay").addEventListener("click", (e) => { if (e.target === dEl("dicteeOverlay")) dicteeFermer(); });
-  dEl("dicteeMic").addEventListener("click", dicteeMicro);
   dEl("dicteeAnalyser").addEventListener("click", dicteeAnalyser);
   const z = dEl("dicteeResultat");
   z.addEventListener("change", dicteeChamp); z.addEventListener("input", (e) => { if (e.target.matches("input[data-f='montant'],input[data-f='note']")) dicteeChamp(e); });
