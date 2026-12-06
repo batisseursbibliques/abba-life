@@ -57,18 +57,18 @@ function motsEnChiffres(texte) {
 }
 
 /* ---- Détection des montants ---- */
-const RE_MONTANT = /(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(mille|k|millions?|m\b))?(?:\s*(?:fcfa|francs?|cfa|f\b))?/g;
+const RE_MONTANT = /(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)(?:\s*(mille|thousand|k|millions?|m\b))?(?:\s*(?:fcfa|francs?|cfa|f\b))?/g;
 function trouverMontants(t) {
   const res = [];
   let m;
   RE_MONTANT.lastIndex = 0;
   while ((m = RE_MONTANT.exec(t))) {
     const brut = m[1], suite = t.slice(m.index + m[0].length, m.index + m[0].length + 3);
-    if (/^\s*(h\b|%|heure|min|jour|mois|an\b)/.test(t.slice(m.index + brut.length, m.index + brut.length + 8))) continue;   // heures, pourcentages, durées
+    if (/^\s*(h\b|%|heure|min|jour|mois|an\b|hours?\b|hrs?\b|minutes?\b|days?\b|months?\b|years?\b|am\b|pm\b)/.test(t.slice(m.index + brut.length, m.index + brut.length + 8))) continue;   // heures, pourcentages, durées
     let nb = brut.includes(",") && !/^\d{1,3}(,\d{3})+$/.test(brut) ? parseFloat(brut.replace(",", ".")) : Number(brut.replace(/[ .,\u00a0\u202f]/g, ""));
     if (/^\d{1,3}(\.\d{3})+$/.test(brut)) nb = Number(brut.replace(/\./g, ""));
     const u = m[2];
-    if (u === "mille" || u === "k") nb *= 1000; else if (u && u.startsWith("m")) nb *= 1000000;
+    if (u === "mille" || u === "thousand" || u === "k") nb *= 1000; else if (u && u.startsWith("m")) nb *= 1000000;
     if (!isFinite(nb) || nb <= 0) continue;
     res.push({ debut: m.index, fin: m.index + m[0].length, montant: Math.round(nb) });
   }
@@ -154,9 +154,145 @@ const DETTE_TYPES = {
 };
 export { DETTE_TYPES };
 
+/* ============================================================
+   ANGLAIS : mêmes règles que le français, pour qui dicte en anglais
+   (« I spent 2,000 on transport and received 30,000 from my salary »,
+    « I borrowed 50,000 from John », « Awa paid me back 5,000 »)
+   ============================================================ */
+const EN_UNITS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const EN_TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const EN_SCALE = new Set(["hundred", "thousand", "million"]);
+const enNum = (w) => w in EN_UNITS || w in EN_TENS || EN_SCALE.has(w);
+const enClean = (s) => s.toLowerCase().replace(/[,.;:!?]+$/, "");
+function motsEnChiffresEN(texte) {   // « two thousand five hundred » → 2500 ; « a hundred and fifty » → 150
+  const mots = texte.split(/(\s+)/), sortie = [];
+  let i = 0;
+  while (i < mots.length) {
+    const tok = mots[i];
+    if (!tok || /^\s+$/.test(tok)) { sortie.push(tok); i++; continue; }
+    const suivant = () => { let k = i + 1; while (k < mots.length && /^\s*$/.test(mots[k])) k++; return k < mots.length ? enClean(mots[k]) : ""; };
+    const premier = enClean(tok);
+    const aEnTete = premier === "a" && EN_SCALE.has(suivant());   // « a hundred »
+    if (aEnTete) { i++; while (i < mots.length && /^\s*$/.test(mots[i])) i++; }
+    const debut = aEnTete ? mots[i] : tok;
+    const p0 = enClean(debut).split("-");
+    if (!p0.every(enNum)) { sortie.push(tok); i++; continue; }
+    // on prend la suite de mots-nombres
+    let j = i, total = 0, courant = aEnTete ? 0 : 0, nb = 0, derniere = i, ponct = "";
+    while (j < mots.length) {
+      const t = mots[j];
+      if (/^\s+$/.test(t)) { j++; continue; }
+      const w = enClean(t).split("-");
+      if (w.length === 1 && w[0] === "and" && nb > 0) { j++; continue; }
+      if (!w.every(enNum)) break;
+      for (const p of w) {
+        nb++;
+        if (p in EN_UNITS) courant += EN_UNITS[p];
+        else if (p in EN_TENS) courant += EN_TENS[p];
+        else if (p === "hundred") courant = (courant || 1) * 100;
+        else if (p === "thousand") { total += (courant || 1) * 1000; courant = 0; }
+        else if (p === "million") { total += (courant || 1) * 1000000; courant = 0; }
+      }
+      derniere = j; j++;
+      if (/[,.;:!?]$/.test(t)) { ponct = t.slice(-1); break; }
+    }
+    if (nb === 1 && enClean(debut) === "one" && !EN_SCALE.has(suivant())) { sortie.push(tok); i++; continue; }   // « one of my friends »
+    sortie.push(String(total + courant) + ponct);
+    i = derniere + 1;
+  }
+  return sortie.join("");
+}
+const EN = {
+  nombres: motsEnChiffresEN,
+  REV: /\b(received|receive|got|earned|earnt|collected|sold|sale|sales|salary|wage|wages|income|came in|come in|coming in|bonus|profit|paid me|gave me|sent me|was paid|got paid|been paid|refunded me|deposited|deposit)\b/,
+  STRONG_REV: /\b(received|got|earned|earnt|collected|came in|come in|coming in|paid me|gave me|sent me|refunded me|was paid)\b/,
+  DEP: /\b(spent|spend|paid|pay|bought|buy|gave|give|donated|donate|sent|transferred|withdrew|withdrawn|invested|lent|loaned|repaid|settled|cost|paying|bought)\b/,
+  CATS_DEP: [
+    ["Dîme", /\b(tithe|tithes|tithing)\b/],
+    ["Offrandes / Missions", /\b(offering|offerings|mission|missions|church|seed|thanksgiving)\b/],
+    ["Aide aux pauvres / Générosité", /\b(poor|alms|charity|needy|orphan|orphans|widow|widows|generosity|helping|help for)\b/],
+    ["Épargne", /\b(saving|savings|saved|tontine|set aside|put aside|put away|piggy bank|bank)\b/],
+    ["Logement", /\b(rent|housing|electricity|power bill|water bill|internet|cable|house repair|repairs at home|home|house|utilities)\b/],
+    ["Nourriture", /\b(food|groceries|grocery|market|rice|bread|meal|meals|restaurant|fish|meat|vegetables|beans|yam|yams|oil|tomato|tomatoes|ingredients|cooking|drink|drinks|water|snack|snacks)\b/],
+    ["Transport", /\b(transport|taxi|motorbike|moto|zemidjan|zem|fuel|petrol|gasoline|diesel|bus|ticket|fare|trip|car|parking|travel)\b/],
+    ["Santé", /\b(health|medicine|medicines|medication|pharmacy|hospital|consultation|doctor|clinic|test|tests|prescription|medical|drugs)\b/],
+    ["Éducation des enfants", /\b(school|tuition|school fees|notebook|notebooks|uniform|child|children|kids|supplies|college|university|registration)\b/],
+    ["Soins aux parents", /\b(parents|mother|father|mom|mum|dad|grandmother|grandfather)\b/],
+    ["Loisirs / Personnel", /\b(leisure|fun|cinema|movie|movies|clothes|clothing|haircut|airtime|data|phone|recharge|party|outing|entertainment|bar)\b/],
+  ],
+  CATS_REV: [
+    ["Salaire", /\b(salary|wage|wages|paycheck|pay check|monthly pay|payroll)\b/],
+    ["Commerce", /\b(sale|sales|sold|business|customer|customers|profit|shop|goods|trade|client|clients|service rendered)\b/],
+    ["Don reçu", /\b(gift|donation|donations|gave me|support from|help from)\b/],
+  ],
+  MOYENS: [
+    ["Mobile Money", /\b(mobile money|momo|mtn|moov|celtiis|flooz|wave|orange money)\b/],
+    ["Cash", /\b(cash|in hand|in cash)\b/],
+    ["Transfer", /\b(transfer|bank transfer|wire|western union|moneygram|bank)\b/],
+    ["Card", /\b(card|visa|mastercard)\b/],
+  ],
+  coupure: /(,|\band then\b|\bthen\b|\bafterwards\b|\bi'?ve\b|\bi\b|\band\b)/g,
+  dateDe(t, aujourdhui) {
+    const dd = new Date(aujourdhui.getTime());
+    if (/\bthe day before yesterday\b/.test(t)) dd.setDate(dd.getDate() - 2);
+    else if (/\byesterday\b/.test(t)) dd.setDate(dd.getDate() - 1);
+    return fmtDate(dd);
+  },
+  vide: new Set(["i", "i'd", "i'll", "ive", "i've", "im", "i'm", "have", "has", "had", "was", "were", "is", "are", "be", "been", "my", "me", "the", "a", "an", "of", "to", "for", "on", "at", "in", "by", "and", "then", "also", "with", "from", "yesterday", "today", "this", "that", "it", "franc", "francs", "fcfa", "cfa", "mobile", "money", "momo", "came", "some", "about", "day", "before", "ago"]),
+  detecter: detecterDetteEN,
+};
+const STOP_EN = new Set(["for", "to", "from", "as", "on", "at", "in", "by", "with", "and", "then", "because", "his", "her", "their", "my", "the", "a", "an", "back", "repayment", "debt", "loan", "part", "balance", "cash", "mobile", "money", "momo", "this", "that", "morning", "evening", "last", "night", "yesterday", "today", "also", "i", "me", "him", "them", "it", "of", "so", "but", "or", "who", "which", "when", "after", "before", "afterwards", "franc", "francs", "fcfa", "cfa", "some", "half", "all", "is", "was", "owed", "owes", "still"]);
+function nomApresEN(texte) {
+  const mots = String(texte || "").trim().split(/\s+/), out = [];
+  for (const w of mots) {
+    const x = w.replace(/[,.;:!?]+$/, "").replace(/'s$/, "");
+    if (!x || STOP_EN.has(x) || /\d/.test(x)) break;
+    out.push(x);
+    if (out.length === 2 || /[,.;:!?]$/.test(w)) break;
+  }
+  return out.join(" ");
+}
+function nomAvantEN(texte) {   // « yesterday john » → « john »
+  const mots = String(texte || "").trim().split(/\s+/);
+  while (mots.length && STOP_EN.has(mots[0].replace(/'s$/, ""))) mots.shift();
+  return nomApresEN(mots.join(" "));
+}
+const NOM_EN = "((?:[a-z][a-z'-]*)(?:\\s+[a-z][a-z'-]*)?)";
+function detecterDetteEN(...textes) {
+  const R = (s) => new RegExp(s);
+  for (const t of textes) {
+    if (!t) continue;
+    let m, n;
+    // remboursement reçu : « Awa paid me back », « repayment from Awa »
+    if ((m = t.match(R("\\b" + NOM_EN + "\\s+(?:repaid me|paid me back|paid back me|gave me back|returned me|refunded me|reimbursed me)\\b"))) && (n = nomAvantEN(m[1]))) return { action: "recu", nom: n };
+    if ((m = t.match(R("\\b(?:repayment|reimbursement|refund)\\b.*?\\bfrom\\s+" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "recu", nom: n };
+    if ((m = t.match(R("\\bpaid back (?:by|from)\\s+" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "recu", nom: n };
+    // emprunt : « I borrowed … from John », « John lent me … »
+    if ((m = t.match(R("\\bborrowed\\b.*?\\bfrom\\s+" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "emprunt", nom: n };
+    if ((m = t.match(R("\\b" + NOM_EN + "\\s+(?:lent|loaned|advanced) me\\b"))) && (n = nomAvantEN(m[1]))) return { action: "emprunt", nom: n };
+    if ((m = t.match(R("\\bloan\\b.*?\\bfrom\\s+" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "emprunt", nom: n };
+    // prêt accordé : « I lent … to Awa », « I lent Awa … »
+    if ((m = t.match(R("\\b(?:lent|loaned)\\b.*?\\bto\\s+" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "pret", nom: n };
+    if ((m = t.match(R("\\b(?:lent|loaned)\\s+(?!me\\b|out\\b|money\\b|him\\b|her\\b|them\\b|some\\b|a\\b|an\\b|the\\b|my\\b)" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "pret", nom: n };
+    // remboursement de ma dette : « I repaid John », « I paid John back », « I gave … to John for his loan »
+    if ((m = t.match(R("\\b(?:repaid|reimbursed|paid back|refunded)\\s+(?!me\\b|my\\b|the\\b|a\\b|an\\b|some\\b|part\\b|half\\b|\\d)" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "remboursement", nom: n };
+    if ((m = t.match(R("\\bpaid\\s+" + NOM_EN + "\\s+back\\b"))) && (n = nomApresEN(m[1]))) return { action: "remboursement", nom: n };
+    if ((m = t.match(R("\\b(?:repaid|repayment|paid back|reimbursed)\\b.*?\\bto\\s+" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "remboursement", nom: n };
+    if (/\b(debt|loan|repay\w*)\b/.test(t) && /\b(gave|paid|sent|handed|transferred|returned)\b/.test(t) && (m = t.match(R("\\bto\\s+" + NOM_EN))) && (n = nomApresEN(m[1]))) return { action: "remboursement", nom: n };
+  }
+  return null;
+}
+
 /* ---- Analyse ---- */
-export function analyser(texteBrut, { aujourdhui = new Date() } = {}) {
-  const u = motsEnChiffres(norm(texteBrut).replace(/\s+/g, " ").trim());   // minuscules, accents gardés (pour la note)
+const FR = {
+  nombres: motsEnChiffres, REV, DEP, CATS_DEP, CATS_REV, MOYENS, dateDe, detecter: detecterDette,
+  STRONG_REV: /\b(recu|entre|entree|entres|rentre|encaisse|gagne|touche)\b/,
+  coupure: /(,|\bet puis\b|\bpuis\b|\bensuite\b|\bj'ai\b|\bj ai\b|\bjai\b|\bet\b)/g,
+  vide: new Set(["j'ai", "jai", "ai", "je", "sont", "est", "ete", "de", "des", "du", "la", "le", "les", "un", "une", "pour", "et", "puis", "ensuite", "aussi", "franc", "francs", "fcfa", "cfa", "hier", "aujourd'hui", "aujourdhui", "avant-hier", "avanthier", "par", "en", "a", "mon", "ma", "mes", "l'", "d'", "sur", "avec", "au", "aux", "dans", "ce", "cette", "mobile", "money"]),
+};
+export function analyser(texteBrut, { aujourdhui = new Date(), lang = "fr" } = {}) {
+  const L = lang === "en" ? EN : FR;
+  const u = L.nombres(norm(texteBrut).replace(/\s+/g, " ").trim());   // minuscules, accents gardés (pour la note)
   const t = unacc(u);                                                         // même texte sans accents (pour les mots-clés)
   const montants = trouverMontants(t);
   if (!montants.length) return [];
@@ -177,7 +313,7 @@ export function analyser(texteBrut, { aujourdhui = new Date() } = {}) {
     const coupures = [ds];
     for (let a = 0; a < dans.length - 1; a++) {
       const zone = t.slice(dans[a].fin, dans[a + 1].debut);
-      const mm = [...zone.matchAll(/(,|\bet puis\b|\bpuis\b|\bensuite\b|\bj'ai\b|\bj ai\b|\bjai\b|\bet\b)/g)];
+      const mm = [...zone.matchAll(L.coupure)];
       coupures.push(mm.length ? dans[a].fin + mm[mm.length - 1].index : dans[a].fin);
     }
     coupures.push(fs);
@@ -187,41 +323,41 @@ export function analyser(texteBrut, { aujourdhui = new Date() } = {}) {
   let sens = null;   // « j'ai dépensé 2000 … et 5000 … » : le deuxième montant garde le sens du premier
   const sorties = segments.map((sg) => {
     const seg = sg.texte, contexte = sg.phrase;
-    const aRev = REV.test(seg), aDep = DEP.test(seg);
+    const aRev = L.REV.test(seg), aDep = L.DEP.test(seg);
     let type = null, doute = false;
     if (aRev && !aDep) type = "revenu"; else if (aDep && !aRev) type = "depense";
-    else if (aRev && aDep) type = /\b(recu|entre|entree|entres|rentre|encaisse|gagne|touche)\b/.test(seg) ? "revenu" : "depense";
+    else if (aRev && aDep) type = L.STRONG_REV.test(seg) ? "revenu" : "depense";
     if (!type) { // on regarde la phrase entière
-      const pr = REV.test(contexte), pd = DEP.test(contexte);
+      const pr = L.REV.test(contexte), pd = L.DEP.test(contexte);
       if (pr && !pd) type = "revenu"; else if (pd && !pr) type = "depense";
     }
     if (!type) { // la catégorie peut décider
-      if (CATS_DEP.some(([, r]) => r.test(seg))) type = "depense";
-      else if (CATS_REV.some(([, r]) => r.test(seg))) type = "revenu";
+      if (L.CATS_DEP.some(([, r]) => r.test(seg))) type = "depense";
+      else if (L.CATS_REV.some(([, r]) => r.test(seg))) type = "revenu";
     }
     if (!type && sens) { type = sens; doute = true; }
     if (!type) { type = "depense"; doute = true; }
     sens = type;
-    const liste = type === "revenu" ? CATS_REV : CATS_DEP;
+    const liste = type === "revenu" ? L.CATS_REV : L.CATS_DEP;
     let cat = (liste.find(([, r]) => r.test(seg)) || [])[0];
     if (!cat) cat = (liste.find(([, r]) => r.test(contexte)) || [])[0];
     if (!cat) { cat = type === "revenu" ? "Autre revenu" : "Autre dépense"; doute = true; }
-    const moyen = (MOYENS.find(([, r]) => r.test(seg)) || (sg.nbDansPhrase === 1 ? MOYENS.find(([, r]) => r.test(contexte)) : null) || [])[0] || "";
+    const moyen = (L.MOYENS.find(([, r]) => r.test(seg)) || (sg.nbDansPhrase === 1 ? L.MOYENS.find(([, r]) => r.test(contexte)) : null) || [])[0] || "";
     // note : quelques mots du morceau de phrase, nettoyés (accents conservés)
-    const vide = new Set(["j'ai", "jai", "ai", "je", "sont", "est", "ete", "de", "des", "du", "la", "le", "les", "un", "une", "pour", "et", "puis", "ensuite", "aussi", "franc", "francs", "fcfa", "cfa", "hier", "aujourd'hui", "aujourdhui", "avant-hier", "avanthier", "par", "en", "a", "mon", "ma", "mes", "l'", "d'", "sur", "avec", "au", "aux", "dans", "ce", "cette", "mobile", "money"]);
-    const mots = sg.brut.replace(RE_MONTANT, " ").replace(/[,.;:!?]/g, " ").split(/\s+/).filter((w) => w && !vide.has(unacc(w)) && !/^\d+h?$/.test(w) && !MOYENS.some(([, r]) => r.test(unacc(w))));
+    const vide = L.vide;
+    const mots = sg.brut.replace(RE_MONTANT, " ").replace(/[,.;:!?]/g, " ").split(/\s+/).filter((w) => w && !vide.has(unacc(w)) && !/^\d+h?$/.test(w) && !L.MOYENS.some(([, r]) => r.test(unacc(w))));
     let note = mots.slice(0, 6).join(" ").replace(/\b(d'|l'|j')/g, "");
     note = note.charAt(0).toUpperCase() + note.slice(1);
     // dettes et prêts : le sens, la catégorie et la personne viennent de la phrase
-    const dette = detecterDette(seg, sg.nbDansPhrase === 1 ? contexte : "");
+    const dette = L.detecter(seg, sg.nbDansPhrase === 1 ? contexte : "");
     if (dette) {
       const dt = DETTE_TYPES[dette.action];
       type = dt.type; cat = dt.categorie; doute = false; sens = type;
       const nomLisible = dette.nom.replace(/(^|[\s-])([a-z])/g, (mm, p, c) => p + c.toUpperCase());
       note = ({ emprunt: "Emprunt chez ", recu: "Remboursement reçu de ", pret: "Prêt à ", remboursement: "Remboursement à " })[dette.action] + nomLisible;
-      return { type, montant: sg.montant, categorie: cat, date: dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute, dette: { action: dette.action, nom: nomLisible } };
+      return { type, montant: sg.montant, categorie: cat, date: L.dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute, dette: { action: dette.action, nom: nomLisible } };
     }
-    return { type, montant: sg.montant, categorie: cat, date: dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute };
+    return { type, montant: sg.montant, categorie: cat, date: L.dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute };
   });
   return sorties;
 }

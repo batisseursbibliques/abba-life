@@ -1747,7 +1747,7 @@ function dicteeFermer() { dEl("dicteeOverlay").classList.remove("open"); }
 function dicteeAnalyser() {
   const texte = dEl("dicteeTexte").value.trim(), etat = dEl("dicteeEtat");
   if (!texte) { etat.textContent = "Dicte ou écris d'abord ce que tu as dépensé et reçu."; return; }
-  dicteeLignes = analyser(texte, { aujourdhui: new Date() }).map((l, i) => ({ ...l, id: i, garde: true }));
+  dicteeLignes = analyser(texte, { aujourdhui: new Date(), lang: EN_ ? "en" : "fr" }).map((l, i) => ({ ...l, id: i, garde: true }));
   if (!dicteeLignes.length) { etat.textContent = "Je n'ai trouvé aucun montant. Dis les sommes en chiffres ou en lettres (par exemple « 2 000 pour le transport »)."; dEl("dicteeResultat").innerHTML = ""; return; }
   etat.textContent = "";
   dicteeRendre();
