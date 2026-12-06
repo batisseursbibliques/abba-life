@@ -1233,6 +1233,8 @@ function renderFinancePanel() {
   renderTxTable(txs);
   renderPostesTracking(financeViewYear, financeViewMonth, revenus);
   renderDettesTracking();
+  renderAccResumes();
+  renderReminderBanner();
 }
 
 function renderBudgetBars(year, month) {

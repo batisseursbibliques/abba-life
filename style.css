@@ -1002,3 +1002,14 @@ body.notes-ouvert{overflow:hidden;}
 .dictee-dette{margin-top:6px;}
 .dictee-dette input{width:100%;}
 .dictee-dette-hint{margin:4px 0 0;color:var(--ink-soft);}
+
+/* ---- Accordéons Finance : plus compacts, résumé des dettes visible fermé ---- */
+details.card.acc{padding:0 !important;margin:8px 0 !important;}
+#accBudget{margin-top:18px !important;}
+details.card.acc>summary{padding:8px 12px;min-height:0;}
+details.card.acc .acc-title{font-size:14px;line-height:1.25;}
+details.card.acc .acc-hint{font-size:11.5px;line-height:1.25;}
+details.card.acc .acc-body{padding:10px 12px 12px;}
+.acc-dettes>summary{flex-wrap:wrap;row-gap:1px;}
+.acc-dettes>summary .acc-title{flex:1;}
+.acc-dettes>summary .acc-hint{order:3;flex-basis:100%;margin:0;text-align:left;font-weight:600;color:var(--navy,#1f5e3a);}
