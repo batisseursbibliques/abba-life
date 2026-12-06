@@ -1013,3 +1013,7 @@ details.card.acc .acc-body{padding:10px 12px 12px;}
 .acc-dettes>summary{flex-wrap:wrap;row-gap:1px;}
 .acc-dettes>summary .acc-title{flex:1;}
 .acc-dettes>summary .acc-hint{order:3;flex-basis:100%;margin:0;text-align:left;font-weight:600;color:var(--navy,#1f5e3a);}
+
+.budget-aide{margin:2px 0 10px;font-size:13px;}
+.budget-aide>summary{cursor:pointer;color:var(--navy,#1f5e3a);font-weight:600;}
+.budget-aide p{margin:8px 0 0;line-height:1.45;color:var(--ink-soft);}

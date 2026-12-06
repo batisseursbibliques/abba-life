@@ -200,7 +200,14 @@
           <p class="eyebrow">Devise</p>
           <input type="text" id="settingCurrency" maxlength="6" class="text-input small">
           <p class="eyebrow" style="margin-top:14px;">Répartition biblique du budget (%)</p>
-          <p class="settings-hint">La somme doit faire 100%.</p>
+          <p class="settings-hint">Ces pourcentages s'inspirent de principes bibliques. Ce sont des repères, pas des obligations : tu peux les changer, et l'application calcule tout avec tes chiffres.</p>
+          <details class="budget-aide">
+            <summary>En savoir plus</summary>
+            <p><strong>D'où viennent ces chiffres ?</strong> La Bible invite à honorer Dieu en premier avec ses revenus (Proverbes 3:9 ; Malachie 3:10), à mettre de côté pour l'avenir (Proverbes 21:20), à donner avec joie aux autres (2 Corinthiens 9:7 ; Proverbes 19:17) et à prendre soin de sa famille (1 Timothée 5:8). D'où les quatre parts : Dîme 10 %, Épargne 20 %, Générosité 5 %, Vie courante 65 %.</p>
+            <p><strong>Tu peux les modifier.</strong> Change les pourcentages comme tu veux, puis touche « Enregistrer ». La somme doit faire 100 %.</p>
+            <p><strong>Ce que ça change dans l'application.</strong> Tes pourcentages servent à calculer la dîme due et l'écart, les barres de répartition du mois et le calcul de la dictée.</p>
+            <p><strong>Ce qui n'entre pas dans le calcul.</strong> L'argent emprunté et les remboursements reçus ne sont pas des revenus : on ne calcule pas de dîme dessus.</p>
+          </details>
           <div class="settings-grid">
             <label>Dîme <input type="number" id="settingTithe" min="0" max="100"></label>
             <label>Épargne <input type="number" id="settingSavings" min="0" max="100"></label>
