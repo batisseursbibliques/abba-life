@@ -17,6 +17,126 @@ const BROUILLON = "abba_note_brouillon";
 const lire = (k) => { try { return sessionStorage.getItem(k) || ""; } catch (e) { return ""; } };
 const ecrire = (k, v) => { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) {} };
 
+/* ---------- Mise en forme : gras, italique, puces, numérotation, alignement ----------
+   La note garde toujours son texte simple (« texte », lisible partout, utilisé pour la recherche et « Copier »)
+   et, en plus, sa version mise en forme (« html »), nettoyée : seules quelques balises sont acceptées. */
+const MAX_HTML = 20000;
+const ALIGNES = ["left", "center", "right", "justify"];
+const BALISES = { B: "b", STRONG: "b", I: "i", EM: "i", U: "u", UL: "ul", OL: "ol", LI: "li", P: "div", DIV: "div", BR: "br" };
+function nettoyer(html) {
+  const src = new DOMParser().parseFromString("<body>" + String(html || "") + "</body>", "text/html").body;
+  const out = document.createElement("div");
+  const aligne = (n, e) => { const a = ((n.style && n.style.textAlign) || n.getAttribute("align") || "").toLowerCase(); if (ALIGNES.includes(a)) e.style.textAlign = a; };
+  const marche = (from, to) => {
+    from.childNodes.forEach((n) => {
+      if (n.nodeType === 3) { to.appendChild(document.createTextNode(n.nodeValue)); return; }
+      if (n.nodeType !== 1 || n.tagName === "SCRIPT" || n.tagName === "STYLE") return;
+      let t = BALISES[n.tagName], cible = to;
+      if (!t) {   // balise inconnue : on garde le texte, et le gras / l'italique que le navigateur a pu écrire en style
+        const st = n.style || {};
+        if (/^(bold|[6-9]00)$/.test(st.fontWeight || "")) { const b = document.createElement("b"); to.appendChild(b); cible = b; }
+        if ((st.fontStyle || "") === "italic") { const i = document.createElement("i"); cible.appendChild(i); cible = i; }
+        marche(n, cible); return;
+      }
+      const e = document.createElement(t);
+      if (t === "div" || t === "ul" || t === "ol" || t === "li") aligne(n, e);
+      if (t !== "br") marche(n, e);
+      to.appendChild(e);
+    });
+  };
+  marche(src, out);
+  return out.innerHTML;
+}
+function versTexte(html) {   // version texte simple d'une note mise en forme (puces « • », numéros « 1. »)
+  const racine = document.createElement("div"); racine.innerHTML = nettoyer(html);
+  let s = "";
+  const nl = () => { if (s && !s.endsWith("\n")) s += "\n"; };
+  const marche = (el) => {
+    el.childNodes.forEach((n) => {
+      if (n.nodeType === 3) { s += n.nodeValue; return; }
+      const t = n.tagName.toLowerCase();
+      if (t === "br") { s += "\n"; return; }
+      if (t === "ul" || t === "ol") {
+        let k = 0;
+        n.childNodes.forEach((li) => { if (li.tagName !== "LI") return; k++; nl(); s += t === "ol" ? k + ". " : "• "; marche(li); nl(); });
+        return;
+      }
+      if (t === "div") { nl(); marche(n); nl(); return; }
+      marche(n);
+    });
+  };
+  marche(racine);
+  return s.replace(/\n{3,}/g, "\n\n").trim();
+}
+function versHtml(texte) { return String(texte || "").split("\n").map((l) => "<div>" + (esc(l) || "<br>") + "</div>").join(""); }
+// La mise en forme n'est reprise que si elle correspond encore au texte : une note modifiée par une ancienne
+// version de l'app (qui ne change que « texte ») s'affiche avec son nouveau texte, jamais avec l'ancien.
+const aForme = (n) => !!(n && n.html && versTexte(n.html) === String(n.texte || "").trim());
+const htmlDe = (n) => (aForme(n) ? nettoyer(n.html) : versHtml(n && n.texte));
+function corpsNote(n) {
+  if (!aForme(n)) return `<p class="note-texte">${texteNote(n.texte)}</p>`;
+  const boite = document.createElement("div"); boite.innerHTML = nettoyer(n.html);
+  const marcheur = document.createTreeWalker(boite, NodeFilter.SHOW_TEXT), textes = [];
+  while (marcheur.nextNode()) textes.push(marcheur.currentNode);
+  textes.forEach((t) => { const m = document.createElement("template"); m.innerHTML = texteNote(t.nodeValue); t.replaceWith(m.content); });
+  return `<div class="note-texte note-riche">${boite.innerHTML}</div>`;
+}
+
+const COMMANDES = { bold: "bold", italic: "italic", ul: "insertUnorderedList", ol: "insertOrderedList", left: "justifyLeft", center: "justifyCenter", right: "justifyRight", justify: "justifyFull" };
+const ico = (d) => `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" fill="currentColor">${d}</svg>`;
+const lignes = (x) => x.map((l, i) => `<rect x="${l[0]}" y="${3 + i * 4}" width="${l[1]}" height="1.8" rx=".9"/>`).join("");
+const ICONES = {
+  ul: ico('<circle cx="3" cy="4" r="1.5"/><circle cx="3" cy="9" r="1.5"/><circle cx="3" cy="14" r="1.5"/>' + '<rect x="7" y="3.1" width="9" height="1.8" rx=".9"/><rect x="7" y="8.1" width="9" height="1.8" rx=".9"/><rect x="7" y="13.1" width="9" height="1.8" rx=".9"/>'),
+  ol: ico('<text x="0" y="6" font-size="6" font-weight="700">1</text><text x="0" y="11" font-size="6" font-weight="700">2</text><text x="0" y="16" font-size="6" font-weight="700">3</text>' + '<rect x="7" y="3.1" width="9" height="1.8" rx=".9"/><rect x="7" y="8.1" width="9" height="1.8" rx=".9"/><rect x="7" y="13.1" width="9" height="1.8" rx=".9"/>'),
+  left: ico(lignes([[2, 14], [2, 9], [2, 14], [2, 9]])),
+  center: ico(lignes([[2, 14], [4.5, 9], [2, 14], [4.5, 9]])),
+  right: ico(lignes([[2, 14], [7, 9], [2, 14], [7, 9]])),
+  justify: ico(lignes([[2, 14], [2, 14], [2, 14], [2, 14]])),
+};
+function barreFormat() {
+  const b = (cmd, contenu, fr, en) => `<button type="button" class="fmt" data-fmt="${cmd}" aria-pressed="false" title="${esc(T(fr, en))}" aria-label="${esc(T(fr, en))}">${contenu}</button>`;
+  return `<div class="note-barre" role="toolbar" aria-label="${esc(T("Mise en forme", "Formatting"))}">`
+    + b("bold", T("<b>G</b>", "<b>B</b>"), "Gras", "Bold") + b("italic", "<i>I</i>", "Italique", "Italic")
+    + `<span class="sep"></span>` + b("ul", ICONES.ul, "Puces", "Bullets") + b("ol", ICONES.ol, "Numérotation", "Numbering")
+    + `<span class="sep"></span>` + b("left", ICONES.left, "Aligner à gauche", "Align left") + b("center", ICONES.center, "Centrer", "Center")
+    + b("right", ICONES.right, "Aligner à droite", "Align right") + b("justify", ICONES.justify, "Justifier", "Justify") + `</div>`;
+}
+const zoneEditeur = (attrs, indice) => `<div class="note-zone">${barreFormat()}<div class="note-editeur vide" contenteditable="true" role="textbox" aria-multiline="true" data-ph="${esc(indice || T("Écris ta note ici…", "Write your note here…"))}" ${attrs || ""}></div></div>`;
+function remplir(ed, html) { ed.innerHTML = nettoyer(html); majVide(ed); }
+function majVide(ed) { ed.classList.toggle("vide", !ed.textContent.trim() && !ed.querySelector("li")); }
+function majBarre(zone) {
+  if (!zone) return;
+  zone.querySelectorAll("[data-fmt]").forEach((b) => {
+    let on = false; try { on = document.queryCommandState(COMMANDES[b.dataset.fmt]); } catch (e) {}
+    b.classList.toggle("on", !!on); b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+function formater(bouton) {
+  const zone = bouton.closest(".note-zone"), ed = zone && zone.querySelector(".note-editeur"); if (!ed) return;
+  const sel = window.getSelection();
+  if (!ed.contains(sel.anchorNode) && ed._sel) { ed.focus(); sel.removeAllRanges(); sel.addRange(ed._sel); } else ed.focus();
+  try { document.execCommand("styleWithCSS", false, false); document.execCommand(COMMANDES[bouton.dataset.fmt], false, null); } catch (e) {}
+  ed.dispatchEvent(new Event("input", { bubbles: true }));
+  majBarre(zone);
+}
+function collerTexteSimple(e) {   // on colle toujours du texte simple : pas de polices ni de couleurs venues d'ailleurs
+  if (!e.target.closest || !e.target.closest(".note-editeur")) return;
+  e.preventDefault();
+  const t = (e.clipboardData || window.clipboardData).getData("text/plain");
+  try { document.execCommand("insertText", false, t); } catch (x) {}
+}
+let formatPret = false;
+function preparerFormat() {
+  if (formatPret) return; formatPret = true;
+  const garde = (e) => { if (e.target.closest && e.target.closest(".note-barre button")) e.preventDefault(); };   // le bouton ne prend pas le curseur au texte
+  document.addEventListener("mousedown", garde, true); document.addEventListener("pointerdown", garde, true);
+  document.addEventListener("selectionchange", () => {
+    const sel = window.getSelection(); if (!sel || !sel.rangeCount) return;
+    const n = sel.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement), ed = el && el.closest && el.closest(".note-editeur");
+    if (ed) { ed._sel = sel.getRangeAt(0).cloneRange(); majBarre(ed.closest(".note-zone")); }
+  });
+}
+
 /* ---------- Où est l'élève ? ---------- */
 function ongletActif() { const p = document.querySelector(".panel.active"); return p ? p.id.replace("panel-", "") : "accueil"; }
 function contexte() {
@@ -52,6 +172,7 @@ else window.addEventListener("load", () => { if (S() && S().watchAuth) S().watch
 let bouton = null, panneau = null, toast = null;
 function creer() {
   if (bouton) return;
+  preparerFormat();
   bouton = document.createElement("button");
   bouton.id = "noteBtn"; bouton.type = "button"; bouton.hidden = true; bouton.textContent = "✏️";
   bouton.addEventListener("click", () => (N.ouvert ? fermerPanneau() : ouvrirPanneau()));
@@ -59,6 +180,8 @@ function creer() {
   panneau.id = "noteSheet"; panneau.hidden = true; panneau.setAttribute("role", "dialog");
   toast = document.createElement("div"); toast.id = "noteToast"; toast.hidden = true; toast.setAttribute("role", "status");
   document.body.append(bouton, panneau, toast);
+  panneau.addEventListener("click", (e) => { const f = e.target.closest("[data-fmt]"); if (f) formater(f); });
+  panneau.addEventListener("paste", collerTexteSimple);
   // le bouton se place au-dessus du lecteur audio flottant quand il est affiché
   new MutationObserver(placer).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   window.addEventListener("resize", placer);
@@ -85,15 +208,16 @@ function ouvrirPanneau() {
   panneau.hidden = false; bouton.classList.add("on");
   panneau.innerHTML = `
     <p class="note-ctx">📍 ${esc(c.label)}</p>
-    <textarea id="noteTexte" rows="5" maxlength="${MAX}" placeholder="${esc(T("Écris ta note ici…", "Write your note here…"))}">${esc(lire(BROUILLON))}</textarea>
+    ${zoneEditeur('id="noteTexte"')}
     <p class="note-erreur" id="noteErreur" hidden></p>
     <div class="note-actions">
       <button type="button" class="btn-primary btn-compact" id="noteSave">${T("Enregistrer", "Save")}</button>
       <button type="button" class="btn-secondary btn-compact" id="noteClose">${T("Fermer", "Close")}</button>
       <button type="button" class="link-btn note-toutes" id="noteToutes">${T("Mes notes", "My notes")} (${N.notes.length})</button>
     </div>`;
-  const ta = panneau.querySelector("#noteTexte");
-  ta.addEventListener("input", () => ecrire(BROUILLON, ta.value));
+  const ta = panneau.querySelector("#noteTexte"), brouillon = lire(BROUILLON);
+  remplir(ta, /<(div|br|b|i|u|ul|ol)\b/i.test(brouillon) ? brouillon : versHtml(brouillon));
+  ta.addEventListener("input", () => { majVide(ta); ecrire(BROUILLON, ta.textContent.trim() || ta.querySelector("li") ? ta.innerHTML : ""); });
   panneau.querySelector("#noteSave").addEventListener("click", enregistrer);
   panneau.querySelector("#noteClose").addEventListener("click", fermerPanneau);
   panneau.querySelector("#noteToutes").addEventListener("click", () => { fermerPanneau(); ouvrirEcran(); });
@@ -101,14 +225,15 @@ function ouvrirPanneau() {
 }
 function fermerPanneau() { N.ouvert = false; if (panneau) panneau.hidden = true; if (bouton) bouton.classList.remove("on"); }
 async function enregistrer() {
-  const ta = panneau.querySelector("#noteTexte"), err = panneau.querySelector("#noteErreur"), t = ta.value.trim();
+  const ta = panneau.querySelector("#noteTexte"), err = panneau.querySelector("#noteErreur"), html = nettoyer(ta.innerHTML), t = versTexte(html);
   if (!t) { ta.focus(); return; }
+  if (t.length > MAX || html.length > MAX_HTML) { err.textContent = T("Cette note est trop longue. Raccourcis-la un peu.", "This note is too long. Please shorten it a little."); err.hidden = false; return; }
   err.hidden = true;
   const { label, tab, l, c, v, mid, step } = N.ctx || contexte();
   const ctx = { tab, label }; if (l) { ctx.l = l; ctx.c = c; if (v) ctx.v = v; } if (mid) { ctx.mid = mid; ctx.step = step || null; }
   try {
     // hors connexion, l'enregistrement reste en attente sur le téléphone : on n'attend pas la réponse du serveur
-    S().addNote(N.user.uid, { texte: t, ctx }).catch(() => {});
+    S().addNote(N.user.uid, { texte: t, html, ctx }).catch(() => {});
     ecrire(BROUILLON, ""); fermerPanneau(); flash(T("Note enregistrée ✓", "Note saved ✓"));
   } catch (e) { err.textContent = T("La note n'a pas pu être enregistrée. Ton texte est conservé.", "The note could not be saved. Your text is kept."); err.hidden = false; }
 }
@@ -118,7 +243,7 @@ let ecran = null;
 function ouvrirEcran() {
   if (!N.user) return;
   creer(); fermerPanneau();
-  if (!ecran) { ecran = document.createElement("div"); ecran.id = "notesEcran"; ecran.setAttribute("role", "dialog"); document.body.appendChild(ecran); ecran.addEventListener("click", surClic); ecran.addEventListener("input", surSaisie); }
+  if (!ecran) { ecran = document.createElement("div"); ecran.id = "notesEcran"; ecran.setAttribute("role", "dialog"); document.body.appendChild(ecran); ecran.addEventListener("click", surClic); ecran.addEventListener("input", surSaisie); ecran.addEventListener("paste", collerTexteSimple); }
   N.ecran = true; N.edition = null; N.suppr = null;
   try { history.pushState({ notes: 1 }, ""); } catch (e) {}
   document.body.classList.add("notes-ouvert");
@@ -155,10 +280,10 @@ function dessinerEcran() {
     h += `<article class="note-carte" data-id="${esc(n.id)}"><div class="note-meta"><span>${esc(date(n))}</span>`;
     if (c.label) h += `<button type="button" class="note-lieu" data-na="aller" data-id="${esc(n.id)}">📍 ${esc(c.label)} ↗</button>`;
     h += `</div>`;
-    if (enEdition) h += `<textarea class="note-edit" rows="5" maxlength="${MAX}" data-ne="${esc(n.id)}">${esc(N.brouillonEdition != null ? N.brouillonEdition : n.texte)}</textarea>
+    if (enEdition) h += `${zoneEditeur('data-ne="' + esc(n.id) + '"')}
       <div class="note-actions"><button type="button" class="btn-primary btn-compact" data-na="ok" data-id="${esc(n.id)}">${T("Enregistrer", "Save")}</button><button type="button" class="btn-secondary btn-compact" data-na="annuler">${T("Annuler", "Cancel")}</button></div>`;
     else {
-      h += `<p class="note-texte">${texteNote(n.texte)}</p><div class="note-actions">
+      h += `${corpsNote(n)}<div class="note-actions">
         <button type="button" class="link-btn" data-na="modifier" data-id="${esc(n.id)}">✏️ ${T("Modifier", "Edit")}</button>
         <button type="button" class="link-btn" data-na="copier" data-id="${esc(n.id)}">📋 ${T("Copier", "Copy")}</button>`;
       h += N.suppr === n.id ? `<span class="note-conf">${T("Supprimer ?", "Delete?")} <button type="button" class="link-btn" data-na="oui" data-id="${esc(n.id)}">${T("Oui", "Yes")}</button> · <button type="button" class="link-btn" data-na="non">${T("Non", "No")}</button></span>`
@@ -168,13 +293,16 @@ function dessinerEcran() {
     h += `</article>`;
   });
   ecran.innerHTML = h;
+  ecran.querySelectorAll(".note-editeur").forEach((ed) => { const n = N.notes.find((x) => x.id === ed.dataset.ne); remplir(ed, N.brouillonEdition != null ? N.brouillonEdition : htmlDe(n)); });
   if (garde) { const r = ecran.querySelector("#notesRecherche"); if (r) { r.focus(); try { r.setSelectionRange(garde[0], garde[1]); } catch (e) {} } }
 }
 function surSaisie(e) {
   if (e.target.id === "notesRecherche") { N.recherche = e.target.value; dessinerEcran(); }
-  else if (e.target.dataset && e.target.dataset.ne) N.brouillonEdition = e.target.value;
+  else if (e.target.dataset && e.target.dataset.ne) { N.brouillonEdition = e.target.innerHTML; majVide(e.target); }
 }
 async function surClic(e) {
+  const fm = e.target.closest("[data-fmt]");
+  if (fm) { formater(fm); return; }
   const f = e.target.closest("[data-nf]");
   if (f) { N.filtre = f.dataset.nf; dessinerEcran(); return; }
   const b = e.target.closest("[data-na]"); if (!b) return;
@@ -185,8 +313,10 @@ async function surClic(e) {
     else if (a === "modifier") { N.edition = id; N.brouillonEdition = null; dessinerEcran(); }
     else if (a === "annuler") { N.edition = null; N.brouillonEdition = null; dessinerEcran(); }
     else if (a === "ok") {
-      const t = (N.brouillonEdition != null ? N.brouillonEdition : n.texte).trim(); if (!t) return;
-      S().updateNote(N.user.uid, id, { texte: t }).catch(() => {}); N.edition = null; N.brouillonEdition = null; flash(T("Note modifiée ✓", "Note updated ✓")); dessinerEcran();
+      const ed = [...ecran.querySelectorAll(".note-editeur")].find((x) => x.dataset.ne === id);
+      const html = nettoyer(ed ? ed.innerHTML : htmlDe(n)), t = versTexte(html); if (!t) return;
+      if (t.length > MAX || html.length > MAX_HTML) { flash(T("Cette note est trop longue", "This note is too long")); return; }
+      S().updateNote(N.user.uid, id, { texte: t, html }).catch(() => {}); N.edition = null; N.brouillonEdition = null; flash(T("Note modifiée ✓", "Note updated ✓")); dessinerEcran();
     }
     else if (a === "copier" && n) { try { await navigator.clipboard.writeText(n.texte); flash(T("Note copiée ✓", "Note copied ✓")); } catch (x) { flash(T("Copie impossible", "Copy not possible")); } }
     else if (a === "suppr") { N.suppr = id; dessinerEcran(); }
@@ -213,7 +343,7 @@ function ouvrirVerset(l, c, v) {
   Object.assign(NV, { ouvert: true, l: Number(l), c: Number(c), v: Number(v), edition: null, brouillon: null, ajout: false, texteAjout: "", suppr: null });
   if (!fv) {
     fv = document.createElement("div"); fv.id = "noteVerset"; document.body.appendChild(fv);
-    fv.addEventListener("click", surClicVerset); fv.addEventListener("input", surSaisieVerset);
+    fv.addEventListener("click", surClicVerset); fv.addEventListener("input", surSaisieVerset); fv.addEventListener("paste", collerTexteSimple);
   }
   fv.hidden = false;
   document.addEventListener("keydown", echapVerset);
@@ -224,15 +354,15 @@ function fermerVerset() { NV.ouvert = false; if (fv) fv.hidden = true; document.
 function dessinerVerset() {
   if (!fv || !NV.ouvert) return;
   const a = document.activeElement;
-  if (a && fv.contains(a) && a.tagName === "TEXTAREA") return;   // on ne coupe pas quelqu'un qui écrit
+  if (a && fv.contains(a) && a.classList.contains("note-editeur")) return;   // on ne coupe pas quelqu'un qui écrit
   const liste = notesDuVerset(NV.l, NV.c, NV.v);
   let h = `<div class="nv-carte" role="dialog" aria-label="${esc(T("Notes du verset", "Verse notes"))}"><div class="nv-tete"><strong>📝 ${esc(nomLivreN(NV.l))} ${NV.c}:${NV.v}</strong><button type="button" class="link-btn" data-nv="fermer" aria-label="${esc(T("Fermer", "Close"))}">✕</button></div>`;
   liste.forEach((n) => {
     if (NV.edition === n.id) {
-      h += `<div class="nv-note"><textarea class="note-edit" rows="5" maxlength="${MAX}" data-nve="${esc(n.id)}">${esc(NV.brouillon != null ? NV.brouillon : n.texte)}</textarea>
+      h += `<div class="nv-note">${zoneEditeur('data-nve="' + esc(n.id) + '"')}
         <div class="note-actions"><button type="button" class="btn-primary btn-compact" data-nv="ok" data-id="${esc(n.id)}">${T("Enregistrer", "Save")}</button><button type="button" class="btn-secondary btn-compact" data-nv="annuler">${T("Annuler", "Cancel")}</button></div></div>`;
     } else {
-      h += `<div class="nv-note"><div class="note-meta"><span>${esc(date(n))}</span></div><p class="note-texte">${texteNote(n.texte)}</p><div class="note-actions">
+      h += `<div class="nv-note"><div class="note-meta"><span>${esc(date(n))}</span></div>${corpsNote(n)}<div class="note-actions">
         <button type="button" class="link-btn" data-nv="modifier" data-id="${esc(n.id)}">✏️ ${T("Modifier", "Edit")}</button>`;
       h += NV.suppr === n.id ? `<span class="note-conf">${T("Supprimer ?", "Delete?")} <button type="button" class="link-btn" data-nv="oui" data-id="${esc(n.id)}">${T("Oui", "Yes")}</button> · <button type="button" class="link-btn" data-nv="non">${T("Non", "No")}</button></span>`
         : `<button type="button" class="link-btn note-suppr" data-nv="suppr" data-id="${esc(n.id)}">🗑 ${T("Supprimer", "Delete")}</button>`;
@@ -240,14 +370,32 @@ function dessinerVerset() {
     }
   });
   if (NV.ajout || !liste.length) {
-    h += `<div class="nv-note"><textarea class="note-edit" rows="4" maxlength="${MAX}" data-nva placeholder="${esc(T("Écris ta note sur ce verset…", "Write your note on this verse…"))}">${esc(NV.texteAjout)}</textarea>
+    h += `<div class="nv-note">${zoneEditeur("data-nva", T("Écris ta note sur ce verset…", "Write your note on this verse…"))}
+      <p class="note-erreur" hidden></p>
       <div class="note-actions"><button type="button" class="btn-primary btn-compact" data-nv="ajouter">${T("Enregistrer", "Save")}</button>${liste.length ? `<button type="button" class="btn-secondary btn-compact" data-nv="annuler-ajout">${T("Annuler", "Cancel")}</button>` : ""}</div></div>`;
   } else h += `<div class="note-actions"><button type="button" class="link-btn" data-nv="nouvelle">➕ ${T("Ajouter une note pour ce verset", "Add a note for this verse")}</button></div>`;
   fv.innerHTML = h + `</div>`;
+  fv.querySelectorAll(".note-editeur").forEach((ed) => {
+    if (!ed.dataset.nve) { remplir(ed, NV.texteAjout); return; }
+    remplir(ed, NV.brouillon != null ? NV.brouillon : htmlDe(N.notes.find((x) => x.id === ed.dataset.nve)));
+  });
 }
-function surSaisieVerset(e) { const d = e.target.dataset || {}; if (d.nve) NV.brouillon = e.target.value; else if ("nva" in d) NV.texteAjout = e.target.value; }
+// Contenu d'un éditeur prêt à enregistrer ; null s'il est vide ou trop long
+function aEnregistrer(html) {
+  const propre = nettoyer(html), texte = versTexte(propre);
+  if (!texte) return null;
+  if (texte.length > MAX || propre.length > MAX_HTML) { flash(T("Cette note est trop longue", "This note is too long")); return null; }
+  return { texte, html: propre };
+}
+function surSaisieVerset(e) {
+  const d = e.target.dataset || {};
+  if (d.nve) NV.brouillon = e.target.innerHTML; else if ("nva" in d) NV.texteAjout = e.target.innerHTML; else return;
+  majVide(e.target);
+}
 function surClicVerset(e) {
   if (e.target === fv) { fermerVerset(); return; }   // toucher le fond ferme la fenêtre
+  const fm = e.target.closest("[data-fmt]");
+  if (fm) { formater(fm); return; }
   const b = e.target.closest("[data-nv]"); if (!b) return;
   const a = b.dataset.nv, id = b.dataset.id, n = N.notes.find((x) => x.id === id);
   try {
@@ -255,22 +403,24 @@ function surClicVerset(e) {
     else if (a === "modifier") { NV.edition = id; NV.brouillon = null; dessinerVerset(); }
     else if (a === "annuler") { NV.edition = null; NV.brouillon = null; dessinerVerset(); }
     else if (a === "ok" && n) {
-      const t = (NV.brouillon != null ? NV.brouillon : n.texte).trim(); if (!t) return;
-      S().updateNote(N.user.uid, id, { texte: t }).catch(() => {}); NV.edition = null; NV.brouillon = null; flash(T("Note modifiée ✓", "Note updated ✓")); dessinerVerset();
+      const x = aEnregistrer(NV.brouillon != null ? NV.brouillon : htmlDe(n)); if (!x) return;
+      if (document.activeElement) document.activeElement.blur();
+      S().updateNote(N.user.uid, id, x).catch(() => {}); NV.edition = null; NV.brouillon = null; flash(T("Note modifiée ✓", "Note updated ✓")); dessinerVerset();
     }
     else if (a === "suppr") { NV.suppr = id; dessinerVerset(); }
     else if (a === "non") { NV.suppr = null; dessinerVerset(); }
     else if (a === "oui") { NV.suppr = null; S().deleteNote(N.user.uid, id).catch(() => {}); flash(T("Note supprimée", "Note deleted")); dessinerVerset(); }
-    else if (a === "nouvelle") { NV.ajout = true; NV.texteAjout = ""; dessinerVerset(); const t = fv.querySelector("[data-nva]"); if (t) t.focus(); }
+    else if (a === "nouvelle") { NV.ajout = true; NV.texteAjout = ""; dessinerVerset(); const ed = fv.querySelector("[data-nva]"); if (ed) ed.focus(); }
     else if (a === "annuler-ajout") { NV.ajout = false; NV.texteAjout = ""; dessinerVerset(); }
     else if (a === "ajouter") {
-      const t = (NV.texteAjout || "").trim(); if (!t) return;
+      const x = aEnregistrer(NV.texteAjout); if (!x) return;
+      if (document.activeElement) document.activeElement.blur();
       const ctx = { tab: "bible", label: `${nomLivreN(NV.l)} ${NV.c}:${NV.v}`, l: NV.l, c: NV.c, v: NV.v };
-      S().addNote(N.user.uid, { texte: t, ctx }).catch(() => {});
+      S().addNote(N.user.uid, { ...x, ctx }).catch(() => {});
       NV.ajout = false; NV.texteAjout = ""; flash(T("Note enregistrée ✓", "Note saved ✓")); dessinerVerset();
     }
   } catch (x) { flash(T("Action impossible", "Action not possible")); }
 }
 
 creer();
-window.AbbaNotes = { ouvrir: ouvrirEcran, contexte, ouvrirVerset, versetsAvecNotes };
+window.AbbaNotes = { ouvrir: ouvrirEcran, contexte, ouvrirVerset, versetsAvecNotes, _format: { nettoyer, versTexte, versHtml } };

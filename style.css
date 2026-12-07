@@ -893,7 +893,7 @@ html[data-bible-police="script"]{--bible-font:"ABBA Script",Georgia,serif;--bibl
 #noteBtn.on{background:color-mix(in srgb,var(--navy) 82%,transparent);}
 #noteBtn[hidden],#noteSheet[hidden],#noteToast[hidden]{display:none;}
 #noteSheet{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 132px + var(--note-haut,0px));z-index:66;max-width:520px;margin-left:auto;background:var(--card,#fff);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,.25);}
-#noteSheet textarea,.note-edit{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);resize:vertical;}
+#noteSheet textarea,.note-edit,.note-editeur{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);resize:vertical;}
 .note-ctx{margin:0 0 8px;font-size:12.5px;color:var(--ink-soft);}
 .note-erreur{color:#b3342d;font-size:13px;margin:6px 0 0;}
 .note-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;}
@@ -1020,3 +1020,22 @@ details.card.acc .acc-body{padding:10px 12px 12px;}
 
 /* Un verset ouvert depuis une note s'affiche par-dessus l'écran des notes */
 body:has(#notesEcran:not([hidden])) .bib-fond, body:has(#noteVerset:not([hidden])) .bib-fond{z-index:95;}
+
+/* ----- Mise en forme des notes : barre d'outils et zone d'écriture ----- */
+.note-barre{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0 0 6px;}
+.note-barre .fmt{min-width:36px;height:36px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:15px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.note-barre .fmt.on{background:var(--navy);color:#fff;border-color:var(--navy);}
+.note-barre .sep{width:1px;height:22px;background:var(--line);margin:0 2px;}
+.note-editeur{display:block;box-sizing:border-box;min-height:110px;max-height:42vh;overflow:auto;line-height:1.5;outline:none;word-break:break-word;white-space:normal;-webkit-user-select:text;user-select:text;}
+.note-editeur:focus{border-color:var(--navy);}
+.note-editeur.vide::before{content:attr(data-ph);float:left;height:0;color:var(--ink-soft);pointer-events:none;}
+#noteSheet .note-editeur{min-height:84px;max-height:26vh;}
+.note-editeur ul,.note-editeur ol,.note-riche ul,.note-riche ol{margin:4px 0;padding-left:26px;}
+.note-riche{white-space:normal;}
+.note-riche div{min-height:1.5em;}
+
+
+/* Mise en forme dans la fenêtre d'un verset, et listes numérotées visibles partout */
+#noteVerset .note-editeur{min-height:96px;max-height:32vh;}
+.note-editeur ul,.note-riche ul{list-style:disc;}
+.note-editeur ol,.note-riche ol{list-style:decimal;}
