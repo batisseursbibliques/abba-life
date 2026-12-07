@@ -75,6 +75,8 @@ function placer() {
   panneau.style.setProperty("--note-haut", lecteur + "px");
 }
 function majBouton() { if (!bouton) return; const visible = !!N.user && !N.ecran; bouton.hidden = !visible; if (!visible) fermerPanneau(); placer(); }
+// Texte d'une note affiché avec les références bibliques cliquables (même outil que les leçons : « Jean 3:16 » s'ouvre au toucher)
+function texteNote(t) { return (window.AbbaVersets && window.AbbaVersets.lierTexte) ? window.AbbaVersets.lierTexte(t) : esc(t); }
 function flash(t) { toast.textContent = t; toast.hidden = false; clearTimeout(flash.t); flash.t = setTimeout(() => { toast.hidden = true; }, 2200); }
 
 function ouvrirPanneau() {
@@ -156,7 +158,7 @@ function dessinerEcran() {
     if (enEdition) h += `<textarea class="note-edit" rows="5" maxlength="${MAX}" data-ne="${esc(n.id)}">${esc(N.brouillonEdition != null ? N.brouillonEdition : n.texte)}</textarea>
       <div class="note-actions"><button type="button" class="btn-primary btn-compact" data-na="ok" data-id="${esc(n.id)}">${T("Enregistrer", "Save")}</button><button type="button" class="btn-secondary btn-compact" data-na="annuler">${T("Annuler", "Cancel")}</button></div>`;
     else {
-      h += `<p class="note-texte">${esc(n.texte)}</p><div class="note-actions">
+      h += `<p class="note-texte">${texteNote(n.texte)}</p><div class="note-actions">
         <button type="button" class="link-btn" data-na="modifier" data-id="${esc(n.id)}">✏️ ${T("Modifier", "Edit")}</button>
         <button type="button" class="link-btn" data-na="copier" data-id="${esc(n.id)}">📋 ${T("Copier", "Copy")}</button>`;
       h += N.suppr === n.id ? `<span class="note-conf">${T("Supprimer ?", "Delete?")} <button type="button" class="link-btn" data-na="oui" data-id="${esc(n.id)}">${T("Oui", "Yes")}</button> · <button type="button" class="link-btn" data-na="non">${T("Non", "No")}</button></span>`
@@ -230,7 +232,7 @@ function dessinerVerset() {
       h += `<div class="nv-note"><textarea class="note-edit" rows="5" maxlength="${MAX}" data-nve="${esc(n.id)}">${esc(NV.brouillon != null ? NV.brouillon : n.texte)}</textarea>
         <div class="note-actions"><button type="button" class="btn-primary btn-compact" data-nv="ok" data-id="${esc(n.id)}">${T("Enregistrer", "Save")}</button><button type="button" class="btn-secondary btn-compact" data-nv="annuler">${T("Annuler", "Cancel")}</button></div></div>`;
     } else {
-      h += `<div class="nv-note"><div class="note-meta"><span>${esc(date(n))}</span></div><p class="note-texte">${esc(n.texte)}</p><div class="note-actions">
+      h += `<div class="nv-note"><div class="note-meta"><span>${esc(date(n))}</span></div><p class="note-texte">${texteNote(n.texte)}</p><div class="note-actions">
         <button type="button" class="link-btn" data-nv="modifier" data-id="${esc(n.id)}">✏️ ${T("Modifier", "Edit")}</button>`;
       h += NV.suppr === n.id ? `<span class="note-conf">${T("Supprimer ?", "Delete?")} <button type="button" class="link-btn" data-nv="oui" data-id="${esc(n.id)}">${T("Oui", "Yes")}</button> · <button type="button" class="link-btn" data-nv="non">${T("Non", "No")}</button></span>`
         : `<button type="button" class="link-btn note-suppr" data-nv="suppr" data-id="${esc(n.id)}">🗑 ${T("Supprimer", "Delete")}</button>`;

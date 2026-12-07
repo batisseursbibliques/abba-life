@@ -1017,3 +1017,6 @@ details.card.acc .acc-body{padding:10px 12px 12px;}
 .budget-aide{margin:2px 0 10px;font-size:13px;}
 .budget-aide>summary{cursor:pointer;color:var(--navy,#1f5e3a);font-weight:600;}
 .budget-aide p{margin:8px 0 0;line-height:1.45;color:var(--ink-soft);}
+
+/* Un verset ouvert depuis une note s'affiche par-dessus l'écran des notes */
+body:has(#notesEcran:not([hidden])) .bib-fond, body:has(#noteVerset:not([hidden])) .bib-fond{z-index:95;}
