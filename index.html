@@ -91,7 +91,6 @@
         <p class="hab-salut-nom" id="abbaInviteGreeting">Bienvenue dans ABBA Life 👋</p>
         <p class="hab-salut-phrase">Ta prière, tes finances et ton temps, au même endroit.</p>
         <button class="link-btn" data-goto="apropos">Comprendre ABBA et l'app →</button>
-        <button class="link-btn" data-notes="1">📝 Mes notes</button>
       </div>
 
       <div class="dash-grid">
@@ -108,6 +107,10 @@
           </div>
           <p class="card-caption">Discipline spirituelle du jour</p>
           <button class="link-btn" data-goto="spirituel">Ouvrir la checklist →</button>
+          <div class="week-mini">
+            <p class="week-mini-titre">7 derniers jours</p>
+            <div class="week-strip" id="weekStrip"></div>
+          </div>
         </div>
 
         <div class="card ledger-card">
@@ -131,16 +134,17 @@
           <button class="link-btn" data-goto="finance">Ouvrir les finances →</button>
         </div>
 
-        <div class="card week-card">
-          <p class="eyebrow">7 derniers jours — fidélité spirituelle</p>
-          <div class="week-strip" id="weekStrip"></div>
-        </div>
-
         <div class="card verse-card">
           <p class="verse-text">« Que celui qui a été fidèle dans très peu de chose soit reconnu fidèle dans beaucoup. »</p>
           <p class="verse-ref">Luc 16:10</p>
         </div>
 
+      </div>
+
+      <p class="eyebrow dash-tools-title">Mes outils</p>
+      <div class="dash-tools">
+        <button class="dash-tool" data-notes="1" type="button"><span>📝</span>Mes notes</button>
+        <a class="dash-tool" href="/ABBA-Parcours/"><span>🏗️</span>Parcours Bâtisseur</a>
       </div>
     </section>
 
