@@ -514,6 +514,8 @@ function miniEvent(e) {
   }
 }
 function majMini() {
+  // Hors de la page Bible, le petit lecteur commun (ecoute-mini.js) prend le relais
+  if (location.pathname.indexOf("/lire/") !== 0) { const x = $("bibMini"); if (x) x.hidden = true; return; }
   const visible = S.ecoute || S.enPause;
   let el = $("bibMini");
   if (!el) {
