@@ -1,4 +1,4 @@
-import { estNatif, etatNatif, lireNatif, pauseNatif, reglagesBatterie } from "./voixNative.js";
+import { estNatif, etatNatif, lireNatif, attacherNatif, pauseNatif, reglagesBatterie } from "./voixNative.js";
 /* ============================================================
    BIBLE — onglet « Bible » (ABBA Life, repris du Parcours Bâtisseur)
    Reprend ce qui existe dans ABBA Gestion : lecture, versions du domaine public
@@ -257,6 +257,7 @@ let ctxNatif = null; // lecture native en cours (sert à se remettre d'accord av
 function arreter() {
   S.jeton += 1;
   ctxNatif = null;
+  try { localStorage.removeItem("abba_ecoute_ctx"); } catch { /* ignoré */ }
   if (synthOk()) window.speechSynthesis.cancel();
   if (estNatif() && (S.ecoute || S.enPause)) pauseNatif().catch(() => {});
   const etait = S.ecoute;
@@ -272,52 +273,98 @@ function pause() {
   arreter();
   if (reste) { S.verset = reste; S.enPause = true; sauverPosition(); rendreBarre(); majSurbrillance(); majMini(); }
 }
-// Application Android : les versets restants sont confiés au service de lecture (continue écran éteint, application quittée)
+// Application Android : les versets restants sont confiés au service de lecture (continue écran éteint, application quittée,
+// et aussi quand on change de page ou d'application : le service ne dépend pas de la page).
+// Pour que la lecture ne s'arrête pas faute de page, on lui donne plusieurs chapitres d'avance (quand « Enchaîner » est actif).
+const AVANCE_CHAP = 10;
+const CLE_CTX = "abba_ecoute_ctx";
+// Position (livre, chapitre, verset) d'un morceau de la file. segs : [{ l, c, debut, dec, n, nom }] ; v <= 0 : annonce du chapitre
+function posNatif(segs, k) {
+  for (const s of segs) if (k >= s.debut && k < s.debut + s.dec + s.n) return { l: s.l, c: s.c, v: k - s.debut - s.dec + 1 };
+  const d = segs[segs.length - 1];
+  return d ? { l: d.l, c: d.c, v: d.n } : null;
+}
+async function preparerFile(depuis, liste, livre, chap) {
+  const version = S.version, segs = [], textes = [];
+  const ajouter = (l, c, vs, ann) => {
+    segs.push({ l, c, debut: textes.length, dec: ann ? 1 : 0, n: vs.length, nom: nomLivre(l) });
+    if (ann) textes.push(T(`${nomLivre(l)}, chapitre ${c}.`, `${nomLivre(l)}, chapter ${c}.`));
+    textes.push(...vs);
+  };
+  ajouter(livre, chap, liste, depuis === 0);
+  if (S.enchainer) {
+    let l = livre, c = chap;
+    for (let k = 0; k < AVANCE_CHAP; k++) {
+      if (c < nbChapitres(l)) c += 1; else if (l < 66) { l += 1; c = 1; } else break;
+      try {
+        const vs = (await chargerLivre(version, l))[c - 1];
+        if (!vs || !vs.length) break;
+        ajouter(l, c, vs, true);
+      } catch { break; }
+    }
+  }
+  return { segs, textes };
+}
+// Quand toute la file est lue : on repart au chapitre qui suit le dernier lu (si « Enchaîner » est actif)
+function finDeLaFile(ctx) {
+  if (ctx.moi !== S.jeton || ctx.finFait) return;
+  ctx.finFait = true;
+  const d = ctx.segs[ctx.segs.length - 1];
+  const aSuivre = d.c < nbChapitres(d.l) || d.l < 66;
+  if (S.enchainer && aSuivre) {
+    if (S.livre !== d.l || S.chap !== d.c) { S.livre = d.l; S.chap = d.c; }
+    S.repriseAuto = true; suivant({ garderLecture: true });
+  } else arreter();
+}
+// L'affichage suit le morceau lu (change de chapitre sans couper la voix)
+function suivreIndex(ctx, k) {
+  const p = posNatif(ctx.segs, k);
+  if (!p) return;
+  const memeChap = p.l === S.livre && p.c === S.chap;
+  if (memeChap && p.v >= 1 && S.courant === p.v) return;
+  if (!memeChap) aller(p.l, p.c, null, { garderLecture: true });
+  if (p.v < 1) return;
+  S.courant = p.v; S.verset = p.v;
+  sauverPosition(); majMiniTitre(); majSurbrillance();
+  $(`bv${p.v}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+function suivrePause(ctx, k) {
+  const p = k >= 0 ? posNatif(ctx.segs, k) : null;
+  S.jeton += 1; S.ecoute = false; S.courant = null;
+  if (p) {
+    if (!(p.l === S.livre && p.c === S.chap)) aller(p.l, p.c, null, { garderLecture: true });
+    S.verset = Math.max(p.v, 1); S.enPause = true; sauverPosition();
+  } else if (S.verset) S.enPause = true;
+  rendreBarre(); majSurbrillance(); majMini();
+}
+const ecouteursNatif = (ctx) => ({
+  onIndex: (k) => { if (ctx.moi === S.jeton) suivreIndex(ctx, k); },
+  onFin: () => finDeLaFile(ctx),
+  onReprise: () => { // bouton « Lecture » de la notification : la lecture reprend
+    if (S.jeton !== ctx.moi + 1) return;
+    S.jeton = ctx.moi; S.ecoute = true; S.enPause = false;
+    rendreBarre(); majSurbrillance(); majMini();
+  },
+  onPause: (i) => { if (ctx.moi === S.jeton) suivrePause(ctx, i); }, // pause demandée depuis la notification Android
+  onErreur: (m) => { S.alerte = m; rendreBarre(); majMini(); },
+});
 async function lireBibleNatif(depuis, liste, livre, chap, titre, details) {
   S.jeton += 1;
   const moi = S.jeton;
   S.ecoute = true; S.enPause = false; S.alerte = "";
   rendreBarre(); majMini();
-  const ctx = { moi, dec: 0, fin: null, finFait: false };
+  if (!liste.some((t) => t)) { // chapitre sans texte : on passe au suivant
+    const ctx0 = { moi, segs: [{ l: livre, c: chap, debut: 0, dec: 0, n: liste.length, nom: nomLivre(livre) }], finFait: false };
+    ctxNatif = ctx0; finDeLaFile(ctx0); return;
+  }
+  const { segs, textes } = await preparerFile(depuis, liste, livre, chap);
+  if (moi !== S.jeton) return;
+  const ctx = { moi, segs, finFait: false };
+  ctx.fin = () => finDeLaFile(ctx);
   ctxNatif = ctx;
-  const finDuChapitre = () => {
-    if (moi !== S.jeton || ctx.finFait) return;
-    ctx.finFait = true;
-    const aSuivre = chap < nbChapitres(livre) || livre < 66;
-    if (S.enchainer && aSuivre) { S.repriseAuto = true; suivant({ garderLecture: true }); } else arreter();
-  };
-  ctx.fin = finDuChapitre;
-  if (!liste.some((t) => t)) { finDuChapitre(); return; }
-  // Au début d'un chapitre, la voix annonce « Marc, chapitre 2 » (le premier morceau n'est pas un verset)
-  const annonce = depuis === 0 ? [T(`${nomLivre(livre)}, chapitre ${chap}.`, `${nomLivre(livre)}, chapter ${chap}.`)] : [];
-  const dec = annonce.length;
-  ctx.dec = dec;
+  try { localStorage.setItem(CLE_CTX, JSON.stringify({ segs, version: S.version, t: Date.now() })); } catch { /* ignoré */ }
   try {
-    await lireNatif({
-      textes: [...annonce, ...liste], depuis, vitesse: S.vitesse, titre, details, langue: langueV() === "en" ? "en" : "fr",
-      onIndex: (k) => {
-        if (moi !== S.jeton) return;
-        const i = k - dec;
-        if (i < 0) return;
-        S.courant = i + 1; S.verset = i + 1;
-        sauverPosition(); majMiniTitre(); majSurbrillance();
-        $(`bv${i + 1}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-      },
-      onFin: finDuChapitre,
-      onReprise: () => { // bouton « Lecture » de la notification : la lecture reprend
-        if (S.jeton !== moi + 1) return;
-        S.jeton = moi; S.ecoute = true; S.enPause = false;
-        rendreBarre(); majSurbrillance(); majMini();
-      },
-      onPause: (i) => { // pause demandée depuis la notification Android
-        if (moi !== S.jeton) return;
-        const reste = i >= 0 ? Math.max(i - dec, 0) + 1 : S.courant;
-        S.jeton += 1; S.ecoute = false; S.courant = null;
-        if (reste) { S.verset = reste; S.enPause = true; sauverPosition(); }
-        rendreBarre(); majSurbrillance(); majMini();
-      },
-      onErreur: (m) => { S.alerte = m; rendreBarre(); majMini(); },
-    });
+    await lireNatif({ textes, depuis, vitesse: S.vitesse, titre, details, langue: langueV() === "en" ? "en" : "fr", ...ecouteursNatif(ctx) });
   } catch (e) { S.alerte = (e && e.message) || ""; S.ecoute = false; rendreBarre(); majMini(); }
 }
 // Application Android : à chaque retour au premier plan (et toutes les 1,5 s tant qu'elle est visible), on se remet
@@ -331,25 +378,40 @@ async function synchroNatif() {
   if (!e || ctxNatif !== c) return;
   if (e.lecture) {
     if (S.jeton === c.moi + 1) { S.jeton = c.moi; S.ecoute = true; S.enPause = false; rendreBarre(); majSurbrillance(); majMini(); }
-    if (S.jeton === c.moi && e.index >= c.dec) {
-      const v = e.index - c.dec + 1;
-      if (S.courant !== v) {
-        S.courant = v; S.verset = v; sauverPosition(); majMiniTitre(); majSurbrillance();
-        $(`bv${v}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-      }
-    }
+    if (S.jeton === c.moi) suivreIndex(c, e.index);
   } else if (e.enPause) {
-    if (S.jeton === c.moi) {
-      S.jeton += 1; S.ecoute = false; S.courant = null;
-      if (e.reprise >= 0) { S.verset = Math.max(e.reprise - c.dec, 0) + 1; S.enPause = true; sauverPosition(); }
-      rendreBarre(); majSurbrillance(); majMini();
-    }
+    if (S.jeton === c.moi) suivrePause(c, e.reprise);
   } else if (e.termine && S.jeton === c.moi) {
     c.fin?.();
   }
 }
-document.addEventListener("visibilitychange", synchroNatif);
+// Une autre page ou une autre application s'ouvre pendant que le service lit : cette page se remet à l'écoute
+// (affichage du chapitre et du verset lus, lecteur flottant, enchaînement à la fin de la file).
+let suiviRepris = false;
+async function reprendreSuiviNatif() {
+  if (suiviRepris || !estNatif()) return;
+  suiviRepris = true;
+  let j = null;
+  try { j = JSON.parse(localStorage.getItem(CLE_CTX) || "null"); } catch { /* ignoré */ }
+  if (!j || !Array.isArray(j.segs) || !j.segs.length || Date.now() - (j.t || 0) > 24 * 3600 * 1000) return;
+  if (/[?&]l=\d+/.test(location.search)) return;   // lien direct vers un verset : on ne déplace pas l'affichage
+  const e = await etatNatif();
+  if (!e || !(e.lecture || e.enPause)) { try { localStorage.removeItem(CLE_CTX); } catch { /* ignoré */ } return; }
+  if (ctxNatif) return;
+  await ouvrirOnglet();
+  for (let i = 0; i < 100 && !(S.index && S.version); i++) await new Promise((r) => setTimeout(r, 100));
+  if (!S.index || ctxNatif) return;
+  if (j.version && j.version !== S.version && S.index.versions.some((v) => v.id === j.version)) S.version = j.version;
+  S.jeton += 1;
+  const ctx = { moi: S.jeton, segs: j.segs, finFait: false };
+  ctx.fin = () => finDeLaFile(ctx);
+  ctxNatif = ctx;
+  try { await attacherNatif(ecouteursNatif(ctx)); } catch { return; }
+  if (e.lecture) { S.ecoute = true; S.enPause = false; suivreIndex(ctx, e.index); rendreBarre(); majMini(); }
+  else suivrePause(ctx, e.reprise >= 0 ? e.reprise : e.index);
+}
 setInterval(synchroNatif, 1500);
+if (estNatif()) setTimeout(reprendreSuiviNatif, 1200);
 
 async function lire(depuis) {
   if (!audioOk() || !S.versets.length) return;

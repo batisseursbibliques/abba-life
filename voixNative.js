@@ -57,3 +57,19 @@ export const reglagesBatterie = () => P().batterie();
 
 // État du service Android (lecture en cours, en pause, terminée) : sert à remettre l'affichage d'accord avec ce que le téléphone lit
 export async function etatNatif() { try { return await P().etat(); } catch { return null; } }
+
+// Se remet « à l'écoute » d'une lecture déjà en cours dans le service Android (la page a changé) sans la relancer
+export function attacherNatif({ onIndex, onFin, onPause, onReprise, onErreur }) {
+  return enFile(async () => {
+    await nettoyer();
+    const p = P();
+    const abonner = async (nom, f) => {
+      try { const h = await p.addListener(nom, f); if (h) ecouteurs.push(h); } catch { /* évènement indisponible */ }
+    };
+    await abonner("index", (e) => onIndex?.(e.index));
+    await abonner("fin", () => onFin?.());
+    await abonner("pause", (e) => onPause?.(e.index));
+    await abonner("reprise", (e) => onReprise?.(e.index));
+    await abonner("erreur", (e) => onErreur?.(e.message));
+  });
+}
