@@ -1182,7 +1182,7 @@ function renderDashboard() {
     dot.className = "week-day";
     let cls = "";
     if (p >= 80) cls = "full"; else if (p > 0) cls = "partial";
-    dot.innerHTML = `<div class="week-day-dot ${cls}">${p > 0 ? Math.round(p/10) : ""}</div><span class="week-day-label">${DAYS_FR[d.getDay()]}</span>`;
+    dot.innerHTML = `<div class="week-day-dot ${cls}" title="${DAYS_FR[d.getDay()]} : ${Math.round(p)} %">${DAYS_FR[d.getDay()].charAt(0).toUpperCase()}</div><span class="week-day-label">${DAYS_FR[d.getDay()]}</span>`;
     strip.appendChild(dot);
   }
 

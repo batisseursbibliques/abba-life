@@ -1048,8 +1048,10 @@ body:has(#notesEcran:not([hidden])) .bib-fond, body:has(#noteVerset:not([hidden]
 a.dash-tool{text-decoration:none;}
 /* Fidélité des 7 jours : une seule petite ligne de pastilles de couleur (pas de texte) */
 .dash-outils{grid-column:1 / -1;}
-.week-mini{width:100%;margin-top:10px;}
-.week-mini .week-strip{gap:5px;justify-content:flex-start;}
-.week-mini .week-day{flex:0 0 auto;gap:0;}
+.week-mini{width:100%;margin-top:8px;}
+.week-mini-titre{margin:0 0 5px;font-size:9.5px;font-weight:400;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-soft);line-height:1.2;}
+.week-mini .week-strip{gap:6px;justify-content:space-between;}
+.week-mini .week-day{flex:1 1 0;min-width:0;gap:0;}
 .week-mini .week-day-label{display:none;}
-.week-mini .week-day-dot{width:12px;height:12px;border-width:1.5px;font-size:0;}
+.week-mini .week-day-dot{width:100%;max-width:36px;height:auto;aspect-ratio:1;margin:0 auto;border-width:1.5px;font-size:12px;font-weight:700;color:var(--ink);}
+.week-mini .week-day-dot.full{color:#fff;}
