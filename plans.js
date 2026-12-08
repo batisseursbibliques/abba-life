@@ -127,10 +127,10 @@ function rendre() {
   if (!P.user) { box.innerHTML = `<p class="small">${T("Connecte-toi pour créer tes plans de lecture.", "Sign in to create your reading plans.")}</p>`; return; }
   if (!P.chapitres) { box.innerHTML = `<p class="bib-alerte">${T("Impossible de charger la Bible. Vérifie ta connexion puis rouvre cet onglet.", "The Bible could not be loaded. Check your connection and reopen this tab.")}</p>`; return; }
   const auj = today();
-  let h = P.plans.length ? P.plans.map((p) => carte(p, auj)).join("")
-    : `<p class="small">${T("Tu n'as pas encore de plan de lecture. Ouvre « Nouveau plan de lecture » ci-dessous pour en créer un.", "You don't have a reading plan yet. Open “New reading plan” below to create one.")}</p>`;
+  const ntCarte = `<details class="lec-intro card plan-carte lec-carte" data-nt${P.ntOuvert ? " open" : ""}><summary><span class="plan-titre">${T("📅 Calendrier du Nouveau Testament (6 mois)", "📅 New Testament calendar (6 months)")}</span><span class="small">${T("Le plan de lecture ABBA pour les étudiants du Parcours : un jour après l'autre, du début à la fin du Nouveau Testament.", "The ABBA reading plan for Parcours students: one day at a time, from the start to the end of the New Testament.")}</span></summary><div id="ntBox"></div></details>`;
+  let h = ntCarte + (P.plans.length ? P.plans.map((p) => carte(p, auj)).join("")
+    : `<p class="small">${T("Tu n'as pas encore de plan de lecture. Ouvre « Nouveau plan de lecture » ci-dessous pour en créer un.", "You don't have a reading plan yet. Open “New reading plan” below to create one.")}</p>`);
   h += formulaire();
-  h += `<details class="lec-intro card" data-nt${P.ntOuvert ? " open" : ""}><summary><strong>${T("Calendrier du Nouveau Testament (plan ABBA, 6 mois)", "New Testament calendar (ABBA plan, 6 months)")}</strong></summary><div id="ntBox"></div></details>`;
   // On ne touche pas aux champs en cours de saisie : on ne redessine pas pendant qu'on écrit
   const actif = document.activeElement;
   if (actif && box.contains(actif) && actif.matches("input,select") && box.dataset.vu) return;
