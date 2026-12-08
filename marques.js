@@ -13,7 +13,7 @@ const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 const COULEURS = ["jaune", "vert", "bleu", "rose"];
 const NOMS = { jaune: ["Jaune", "Yellow"], vert: ["Vert", "Green"], bleu: ["Bleu", "Blue"], rose: ["Rose", "Pink"] };
-const M = { user: null, liste: [], map: new Map(), unsub: null, filtre: "tous" };
+const M = { user: null, liste: [], map: new Map(), unsub: null, filtre: "tous", mode: "", choisi: "" };
 
 const cle = (l, c, v) => `${l}_${c}_${v}`;
 const ctx = () => { const x = B() && B().contexte && B().contexte(); return x && x.l ? x : null; };
@@ -56,16 +56,30 @@ function majTexte() {
 function majBarre() {
   document.querySelectorAll("#bibTexte .m-barre").forEach((b) => b.remove());
   if (B() && B().enEcoute && B().enEcoute()) return;            // pendant l'écoute le verset avance tout seul : pas de barre
+  document.querySelectorAll("#bibTexte .m-menu, #bibTexte .m-plus").forEach((b) => b.remove());
   const p = document.querySelector("#bibTexte .bib-verset.actif");
   const x = ctx();
   if (!p || !x) return;
+  const k = cle(x.l, x.c, Number(p.dataset.v));
+  if (k !== M.choisi) { M.choisi = k; M.mode = ""; }   // autre verset : tout se replie
+  const plus = document.createElement("button");
+  plus.type = "button"; plus.className = "m-plus"; plus.textContent = "⋯";
+  plus.setAttribute("aria-label", T("Actions sur ce verset", "Verse actions")); plus.setAttribute("aria-expanded", M.mode ? "true" : "false");
+  p.appendChild(plus);
+  if (M.mode === "menu") {
+    const menu = document.createElement("div");
+    menu.className = "m-menu";
+    const sig = (M.map.get(k) || {}).signet;
+    menu.innerHTML = [["couleurs", "🖍️", T("Surligner", "Highlight")], ["signet", "🔖", sig ? T("Retirer le signet", "Remove bookmark") : T("Poser un signet", "Bookmark")], ["copier", "📋", T("Copier", "Copy")], ["partager", "📤", T("Partager", "Share")], ["comparer", "⇄", T("Comparer", "Compare")]]
+      .map(([a, i, t]) => `<button type="button" data-ma="${a}"><span aria-hidden="true">${i}</span>${t}</button>`).join("");
+    p.insertAdjacentElement("afterend", menu);
+  }
+  if (M.mode !== "couleurs") return;
   const m = M.map.get(cle(x.l, x.c, Number(p.dataset.v))) || {};
   const bar = document.createElement("div");
   bar.className = "m-barre"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", T("Surligner ou marquer ce verset", "Highlight or bookmark this verse"));
   bar.innerHTML = COULEURS.map((c) => `<button type="button" class="m-dot m-fond-${c}${m.couleur === c ? " on" : ""}" data-mc="${c}" aria-label="${esc(T("Surligner en ", "Highlight ") + T(NOMS[c][0], NOMS[c][1]).toLowerCase())}"></button>`).join("")
-    + `<button type="button" class="m-eff" data-mc="" aria-label="${esc(T("Enlever le surlignage", "Remove highlight"))}"${m.couleur ? "" : " disabled"}>✕</button>`
-    + `<span class="m-sep"></span>`
-    + `<button type="button" class="m-sig${m.signet ? " on" : ""}" data-ms="1" aria-pressed="${m.signet ? "true" : "false"}" aria-label="${esc(m.signet ? T("Retirer le signet", "Remove bookmark") : T("Poser un signet", "Add bookmark"))}">🔖</button>`;
+    + `<button type="button" class="m-eff" data-mc="" aria-label="${esc(T("Enlever le surlignage", "Remove highlight"))}"${m.couleur ? "" : " disabled"}>✕</button>`;
   p.insertAdjacentElement("afterend", bar);
 }
 function majTout() { majTexte(); majBarre(); if (M.ouvert) dessinerListe(); }
@@ -92,8 +106,8 @@ document.addEventListener("click", (e) => {
   const v = Number(p.dataset.v);
   if (!M.user) { demanderConnexion(T("Surligner et marquer", "Highlight and bookmark"), T("Pour garder tes surlignages et tes signets, connecte-toi à ton compte ABBA. Tu reviens ici, au même verset.", "To keep your highlights and bookmarks, sign in to your ABBA account. You come back here, to the same verse.")); return; }
   const m = M.map.get(cle(x.l, x.c, v)) || {};
-  if (b.dataset.ms) enregistrer(x.l, x.c, v, m.couleur || "", !m.signet);
-  else if (b.dataset.mc !== undefined) enregistrer(x.l, x.c, v, b.dataset.mc === m.couleur ? "" : b.dataset.mc, !!m.signet);
+  M.mode = "";
+  if (b.dataset.mc !== undefined) enregistrer(x.l, x.c, v, b.dataset.mc === m.couleur ? "" : b.dataset.mc, !!m.signet);
 });
 
 /* ---------- Liste « Mes signets et surlignages » ---------- */
@@ -154,3 +168,66 @@ function boutonListe() {
   return true;
 }
 if (!boutonListe()) { let n = 0; const t = setInterval(() => { if (boutonListe() || ++n > 40) clearInterval(t); }, 250); }
+
+/* ---------- Menu ⋯ : surligner, signet, copier, partager, comparer ---------- */
+function bulle(t) {
+  const d = document.createElement("div"); d.className = "m-bulle"; d.setAttribute("role", "status"); d.textContent = t;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 2200);
+}
+const nomVersion = (id) => (B().versions().find((v) => v.id === id) || {}).nom || "";
+async function copier(t) {
+  try { await navigator.clipboard.writeText(t); }
+  catch {
+    const z = document.createElement("textarea"); z.value = t; document.body.appendChild(z); z.select();
+    const ok = document.execCommand("copy"); z.remove(); if (!ok) { bulle(T("Copie impossible", "Could not copy")); return; }
+  }
+  bulle(T("Verset copié", "Verse copied"));
+}
+async function action(a) {
+  const x = ctx(); if (!x) return;
+  const v = Number(M.choisi.split("_")[2]);
+  M.mode = a === "couleurs" ? "couleurs" : ""; majBarre();
+  if (a === "couleurs") return;
+  if (a === "signet") {
+    if (!M.user) { demanderConnexion(T("Poser un signet", "Bookmark"), T("Connecte-toi à ton compte ABBA pour garder tes signets. Tu reviens au même verset.", "Sign in to keep your bookmarks. You come back to the same verse.")); return; }
+    const m = M.map.get(cle(x.l, x.c, v)) || {};
+    enregistrer(x.l, x.c, v, m.couleur || "", !m.signet);
+    bulle(m.signet ? T("Signet retiré", "Bookmark removed") : T("Signet posé", "Bookmarked"));
+    return;
+  }
+  if (a === "comparer") { comparer(x.l, x.c, v, x.version); return; }
+  const texte = `« ${await B().texteVerset(x.l, x.c, v)} »\n${B().nom(x.l)} ${x.c}:${v} (${nomVersion(x.version)})`;
+  if (a === "copier") { copier(texte); return; }
+  if (navigator.share) { navigator.share({ text: texte }).catch(() => {}); return; }
+  // application Android : pas de partage du système, on propose WhatsApp (ou copier)
+  panneauSimple(T("Partager", "Share"), `<button type="button" class="mp-oui" data-s="wa">WhatsApp</button><button type="button" class="mp-oui" data-s="cp">${T("Copier pour coller ailleurs", "Copy to paste elsewhere")}</button>`, (b, fermer) => {
+    fermer(); if (b.dataset.s === "wa") location.href = "https://wa.me/?text=" + encodeURIComponent(texte); else copier(texte);
+  });
+}
+function panneauSimple(titre, corps, surChoix) {
+  const d = document.createElement("div"); d.id = "versetPanneau"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
+  d.innerHTML = `<div class="mp-carte"><div class="mp-tete"><h3>${esc(titre)}</h3><button type="button" class="mp-x" aria-label="${T("Fermer", "Close")}">✕</button></div>${corps}</div>`;
+  d.addEventListener("click", (e) => {
+    if (e.target === d || e.target.closest(".mp-x")) { d.remove(); return; }
+    const b = e.target.closest("[data-s]"); if (b && surChoix) surChoix(b, () => d.remove());
+  });
+  document.body.appendChild(d); return d;
+}
+async function comparer(l, c, v, actuelle) {
+  const autres = B().versions().filter((x) => x.id !== actuelle);
+  if (!autres.length) return;
+  let choix = autres[0].id;
+  try { const g = localStorage.getItem("abba_bible_compare"); if (autres.some((x) => x.id === g)) choix = g; } catch { /* ignoré */ }
+  const d = panneauSimple(`${B().nom(l)} ${c}:${v}`, `<div class="mp-liste"><b>${esc(nomVersion(actuelle))}</b><p data-c="1">…</p><select class="mp-f" aria-label="${T("Version à comparer", "Version to compare")}">${autres.map((x) => `<option value="${esc(x.id)}"${x.id === choix ? " selected" : ""}>${esc(x.nom)}</option>`).join("")}</select><p data-c="2">…</p></div>`);
+  const absent = T("Texte indisponible (connexion nécessaire la première fois).", "Text unavailable (connect once first).");
+  const mettre = async (n, id) => { const t = await B().texteVerset(l, c, v, id); d.querySelector(`[data-c="${n}"]`).textContent = t || absent; };
+  d.querySelector("select").addEventListener("change", (e) => { try { localStorage.setItem("abba_bible_compare", e.target.value); } catch { /* ignoré */ } mettre(2, e.target.value); });
+  mettre(1, actuelle); mettre(2, choix);
+}
+// en capture : le toucher sur ⋯ ne doit pas être pris pour un toucher sur le verset
+document.addEventListener("click", (e) => {
+  const plus = e.target.closest && e.target.closest(".m-plus");
+  if (plus) { e.stopPropagation(); M.mode = M.mode ? "" : "menu"; majBarre(); return; }
+  const a = e.target.closest && e.target.closest(".m-menu [data-ma]");
+  if (a) action(a.dataset.ma);
+}, true);
