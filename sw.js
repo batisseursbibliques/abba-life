@@ -13,10 +13,10 @@ const ASSETS = [
 
 // ── Ouverture rapide ────────────────────────────────────────────────────────────────────────────
 // Les fichiers de l'app sont servis d'abord depuis la copie gardée dans le téléphone : instantané, même avec un réseau
-// faible ou absent. Ils sont revérifiés en arrière-plan au plus toutes les 6 heures (par petits lots, sans gêner l'affichage) ;
+// faible ou absent. Ils sont revérifiés en arrière-plan à chaque ouverture (par petits lots, sans gêner l'affichage) ;
 // si l'un a changé, l'app propose « Nouvelle version prête ».
 const META = "abba-meta-life";
-const INTERVALLE = 6 * 60 * 60 * 1000;
+const INTERVALLE = 30 * 1000;   // 30 s : une vérification à chaque ouverture de l’app (le plancher évite seulement de la relancer à chaque fichier lu)
 let verifEnCours = false, verifPlanifiee = false;
 
 async function derniereVerif() {
@@ -80,13 +80,13 @@ async function verifierTout(listes, force) {
   } finally { try { await caches.delete(ATTENTE); } catch (e) {} verifEnCours = false; }
   if (change) await prevenir();
 }
-// À chaque fichier servi : si la dernière vérification date de plus de 6 h, on la lance 8 secondes plus tard.
+// À chaque fichier servi : si la dernière vérification date de plus de 30 s, on la lance 1,5 seconde plus tard.
 function planifier(e) {
   if (verifEnCours || verifPlanifiee) return;
   verifPlanifiee = true;
   e.waitUntil(
     derniereVerif()
-      .then((t) => (Date.now() - t < INTERVALLE ? null : new Promise((r) => setTimeout(r, 8000)).then(() => verifierTout(listes(), false))))
+      .then((t) => (Date.now() - t < INTERVALLE ? null : new Promise((r) => setTimeout(r, 1500)).then(() => verifierTout(listes(), false))))
       .catch(() => {})
       .then(() => { verifPlanifiee = false; })
   );
