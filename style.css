@@ -1046,8 +1046,10 @@ body:has(#notesEcran:not([hidden])) .bib-fond, body:has(#noteVerset:not([hidden]
 .dash-tool{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card-bg,#fff);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;text-align:left;font-family:inherit;}
 .dash-tool span{font-size:18px;}
 a.dash-tool{text-decoration:none;}
-/* Fidélité des 7 jours : petite bande au bas du cadre « Discipline spirituelle du jour » */
-.week-mini{width:100%;margin-top:12px;padding:8px 10px;border-radius:8px;background:var(--paper);border:1px solid var(--line);}
-.week-mini-titre{margin:0 0 6px;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);}
-.week-mini .week-day-dot{width:20px;height:20px;font-size:9px;}
-.week-mini .week-day{gap:3px;}
+/* Fidélité des 7 jours : une seule petite ligne de pastilles de couleur (pas de texte) */
+.dash-outils{grid-column:1 / -1;}
+.week-mini{width:100%;margin-top:10px;}
+.week-mini .week-strip{gap:5px;justify-content:flex-start;}
+.week-mini .week-day{flex:0 0 auto;gap:0;}
+.week-mini .week-day-label{display:none;}
+.week-mini .week-day-dot{width:12px;height:12px;border-width:1.5px;font-size:0;}
