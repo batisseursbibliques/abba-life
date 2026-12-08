@@ -680,6 +680,7 @@ function rendreTexte() {
     <p class="bib-verset" id="bv${i + 1}" data-v="${i + 1}"><sup>${i + 1}</sup>${esc(t)}${cx[i + 1]?.length ? ` <button type="button" class="bib-xref" data-x="${i + 1}" aria-label="${T("Références croisées", "Cross-references")}">📚<small>${cx[i + 1].length}</small></button>` : ""}</p>`)).join("") : `<p class="small">${T("Chargement…", "Loading…")}</p>`);
   majSurbrillance();
   marquerNotes();
+  window.dispatchEvent(new Event("abba-bible-rendu"));
 }
 /* Petit 📝 devant le numéro des versets qui ont une note : un toucher ouvre la note (lire, modifier, supprimer, ajouter). */
 function marquerNotes() {
@@ -704,6 +705,7 @@ function majSurbrillance() {
   });
   const sel = racine()?.querySelector('select[data-bib="verset"]');
   if (sel) sel.value = String(S.courant ?? S.verset ?? "");
+  window.dispatchEvent(new Event("abba-bible-choix"));
 }
 function rendreNav() {
   const el = $("bibNav");
@@ -1001,7 +1003,7 @@ function versLire(l, c, v, vue) {
   if (vue) q.set("vue", vue);
   location.href = "/lire/" + (q.toString() ? "?" + q.toString() : "");
 }
-window.AbbaBible = { contexte: () => (S.vue === "lire" && S.livre ? { l: S.livre, c: S.chap, v: S.verset || null, version: S.version, label: `${nomLivre(S.livre)} ${S.chap}${S.verset ? ":" + S.verset : ""}` } : { label: "Bible" }), ouvrir: ouvrirOnglet, aller: (l, c, v) => { if (!surLire) { versLire(l, c, v); return; } ouvrirOnglet().then(() => aller(l, c, v)); }, nom: (l) => nomLivre(l), lire: (l, c) => { if (!surLire) { versLire(l, c); return Promise.resolve(); } return ouvrirOnglet().then(() => { S.vue = "lire"; majOnglets(); aller(l, c); }); }, plan: () => { if (!surLire) { versLire(0, 0, 0, "plan"); return Promise.resolve(); } return ouvrirOnglet().then(() => { S.vue = "plan"; majOnglets(); if (window.AbbaLecture) window.AbbaLecture.rendre($("bibPlan")); }); } };
+window.AbbaBible = { enEcoute: () => !!S.ecoute, texteVerset: async (l, c, v) => { try { return ((await chargerLivre(S.version, l))[c - 1] || [])[v - 1] || ""; } catch { return ""; } }, contexte: () => (S.vue === "lire" && S.livre ? { l: S.livre, c: S.chap, v: S.verset || null, version: S.version, label: `${nomLivre(S.livre)} ${S.chap}${S.verset ? ":" + S.verset : ""}` } : { label: "Bible" }), ouvrir: ouvrirOnglet, aller: (l, c, v) => { if (!surLire) { versLire(l, c, v); return; } ouvrirOnglet().then(() => aller(l, c, v)); }, nom: (l) => nomLivre(l), lire: (l, c) => { if (!surLire) { versLire(l, c); return Promise.resolve(); } return ouvrirOnglet().then(() => { S.vue = "lire"; majOnglets(); aller(l, c); }); }, plan: () => { if (!surLire) { versLire(0, 0, 0, "plan"); return Promise.resolve(); } return ouvrirOnglet().then(() => { S.vue = "plan"; majOnglets(); if (window.AbbaLecture) window.AbbaLecture.rendre($("bibPlan")); }); } };
 
 /* ============================================================
    FENÊTRE DE VERSETS (déclaration, leçons) : « 📎 » ou référence cliquée.

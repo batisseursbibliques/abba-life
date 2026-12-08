@@ -249,6 +249,15 @@ function watchNotes(uid, callback) {
   const q = query(collection(db, "users", uid, "notes"), orderBy("creeLe", "desc"));
   return onSnapshot(q, (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), (err) => console.error("watchNotes:", err));
 }
+/* ---------- Surlignages et signets de la Bible : users/{uid}/marques/{livre_chapitre_verset} ---------- */
+function watchMarques(uid, callback) {
+  return onSnapshot(collection(db, "users", uid, "marques"), (snap) => callback(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), (err) => { console.error("watchMarques:", err); callback([]); });
+}
+async function saveMarque(uid, l, c, v, couleur, signet) {
+  const id = `${l}_${c}_${v}`;
+  if (!couleur && !signet) { await deleteDoc(doc(db, "users", uid, "marques", id)); return; }
+  await setDoc(doc(db, "users", uid, "marques", id), { l, c, v, couleur: couleur || "", signet: !!signet, modifieLe: serverTimestamp() });
+}
 async function addNote(uid, note) {
   const ref = doc(collection(db, "users", uid, "notes"));
   await setDoc(ref, { ...note, creeLe: serverTimestamp(), modifieLe: serverTimestamp() });
@@ -258,7 +267,7 @@ async function updateNote(uid, id, champs) { await updateDoc(doc(db, "users", ui
 async function deleteNote(uid, id) { await deleteDoc(doc(db, "users", uid, "notes", id)); }
 
 window.AbbaSync = {
-  watchNotes, addNote, updateNote, deleteNote,
+  watchNotes, addNote, updateNote, deleteNote, watchMarques, saveMarque,
   loadBibleMetas, loadBibleLivre, loadPlansModeles, aDemandeParcours, watchPlans, savePlans,
   watchLecture, saveLecture,
   isAdminEmail,
