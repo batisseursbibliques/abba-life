@@ -100,7 +100,7 @@ async function basculer(n) {
   const marquer = !done[n];
   if (marquer) done[n] = today(); else delete done[n];
   await sauver(done, (L.prog && L.prog.start) || today());
-  if (marquer) { try { window.dispatchEvent(new CustomEvent("abba-lecture-faite", { detail: { jour: n } })); } catch (e) {} }
+  if (marquer) { try { window.dispatchEvent(new CustomEvent("abba-lecture-faite", { detail: { jour: n, source: "nt" } })); } catch (e) {} }
 }
 async function demarrer() { await sauver({ ...((L.prog && L.prog.done) || {}) }, today()); }
 

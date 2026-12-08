@@ -152,7 +152,7 @@ function genre(c) { return c && c.tab === "bible" ? "bible" : c && c.tab === "pa
 function retourner(c) {
   fermerEcran();
   if (!c) return;
-  if (c.tab === "bible" && c.l && window.AbbaBible) { const t = document.querySelector('.tab[data-tab="bible"]'); if (t) t.click(); window.AbbaBible.aller(c.l, c.c, c.v || undefined); return; }
+  if (c.tab === "bible" && c.l && window.AbbaBible) { window.AbbaBible.aller(c.l, c.c, c.v || undefined); return; }
   if (c.tab === "parcours" && c.mid) { location.href = "/ABBA-Parcours/#module=" + encodeURIComponent(c.mid); return; }   // note prise dans un cours : on l'ouvre dans Parcours
   const t = document.querySelector('.tab[data-tab="' + c.tab + '"]'); if (t) t.click();
 }

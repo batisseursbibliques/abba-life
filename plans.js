@@ -171,7 +171,7 @@ async function basculer(id, jour) {
   const fait = plan.joursFaits.includes(jour);
   const liste = P.plans.map((p) => (p.id === id ? { ...p, joursFaits: fait ? p.joursFaits.filter((j) => j !== jour) : [...p.joursFaits, jour].sort((x, y) => x - y) } : p));
   await sauver(liste);
-  if (!fait) { try { window.dispatchEvent(new CustomEvent("abba-lecture-faite", { detail: { jour } })); } catch (e) {} }
+  if (!fait) { try { window.dispatchEvent(new CustomEvent("abba-lecture-faite", { detail: { jour, source: "plan" } })); } catch (e) {} }
 }
 
 document.addEventListener("click", async (ev) => {

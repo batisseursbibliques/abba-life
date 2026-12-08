@@ -493,7 +493,7 @@ function miniEvent(e) {
   const a = b.dataset.bm;
   if (a === "aller") {
     if (e.type !== "click") return;
-    document.querySelector('.tab[data-tab="bible"]')?.click();
+    if (!surLire) { versLire(); return; }   // la lecture continue : la page Bible se remet sur le verset lu
     setTimeout(() => $(`bv${S.courant || S.verset || 1}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 150);
     return;
   }
@@ -990,7 +990,16 @@ async function telechargementAuto() {
   window.addEventListener("online", lancerAuto);
 }
 
-window.AbbaBible = { contexte: () => (S.vue === "lire" && S.livre ? { l: S.livre, c: S.chap, v: S.verset || null, version: S.version, label: `${nomLivre(S.livre)} ${S.chap}${S.verset ? ":" + S.verset : ""}` } : { label: "Bible" }), ouvrir: ouvrirOnglet, aller: (l, c, v) => { ouvrirOnglet().then(() => aller(l, c, v)); }, nom: (l) => nomLivre(l), lire: (l, c) => ouvrirOnglet().then(() => { S.vue = "lire"; majOnglets(); aller(l, c); }), plan: () => ouvrirOnglet().then(() => { S.vue = "plan"; majOnglets(); if (window.AbbaLecture) window.AbbaLecture.rendre($("bibPlan")); }) };
+// Hors de la page Bible (/lire/), tout lien vers un passage ouvre cette page : on retient d'où l'on vient pour pouvoir y revenir exactement
+const surLire = location.pathname.indexOf("/lire/") === 0;
+function versLire(l, c, v, vue) {
+  try { if (window.AbbaOrigineBible) window.AbbaOrigineBible(); } catch { /* ignoré */ }
+  const q = new URLSearchParams();
+  if (l && c) { q.set("l", l); q.set("c", c); if (v) q.set("v", v); }
+  if (vue) q.set("vue", vue);
+  location.href = "/lire/" + (q.toString() ? "?" + q.toString() : "");
+}
+window.AbbaBible = { contexte: () => (S.vue === "lire" && S.livre ? { l: S.livre, c: S.chap, v: S.verset || null, version: S.version, label: `${nomLivre(S.livre)} ${S.chap}${S.verset ? ":" + S.verset : ""}` } : { label: "Bible" }), ouvrir: ouvrirOnglet, aller: (l, c, v) => { if (!surLire) { versLire(l, c, v); return; } ouvrirOnglet().then(() => aller(l, c, v)); }, nom: (l) => nomLivre(l), lire: (l, c) => { if (!surLire) { versLire(l, c); return Promise.resolve(); } return ouvrirOnglet().then(() => { S.vue = "lire"; majOnglets(); aller(l, c); }); }, plan: () => { if (!surLire) { versLire(0, 0, 0, "plan"); return Promise.resolve(); } return ouvrirOnglet().then(() => { S.vue = "plan"; majOnglets(); if (window.AbbaLecture) window.AbbaLecture.rendre($("bibPlan")); }); } };
 
 /* ============================================================
    FENÊTRE DE VERSETS (déclaration, leçons) : « 📎 » ou référence cliquée.
@@ -1066,7 +1075,7 @@ async function ouvrirVersets({ refs, texte = "", titre = "" }) {
     if (o) {
       const r = analyserRef(o.dataset.s);
       fermerPanneau();
-      if (r) { document.querySelector('.tab[data-tab="bible"]')?.click(); window.AbbaBible.aller(r.livre, r.chapitre, r.verset > 1 ? r.verset : null); }
+      if (r) window.AbbaBible.aller(r.livre, r.chapitre, r.verset > 1 ? r.verset : null);
     }
   });
   fond.addEventListener("change", (e) => {
