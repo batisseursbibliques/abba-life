@@ -76,8 +76,16 @@ export function reprogrammer(tasks, { demander = false, lang = "fr" } = {}) {
   file = r.catch(() => {});
   return r;
 }
+// Navigateur (sans l'APK) : si la personne a activé les rappels, on prépare la liste pour l'envoi par le serveur (module partagé ABBA-Parcours/pushPlan.js)
+async function pousserWeb(tasks, lang) {
+  try {
+    const m = await import("/ABBA-Parcours/pushPlan.js"); if (!m.webActif()) return;
+    const liste = calculerRappels(tasks, new Date(), lang);
+    await m.ecrirePlan("agenda", liste.map((r) => ({ t: r.at.getTime(), titre: r.title, corps: r.body, tag: "agenda-" + r.id, url: "/abba-life/" })), lang);
+  } catch (e) { /* sans importance */ }
+}
 async function faire(tasks, demander, lang) {
-  if (!estNatif()) return { etat: "navigateur" };
+  if (!estNatif()) { pousserWeb(tasks, lang); return { etat: "navigateur" }; }
   const ln = plugin(); if (!ln) return { etat: "mise-a-jour" };
   try {
     const voulus = calculerRappels(tasks, new Date(), lang);
