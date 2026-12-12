@@ -5,7 +5,7 @@ name: Construire l'application Android ABBA Bâtisseur (APK)
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [essai-push]
     paths: ['android-batisseur/**', '.github/workflows/apk-batisseur.yml']
 
 permissions:
@@ -43,8 +43,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp android-batisseur/android/app/build/outputs/apk/debug/app-debug.apk ABBA-Batisseur.apk
-          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest ABBA-Batisseur.apk --title "ABBA Bâtisseur (Android)" --notes "Dernière version de l'application Android ABBA Bâtisseur : Life, Formation et Mise en Action, avec les rappels de prière." --latest
+          gh release delete essai --yes --cleanup-tag 2>/dev/null || true
+          gh release create essai ABBA-Batisseur.apk --title "ABBA Bâtisseur — version d'essai (notifications)" --notes "Version d'essai avec les notifications push. Ne pas diffuser." --prerelease --target essai-push
       - name: Journal de construction (en cas d'échec)
         if: failure()
         run: tail -n 60 build.log || true

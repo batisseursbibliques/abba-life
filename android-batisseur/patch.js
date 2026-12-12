@@ -70,6 +70,20 @@ async function main() {
   fs.writeFileSync('android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml', adaptative);
   for (const f of ['android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml', 'android/app/src/main/res/drawable/ic_launcher_background.xml']) { try { fs.unlinkSync(f); } catch (e) { /* absent */ } }
 
+  // 3 bis. Notifications push (Firebase Cloud Messaging) : fichier de configuration + icône et couleur par défaut
+  fs.copyFileSync('google-services.json', 'android/app/google-services.json');
+  {
+    const man2 = 'android/app/src/main/AndroidManifest.xml';
+    let y = fs.readFileSync(man2, 'utf8');
+    if (!y.includes('default_notification_icon')) {
+      y = y.replace('</application>', `    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_abba" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/abba_notif" />
+    </application>`);
+      fs.writeFileSync(man2, y);
+    }
+    fs.writeFileSync('android/app/src/main/res/values/abba_notif_color.xml', '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="abba_notif">#B8962E</color>\n</resources>\n');
+  }
+
   // 4. Signature stable : une mise à jour de l'application s'installe par-dessus la précédente
   const gradle = 'android/app/build.gradle';
   let g = fs.readFileSync(gradle, 'utf8');
