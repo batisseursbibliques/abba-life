@@ -509,7 +509,7 @@ function miniEvent(e) {
   else if (a === "stop") { arreter(); rendreBarre(); }
   else if (a === "ecran") {
     S.ecranAllume = !S.ecranAllume; lsSet("abba_bible_ecran", S.ecranAllume ? "oui" : "non");
-    if (S.ecranAllume && S.ecoute) verrouPrendre(); else if (!S.ecranAllume) verrouLiberer();
+    if (S.ecranAllume && (S.ecoute || ecranToujours)) verrouPrendre(); else if (!S.ecranAllume) verrouLiberer();
     rendreOptions(); majMini();
   }
 }
@@ -534,13 +534,21 @@ function majMiniTitre() {
   if (t) t.textContent = `${titreMini()} ↗`;
 }
 
-/* ---------- Écran gardé allumé pendant la lecture audio ---------- */
+/* ---------- Écran gardé allumé ----------
+   Page /lire/ : tant que la case est cochée, l'écran reste allumé pendant qu'on lit ou qu'on écoute.
+   Ailleurs (ABBA Life) : seulement pendant l'écoute. */
+const ecranToujours = location.pathname.indexOf("/lire/") === 0;
 async function verrouPrendre() {
-  if (!("wakeLock" in navigator) || !S.ecranAllume || S.verrou) return;
+  if (!("wakeLock" in navigator) || !S.ecranAllume || S.verrou || document.visibilityState !== "visible") return;
   try { S.verrou = await navigator.wakeLock.request("screen"); S.verrou.addEventListener("release", () => { S.verrou = null; }); } catch { /* refusé */ }
 }
-function verrouLiberer() { if (S.verrou) { S.verrou.release().catch(() => {}); S.verrou = null; } }
+function verrouLiberer() {
+  if (ecranToujours && S.ecranAllume) return;          // la lecture continue : l'écran reste allumé
+  if (S.verrou) { S.verrou.release().catch(() => {}); S.verrou = null; }
+}
+if (ecranToujours) setTimeout(verrouPrendre, 0);
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && ecranToujours) verrouPrendre();
   if (document.visibilityState !== "visible" || !S.ecoute) return;
   verrouPrendre();
   // Navigateur : si le téléphone a coupé la voix (écran éteint, application quittée), la lecture reprend au verset où elle s'était arrêtée
@@ -556,6 +564,7 @@ async function telechargerTout() {
   try { navigator.storage?.persist?.(); } catch { /* ignoré */ }
   const taches = [];
   for (const v of S.index.versions.filter((x) => !x.protegee)) for (let n = 1; n <= 66; n++) taches.push({ cle: `s:${v.id}/${n}`, url: `${BASE}/${v.id}/${nn(n)}.json` });
+  if (window.AbbaMots) for (const ver of Object.keys(MOTS)) for (let n = 1; n <= 66; n++) taches.push({ cle: MOTS[ver].cle + n, url: `${BASE}/${MOTS[ver].dossier}/${nn(n)}.json` });
   for (let n = 1; n <= 66; n++) taches.push({ cle: `x2:${n}`, url: `${BASE}/xref/${nn(n)}.json` });
   dl.total = taches.length;
   rendreOptions();
@@ -659,7 +668,7 @@ function rendreOptions() {
     : dl.phase === "pret" ? T("✓ Toutes les Bibles sont sur ce téléphone", "✓ All Bibles are on this phone")
     : dl.phase === "partiel" ? T("Téléchargement incomplet : réessayez avec du réseau", "Download incomplete: try again with a network connection") : "";
   el.innerHTML = `
-    <div class="bib-opt"><button class="btn-secondary btn-compact" data-notes="1">📝 ${T("Mes notes", "My notes")}</button></div>
+    ${document.getElementById("lireNotes") ? "" : `<div class="bib-opt"><button class="btn-secondary btn-compact" data-notes="1">📝 ${T("Mes notes", "My notes")}</button></div>`}
     <label class="bib-opt">${T("Police de lecture", "Reading font")}
       <select data-bib="police">${optionsSelect([["serif", T("Lora (lecture)", "Lora (reading)")], ["sans", T("Open Sans (simple)", "Open Sans (plain)")], ["script", T("Playball (calligraphie)", "Playball (calligraphy)")]], lsGet("abba_bible_police", "serif"))}</select>
     </label>
@@ -667,20 +676,67 @@ function rendreOptions() {
       <select data-bib="vitesse">${optionsSelect([[0.8, T("Lente", "Slow")], [1, T("Normale", "Normal")], [1.25, T("Rapide", "Fast")]], S.vitesse)}</select>
     </label>
     <label class="bib-opt"><input type="checkbox" data-bib="enchainer" ${S.enchainer ? "checked" : ""}> <span>${T("Enchaîner les chapitres automatiquement", "Continue to the next chapter automatically")}</span></label>
-    ${"wakeLock" in navigator ? `<label class="bib-opt"><input type="checkbox" data-bib="ecran" ${S.ecranAllume ? "checked" : ""}> <span>${T("Garder l'écran allumé pendant l'écoute", "Keep the screen on while listening")}</span></label>` : ""}
-    ${estNatif() ? `<div class="bib-opt"><button class="btn-secondary btn-compact" data-bib="batterie">🔋 ${T("Lecture écran éteint : régler la batterie", "Screen-off reading: battery settings")}</button></div>` : ""}
-    <div class="bib-opt"><button class="btn-secondary btn-compact" data-bib="telecharger" ${dl.phase === "encours" ? "disabled" : ""}>⬇️ ${T("Télécharger les Bibles (lecture sans réseau, environ 16 Mo)", "Download the Bibles (read offline, about 16 MB)")}</button> <span class="small">${esc(statut)}</span></div>`;
+    ${window.AbbaMots ? `<label class="bib-opt"><input type="checkbox" data-bib="mots" ${lsGet("abba_bible_mots", "oui") !== "non" ? "checked" : ""}> <span>${T("Mots cliquables (hébreu et grec) dans la Louis Segond et la KJV", "Tappable original-language words in the Louis Segond and the KJV")}</span></label>` : ""}
+    ${"wakeLock" in navigator ? `<label class="bib-opt"><input type="checkbox" data-bib="ecran" ${S.ecranAllume ? "checked" : ""}> <span>${ecranToujours ? T("Garder l'écran allumé", "Keep the screen on") : T("Garder l'écran allumé pendant l'écoute", "Keep the screen on while listening")}</span></label>` : ""}
+    <div class="bib-opt bib-duo">${window.AbbaModules
+      ? `<button class="btn-secondary btn-compact" data-bib="modules">⬇️ ${T("Télécharger (sans réseau)", "Download (offline)")}</button>`
+      : `<button class="btn-secondary btn-compact" data-bib="telecharger" ${dl.phase === "encours" ? "disabled" : ""}>⬇️ ${T("Télécharger les Bibles (environ 21 Mo)", "Download the Bibles (about 21 MB)")}</button>`}${estNatif() ? `<button class="btn-secondary btn-compact" data-bib="batterie">🔋 ${T("Écran éteint : batterie", "Screen off: battery")}</button>` : ""}${!window.AbbaModules && statut ? `<span class="small">${esc(statut)}</span>` : ""}</div>`;
+}
+/* Réglages ouverts : un toucher en dehors de la fenêtre la ferme (et ce toucher ne fait rien d'autre) */
+let toucherFermeReglages = false;
+document.addEventListener("pointerdown", (e) => {
+  if (!S.options || !e.target.closest) return;
+  if (e.target.closest("#bibOptions, [data-bib='options']")) return;
+  S.options = false; rendreOptions(); toucherFermeReglages = true;
+  setTimeout(() => { toucherFermeReglages = false; }, 600);
+}, true);
+document.addEventListener("click", (e) => {
+  if (!toucherFermeReglages) return;
+  toucherFermeReglages = false; e.preventDefault(); e.stopPropagation();
+}, true);
+/* ---------- Mots cliquables (numéros Strong) : Louis Segond 1910, seulement quand la page /lire/ a chargé son module « mots » ---------- */
+// Bibles avec numéros Strong : Louis Segond 1910 (fiches en français) et King James Version (fiches en anglais)
+const MOTS = { lsg: { dossier: "lsg-mots", cle: "m:" }, kjv: { dossier: "kjv-mots", cle: "mk:" } };
+const motsCache = {}, motsEchec = new Set();
+const motsActifs = () => !!MOTS[S.version] && !!window.AbbaMots && lsGet("abba_bible_mots", "oui") !== "non";
+async function chargerMots(numero, ver = S.version) {
+  const cle = MOTS[ver].cle + numero;
+  if (motsCache[cle]) return motsCache[cle];
+  let d = await lireLocal(cle);
+  if (!d) {
+    const r = await fetch(`${BASE}/${MOTS[ver].dossier}/${nn(numero)}.json`);
+    if (!r.ok) throw new Error("absent");
+    d = await r.json(); ecrireLocal(cle, d);
+  }
+  motsCache[cle] = d;
+  return d;
+}
+function htmlVerset(t, ov) {
+  if (!ov || !ov.length) return esc(t);
+  let h = "", pos = 0;
+  for (const [a, b, n] of ov) {
+    if (b <= a || a < pos || b > t.length) continue;
+    h += `${esc(t.slice(pos, a))}<span class="mot-s" data-n="${esc([].concat(n).join(","))}">${esc(t.slice(a, b))}</span>`;
+    pos = b;
+  }
+  return h + esc(t.slice(pos));
 }
 function rendreTexte() {
   const el = $("bibTexte");
   if (!el) return;
   if (S.erreur) { el.innerHTML = `<p class="bib-alerte">${esc(S.erreur)}</p>`; return; }
   const cx = S.xref?.[S.chap] || {};
+  const actifs = motsActifs(), cleMots = actifs ? MOTS[S.version].cle + S.livre : "", ov = actifs ? motsCache[cleMots]?.[S.chap - 1] : null;
   el.innerHTML = `<h3>${esc(nomLivre(S.livre))} ${S.chap}</h3>` + (S.versets.length ? S.versets.map((t, i) => (!t ? "" : `
-    <p class="bib-verset" id="bv${i + 1}" data-v="${i + 1}"><sup>${i + 1}</sup>${esc(t)}${cx[i + 1]?.length ? ` <button type="button" class="bib-xref" data-x="${i + 1}" aria-label="${T("Références croisées", "Cross-references")}">📚<small>${cx[i + 1].length}</small></button>` : ""}</p>`)).join("") : `<p class="small">${T("Chargement…", "Loading…")}</p>`);
+    <p class="bib-verset" id="bv${i + 1}" data-v="${i + 1}"><sup>${i + 1}</sup>${htmlVerset(t, ov?.[i])}${cx[i + 1]?.length ? ` <button type="button" class="bib-xref" data-x="${i + 1}" aria-label="${T("Références croisées", "Cross-references")}">📚<small>${cx[i + 1].length}</small></button>` : ""}</p>`)).join("") : `<p class="small">${T("Chargement…", "Loading…")}</p>`);
   majSurbrillance();
   marquerNotes();
   window.dispatchEvent(new Event("abba-bible-rendu"));
+  if (actifs && S.versets.length && !motsCache[cleMots] && !motsEchec.has(cleMots)) {
+    const livre = S.livre;
+    const ver = S.version;
+    chargerMots(livre, ver).then(() => { if (motsActifs() && S.livre === livre && S.version === ver) rendreTexte(); }).catch(() => { motsEchec.add(cleMots); });
+  }
 }
 /* Petit 📝 devant le numéro des versets qui ont une note : un toucher ouvre la note (lire, modifier, supprimer, ajouter). */
 function marquerNotes() {
@@ -698,6 +754,7 @@ function marquerNotes() {
   });
 }
 window.addEventListener("abba-notes-maj", marquerNotes);
+window.addEventListener("abba-mots-pret", () => { if (S.livre && $("bibTexte")) rendreTexte(); });
 function majSurbrillance() {
   document.querySelectorAll("#bibTexte .bib-verset").forEach((p) => {
     const n = Number(p.dataset.v);
@@ -866,8 +923,12 @@ function brancher() {
       return;
     }
     if (b.classList.contains("bib-verset")) {
-      const n = Number(b.dataset.v);
-      if (S.ecoute && audioOk()) lire(n - 1); else { S.verset = n; sauverPosition(); majSurbrillance(); rendreBarre(); }
+      const n = Number(b.dataset.v), mot = e.target.closest(".mot-s");
+      if (S.ecoute && audioOk()) lire(n - 1);
+      else {
+        S.verset = n; sauverPosition(); majSurbrillance(); rendreBarre();
+        if (mot && window.AbbaMots) window.AbbaMots.mot(String(mot.dataset.n).split(",").map(Number), S.livre, mot.textContent, S.version);
+      }
       return;
     }
     switch (b.dataset.bib) {
@@ -880,6 +941,7 @@ function brancher() {
       case "precedent": precedent(); break;
       case "suivant": suivant(); break;
       case "telecharger": telechargerTout(); break;
+      case "modules": S.options = false; rendreOptions(); if (window.AbbaModules) window.AbbaModules.ouvrir(); break;
       case "batterie": try { reglagesBatterie().catch(() => {}); } catch { /* ignoré */ } break;
       default: break;
     }
@@ -899,8 +961,9 @@ function brancher() {
       }
       case "police": lsSet("abba_bible_police", appliquerPolice(t.value)); break;
       case "vitesse": S.vitesse = Number(t.value) || 1; lsSet("abba_bible_vitesse", String(S.vitesse)); if (S.ecoute) lire((S.courant || 1) - 1); else majMini(); break;
+      case "mots": lsSet("abba_bible_mots", t.checked ? "oui" : "non"); rendreTexte(); break;
       case "enchainer": S.enchainer = t.checked; lsSet("abba_bible_enchainer", t.checked ? "oui" : "non"); break;
-      case "ecran": S.ecranAllume = t.checked; lsSet("abba_bible_ecran", t.checked ? "oui" : "non"); if (!t.checked) verrouLiberer(); else if (S.ecoute) verrouPrendre(); majMini(); break;
+      case "ecran": S.ecranAllume = t.checked; lsSet("abba_bible_ecran", t.checked ? "oui" : "non"); if (!t.checked) verrouLiberer(); else if (S.ecoute || ecranToujours) verrouPrendre(); majMini(); break;
       default: break;
     }
   });
