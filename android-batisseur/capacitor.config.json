@@ -17,6 +17,13 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_abba",
       "iconColor": "#B8962E"
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
     }
   }
 }
