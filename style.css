@@ -1055,3 +1055,10 @@ a.dash-tool{text-decoration:none;}
 .week-mini .week-day-label{display:none;}
 .week-mini .week-day-dot{width:100%;max-width:36px;height:auto;aspect-ratio:1;margin:0 auto;border-width:1.5px;font-size:12px;font-weight:700;color:var(--ink);}
 .week-mini .week-day-dot.full{color:#fff;}
+
+/* Références croisées : même police et même taille que la Bible, un verset par ligne */
+.bib-feuille .bib-ref-texte{white-space:normal;font-family:var(--bible-font);font-size:calc(var(--bible-px)*var(--tl,1));line-height:var(--bible-lh);text-align:left;hyphens:none;-webkit-hyphens:none;margin-top:6px;}
+.bib-feuille .bib-ref-v{margin:0 0 10px;}
+.bib-feuille .bib-ref-v sup{font-size:1.3em;font-weight:400;vertical-align:baseline;line-height:1;color:#B3173F;margin-right:6px;}
+.bib-feuille .bib-ref-titre{font-weight:700;color:#8F1738;}
+[data-theme="dark"] .bib-feuille .bib-ref-v sup,[data-theme="dark"] .bib-feuille .bib-ref-titre{color:#F29AAE;}

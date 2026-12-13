@@ -784,10 +784,18 @@ async function texteDeReference(ref, version = S.version) {
       const fin = c === dernier ? Math.min(ref.fin, vs.length) : vs.length;
       const lignes = [];
       for (let v = debut; v <= fin && total < 400; v++) if (vs[v - 1]) { lignes.push(multi ? `${v} ${vs[v - 1]}` : vs[v - 1]); total++; }
-      if (lignes.length) blocs.push(dernier > ref.chapitre ? `${nomLivre(ref.livre)} ${c}\n${lignes.join(" ")}` : lignes.join(" "));
+      if (lignes.length) blocs.push(dernier > ref.chapitre ? `${nomLivre(ref.livre)} ${c}\n${lignes.join("\n")}` : lignes.join("\n"));
     }
     return blocs.join("\n\n");
   } catch { return ""; }
+}
+// Un verset par ligne, numéro en exposant comme dans la Bible (texteDeReference donne une ligne par verset)
+function versetsEnLignes(texte) {
+  return String(texte).split("\n").map((l) => {
+    if (!l.trim()) return "";
+    const m = l.match(/^(\d+) (.*)$/);
+    return m ? `<div class="bib-ref-v"><sup>${m[1]}</sup>${esc(m[2])}</div>` : `<div class="bib-ref-v bib-ref-titre">${esc(l)}</div>`;
+  }).join("");
 }
 function ouvrirReferences(verset) {
   const refs = (S.xref?.[S.chap]?.[verset] || []).map((s) => ({ s, r: lireRefXref(s) })).filter((x) => x.r);
@@ -804,7 +812,7 @@ function ouvrirReferences(verset) {
       <div class="small">${T(`${refs.length} passage(s) liés, du plus pertinent au moins pertinent.`, `${refs.length} related passage(s), from most to least relevant.`)}</div>
       ${refs.slice(0, nb).map(({ s, r }) => `<div class="bib-ref">
         <div class="bib-ref-tete"><strong>${esc(libelle(r))}</strong><button class="btn-secondary btn-compact" data-px="aller" data-s="${esc(s)}">${T("Ouvrir →", "Open →")}</button></div>
-        <div class="bib-ref-texte">${textes[s] === undefined ? "…" : (textes[s] ? esc(textes[s]) : `<span class="small">${T("Texte pas encore disponible sur ce téléphone.", "Text not yet available on this phone.")}</span>`)}</div></div>`).join("")}
+        <div class="bib-ref-texte">${textes[s] === undefined ? "…" : (textes[s] ? versetsEnLignes(textes[s]) : `<span class="small">${T("Texte pas encore disponible sur ce téléphone.", "Text not yet available on this phone.")}</span>`)}</div></div>`).join("")}
       ${refs.length > nb ? `<div class="bib-centre"><button class="btn-secondary btn-compact" data-px="plus">${T(`Voir plus (${refs.length - nb} autres)`, `See more (${refs.length - nb} others)`)}</button></div>` : ""}</div>`;
     refs.slice(0, nb).forEach(({ s, r }) => {
       if (textes[s] === undefined) texteDeReference(r).then((t) => { textes[s] = t; if ($("bibPanneau")) dessiner(); });
@@ -1127,7 +1135,7 @@ async function ouvrirVersets({ refs, texte = "", titre = "" }) {
       <div class="bib-feuille-tete"><strong>${esc(titre)}</strong><button class="btn-secondary btn-compact" data-px="fermer">${T("Fermer ✕", "Close ✕")}</button></div>
       ${texte ? `<div class="small bib-citation">${esc(texte)}</div>` : ""}
       ${versions.length > 1 ? `<select data-px="version" aria-label="${T("Version de la Bible", "Bible version")}">${versions.map((v) => `<option value="${esc(v.id)}"${v.id === version ? " selected" : ""}>${esc(v.nom)}</option>`).join("")}</select>` : ""}
-      ${refs.map((s) => `<div class="bib-ref"><div class="bib-ref-tete"><strong>${esc(etiquette(s))}</strong><button class="btn-secondary btn-compact" data-px="ouvrir" data-s="${esc(s)}">${T("Ouvrir dans la Bible →", "Open in the Bible →")}</button></div><div class="bib-ref-texte">${textes[s] === undefined ? "…" : (textes[s] ? esc(textes[s]) : `<span class="small">${T("Texte pas encore disponible : ouvrez la Bible une fois avec du réseau.", "Text not yet available: open the Bible once with a network connection.")}</span>`)}</div></div>`).join("")}</div>`;
+      ${refs.map((s) => `<div class="bib-ref"><div class="bib-ref-tete"><strong>${esc(etiquette(s))}</strong><button class="btn-secondary btn-compact" data-px="ouvrir" data-s="${esc(s)}">${T("Ouvrir dans la Bible →", "Open in the Bible →")}</button></div><div class="bib-ref-texte">${textes[s] === undefined ? "…" : (textes[s] ? versetsEnLignes(textes[s]) : `<span class="small">${T("Texte pas encore disponible : ouvrez la Bible une fois avec du réseau.", "Text not yet available: open the Bible once with a network connection.")}</span>`)}</div></div>`).join("")}</div>`;
   };
   const charger = () => {
     refs.forEach((s) => {
