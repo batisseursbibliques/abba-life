@@ -134,6 +134,8 @@
           <button class="link-btn" data-goto="finance">Ouvrir les finances →</button>
         </div>
 
+        <div class="card bud-accueil" id="budAccueil" hidden></div>
+
         <div class="dash-outils">
           <p class="eyebrow dash-tools-title">Mes outils</p>
           <div class="dash-tools">
@@ -174,6 +176,8 @@
         <div class="fin-actions"><button class="btn-secondary" id="openDictee" type="button">🎤 Dicter</button><button class="btn-primary" id="openTxModal">+ Mouvement</button></div>
       </div>
 
+      <div id="budPlanWrap"></div>
+
       <div class="budget-block">
         <p class="eyebrow">Répartition du mois (sur les revenus saisis)</p>
         <div class="budget-bars" id="budgetBars"></div>
@@ -194,7 +198,7 @@
       </div>
 
       <details class="card acc" id="accBudget">
-        <summary><span class="acc-title">Mon budget</span><span class="acc-hint" id="accBudgetSum"></span></summary>
+        <summary><span class="acc-title">Ma répartition biblique</span><span class="acc-hint" id="accBudgetSum"></span></summary>
         <div class="acc-body">
           <p class="eyebrow">Devise</p>
           <input type="text" id="settingCurrency" maxlength="6" class="text-input small">

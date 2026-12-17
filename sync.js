@@ -103,6 +103,16 @@ async function saveDettes(uid, list) {
   await setDoc(doc(db, "users", uid, "priv", "dettes"), { list });
 }
 
+/* ---------- BUDGET (petit document, toujours en direct) ---------- */
+function watchBudget(uid, callback) {
+  return onSnapshot(doc(db, "users", uid, "priv", "budget"), (snap) => {
+    callback(snap.exists() ? snap.data() : null);
+  }, (err) => console.error("watchBudget:", err));
+}
+async function saveBudget(uid, budget) {
+  await setDoc(doc(db, "users", uid, "priv", "budget"), budget);
+}
+
 /* ---------- MODULES DU PARCOURS BÂTISSEUR ---------- */
 // Liste partagée des modules (comme la checklist), modifiable par les coordinateurs
 function watchModulesConfig(callback) {
@@ -275,6 +285,7 @@ window.AbbaSync = {
   watchSettings, saveSettings,
   watchAgenda, saveAgenda,
   watchDettes, saveDettes,
+  watchBudget, saveBudget,
   watchModulesConfig, saveModulesConfig,
   watchParcours, saveParcours,
   watchMonth, getMonthOnce, saveMonth, loadAllMonths, deleteAllMonths,

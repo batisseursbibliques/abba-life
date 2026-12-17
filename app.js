@@ -9,6 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser } from "./dictee.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -270,6 +271,8 @@ let ADMIN_LIST = [];
 let unsubSettings = null;
 let unsubAgenda = null;
 let unsubDettes = null;
+let unsubBudget = null;
+let SETTINGS_RECUES = false;
 let unsubModulesConfig = null;
 let unsubParcours = null;
 let MODULES_CONFIG = [];
@@ -382,6 +385,14 @@ let financeViewYear = new Date().getFullYear();
    INITIALISATION
    ============================================================ */
 document.addEventListener("DOMContentLoaded", () => {
+  initBudget({
+    en: EN_, data: () => DATA, uid: () => (CURRENT_USER ? CURRENT_USER.uid : null),
+    fmtNum, todayStr, monthNames: MONTHS_FR, expenseCats: EXPENSE_CATEGORIES, livingExclude: LIVING_EXCLUDE, nonRevenu: NON_REVENU, generosityCats: GENEROSITY_CATS,
+    ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab,
+    rerender: () => { renderFinancePanel(); renderDashboard(); },
+    viewKey: () => `${financeViewYear}-${String(financeViewMonth + 1).padStart(2, "0")}`,
+    detteOuverte, sensDe, pret: () => SETTINGS_RECUES,
+  });
   setupTheme();
   renderTopbarDate();
   setupTabs();
@@ -515,6 +526,7 @@ async function onAuthChanged(user) {
   if (unsubSettings) { unsubSettings(); unsubSettings = null; }
   if (unsubAgenda) { unsubAgenda(); unsubAgenda = null; }
   if (unsubDettes) { unsubDettes(); unsubDettes = null; }
+  if (unsubBudget) { unsubBudget(); unsubBudget = null; }
   if (unsubModulesConfig) { unsubModulesConfig(); unsubModulesConfig = null; }
   if (unsubParcours) { unsubParcours(); unsubParcours = null; }
   if (unsubCurrentMonth) { unsubCurrentMonth(); unsubCurrentMonth = null; }
@@ -522,6 +534,8 @@ async function onAuthChanged(user) {
   if (unsubAdmins) { unsubAdmins(); unsubAdmins = null; }
 
   if (!user) {
+    SETTINGS_RECUES = false;
+    reinitBudget();
     CURRENT_USER = null;
     IS_ADMIN = false;
     ADMIN_LIST = [];
@@ -585,6 +599,7 @@ async function onAuthChanged(user) {
   // Réglages (petit document, toujours en direct)
   unsubSettings = window.AbbaSync.watchSettings(user.uid, (settings) => {
     DATA.settings = { ...defaultData().settings, ...(settings || {}) };
+    SETTINGS_RECUES = true;
     saveLocalCache();
     renderDashboard();
     renderFinancePanel();
@@ -606,6 +621,10 @@ async function onAuthChanged(user) {
     saveLocalCache();
     renderFinancePanel();
   });
+
+  // Budget (petit document, toujours en direct)
+  chargerCacheLocal(user.uid);
+  unsubBudget = window.AbbaSync.watchBudget(user.uid, (d) => setBudget(d, user.uid));
 
   // Liste partagée des modules (comme la checklist)
   unsubModulesConfig = window.AbbaSync.watchModulesConfig((list) => {
@@ -1152,6 +1171,7 @@ function renderReminderBanner() {
       ? `<div class="reminder-banner">💸 ${ech.length} payment${ech.length > 1 ? "s" : ""} ${retard ? "overdue or due soon" : "due soon"} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">see finance →</button></div>`
       : `<div class="reminder-banner">💸 ${ech.length} échéance${ech.length > 1 ? "s" : ""} ${retard ? "dépassée" + (ech.length > 1 ? "s" : "") + " ou proche" + (ech.length > 1 ? "s" : "") : "proche" + (ech.length > 1 ? "s" : "")} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">voir la finance →</button></div>`;
   }
+  wrap.innerHTML += banniere();
   wrap.querySelectorAll("[data-goto]").forEach(btn => btn.addEventListener("click", () => goToTab(btn.dataset.goto)));
 }
 function timeToMinutes(hhmm) {
@@ -1164,6 +1184,7 @@ function timeToMinutes(hhmm) {
    ============================================================ */
 function renderDashboard() {
   renderReminderBanner();
+  rendreAccueil();
   const pct = dayPercent(todayStr());
   document.getElementById("sealPct").textContent = `${pct}%`;
   const ring = document.getElementById("sealProgressRing");
@@ -1237,6 +1258,7 @@ function renderFinancePanel() {
   renderDettesTracking();
   renderAccResumes();
   renderReminderBanner();
+  rendreFinance();
 }
 
 function renderBudgetBars(year, month) {
@@ -1693,6 +1715,15 @@ function setupFinanceMonthNav() {
 
 /* ---------- Modale nouveau mouvement ---------- */
 let txType = "revenu";
+// Enregistre un mouvement sans passer par le formulaire (utilisé par le budget : dîme et épargne mises de côté)
+async function ajouterMouvement(tx) {
+  const mk = monthKeyOf(tx.date);
+  await ensureMonthLoaded(mk);
+  if (!MONTHS_CACHE[mk]) MONTHS_CACHE[mk] = emptyMonthBucket();
+  MONTHS_CACHE[mk].transactions.push(tx);
+  saveMonthData(mk);
+  renderFinancePanel(); renderDashboard(); renderHistorique();
+}
 function setupTxModal() {
   const overlay = document.getElementById("txModalOverlay");
   document.getElementById("openTxModal").addEventListener("click", () => openTxModal());
@@ -1731,6 +1762,7 @@ function setupTxModal() {
     renderDashboard();
     renderHistorique();
     closeTxModal();
+    apresRevenu(tx);
   });
 }
 /* ============================================================
@@ -1993,7 +2025,7 @@ async function exportData() {
     } else {
       allMonths = MONTHS_CACHE;
     }
-    const merged = { settings: DATA.settings, agenda: DATA.agenda, spiritual: {}, journal: {}, transactions: [], reserves: {} };
+    const merged = { settings: DATA.settings, agenda: DATA.agenda, budget: budgetActuel(), spiritual: {}, journal: {}, transactions: [], reserves: {} };
     Object.entries(allMonths).forEach(([mk, m]) => {
       Object.assign(merged.spiritual, m.spiritual || {});
       Object.assign(merged.journal, m.journal || {});
@@ -2028,6 +2060,7 @@ async function importData(e) {
       saveSettingsData();
       saveAgendaData();
       saveDettesData();
+      if (parsed.budget) restaurerBudget(parsed.budget);
 
       // Répartit les données importées par mois, comme le fait la migration automatique
       const buckets = {};

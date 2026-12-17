@@ -1062,3 +1062,34 @@ a.dash-tool{text-decoration:none;}
 .bib-feuille .bib-ref-v sup{font-size:1.3em;font-weight:400;vertical-align:baseline;line-height:1;color:#B3173F;margin-right:6px;}
 .bib-feuille .bib-ref-titre{font-weight:700;color:#8F1738;}
 [data-theme="dark"] .bib-feuille .bib-ref-v sup,[data-theme="dark"] .bib-feuille .bib-ref-titre{color:#F29AAE;}
+
+/* ===== BUDGET ===== */
+.bud-card{margin-bottom:12px;}
+.bud-voyant{display:flex;align-items:center;gap:10px;font-size:18px;margin:4px 0 8px;}
+.bud-dot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:0 0 0 3px rgba(0,0,0,.08);}
+.bud-jauge{height:12px;display:block;width:100%;}
+.bud-jour{margin:6px 0 2px;}
+.bud-liens{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;}
+.bud-projet{margin:10px 0 14px;}
+.bud-modal{max-height:90vh;overflow-y:auto;}
+.bud-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+.bud-actions .btn-primary,.bud-actions .btn-secondary{flex:1;min-width:120px;}
+.bud-envel{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:6px 0;}
+.bud-env{display:flex;flex-direction:column;font-size:13px;color:var(--ink-soft);}
+.bud-env b{color:var(--ink);font-size:15px;}
+.bud-lignes{display:flex;flex-direction:column;gap:8px;margin-top:6px;}
+.bud-ligne{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.bud-ligne>span{flex:1;display:flex;flex-direction:column;}
+.bud-ligne small{font-size:11px;color:var(--ink-soft);}
+.bud-ligne .text-input{width:130px;flex:none;}
+.bud-reste{font-weight:700;margin:10px 0 4px;}
+.bud-report{font-weight:600;margin:4px 0 10px;}
+.bud-check{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:6px;}
+.bud-tab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0;}
+.bud-tab th,.bud-tab td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left;}
+.bud-tab .right{text-align:right;}
+.bud-tab tr.total td{font-weight:700;}
+.bud-bilan{margin-top:12px;padding-top:8px;border-top:1px solid var(--line);}
+.bud-bilan p{margin:4px 0;}
+textarea.text-input{width:100%;resize:vertical;font-family:inherit;}
+.bud-accueil[hidden]{display:none !important;}
