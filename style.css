@@ -1304,6 +1304,10 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .vue-valeur .vue-titre{background:var(--navy);}
 .vue-parcours .vue-titre{background:var(--sage);}
 .vue-tend .vue-titre{background:var(--ink-soft);}
+.tx-favoris{margin:0 0 12px;}
+.tx-fav-liste{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;}
+.tx-fav{border:1px solid var(--line);background:var(--card-bg);color:var(--ink);border-radius:999px;padding:7px 13px;font-size:14px;}
+.tx-fav:active{background:var(--gold);}
 .td-barres{display:flex;gap:6px;align-items:flex-end;margin:6px 0 4px;}
 .td-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;}
 .td-col small{font-size:11px;color:var(--ink-soft);}

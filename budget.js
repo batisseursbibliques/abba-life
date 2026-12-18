@@ -7,6 +7,7 @@
      semaines    : { "2027-01-04": { plafond, report, creeLe } }   (clé = premier jour de la semaine)
      bilans      : { "2026-12": { bien, derapage, corriger } }
      projets     : [ { id, nom, cible, date, deja } ]
+     favoris     : [ { id, nom, categorie, montant } ]   dépenses fréquentes (boutons rapides dans + Mouvement)
      comptes     : [ { id, nom, solde } ]   soldes saisis par la personne (espèces, Mobile Money, banque…) au dernier réajustement ; chaque mouvement porte un champ « compte » (sans champ : Espèces)
      virements   : [ { id, date, ts, de, vers, montant } ]   argent déplacé d'un endroit à l'autre depuis le dernier réajustement (le total ne change pas)
      situationRef: { date, ts, total, ecart }  dernier réajustement des soldes ; ecart = réel − attendu à ce moment-là (null la 1re fois)
@@ -27,7 +28,7 @@ let charge = false;      // le budget a-t-il été reçu au moins une fois ?
 let budgetServeur = false; // le document du serveur est-il arrivé ? (les écritures automatiques attendent, pour ne jamais écraser le serveur avec une copie ancienne du téléphone)
 const WS_CLE = "abba_budget_ws";
 
-function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], comptes: [], virements: [], situationRef: null, planDettes: null, situation: {} }; }
+function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], comptes: [], virements: [], situationRef: null, planDettes: null, situation: {} }; }
 const t = (fr, en) => (X && X.en ? en : fr);
 const D = () => X.data();
 const cur = () => D().settings.currency;
@@ -56,6 +57,16 @@ export function initBudget(ctx) {
     sauver(); X.rerender();
   });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-dettes]")) { e.preventDefault(); versPlanDettes(); } });
+  document.addEventListener("click", (e) => {   // dépenses fréquentes (Réglages) et rappel d'oubli
+    const c = e.target.closest && e.target.closest("[data-fav-add],[data-fav-del],[data-bud-saisie]"); if (!c) return;
+    if (c.hasAttribute("data-bud-saisie")) { const o = document.getElementById("openTxModal"); if (o) o.click(); return; }
+    if (c.hasAttribute("data-fav-del")) { B.favoris = (B.favoris || []).filter((f) => f.id !== c.dataset.favDel); sauver(); return; }
+    const nom = (document.getElementById("favNom").value || "").trim(), montant = Math.round(num(document.getElementById("favMontant").value)), cat = document.getElementById("favCat").value;
+    const err = document.getElementById("favErr");
+    if (!nom || !montant) { if (err) err.textContent = t("Écris un nom et un montant.", "Write a name and an amount."); return; }
+    B.favoris = (B.favoris || []).concat([{ id: "fav_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), nom: nom.slice(0, 30), categorie: cat, montant }]).slice(-12);
+    sauver();
+  });
   document.addEventListener("click", (e) => {   // bouton « data-bud-va » : ouvre l'accordéon nommé et y fait défiler
     const b = e.target.closest && e.target.closest("[data-bud-va]"); if (!b) return;
     const a = document.getElementById(b.dataset.budVa); if (!a) return;
@@ -71,7 +82,7 @@ export function initBudget(ctx) {
 }
 export function setBudget(doc, uid) {
   B = { ...vide(), ...(doc || {}) };
-  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = []; if (!Array.isArray(B.virements)) B.virements = [];
+  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = []; if (!Array.isArray(B.favoris)) B.favoris = []; if (!Array.isArray(B.virements)) B.virements = [];
   if (!Number.isInteger(B.weekStart)) B.weekStart = 1;
   charge = true; budgetServeur = true;
   migrerSemaineCourante(uid);
@@ -946,7 +957,7 @@ function carteSemaine() {
   const dest = e.aujourdhui > e.objectifJour && e.objectifJour >= 0 ? "var(--brick)" : "var(--ink)";
   const ech = echeancesSemaine(e.s0), al = alertes(C.moisDe(X.todayStr()));
   const apart = (ech.length ? `<div class="bud-ech"><p class="eyebrow">${t("Cette semaine, à payer", "This week, to pay")}</p>${ech.map(ligneEcheance).join("")}</div>` : "")
-    + (al.length ? al.map((x) => `<p class="settings-hint" style="color:var(--brick);">⚠ ${money(x.plus)} ${t("de plus que prévu en ", "more than planned for ")}${esc(catNom(x.cat).toLowerCase())}.</p>`).join("") + `<p class="settings-hint">${t("Si c'était voulu, mets ton budget à jour d'un toucher.", "If it was intended, update your budget with one tap.")}</p><button class="link-btn" data-bud-open="mois" data-cle="${C.moisDe(X.todayStr())}" data-bud-sans="1">${t("Mettre à jour mon budget", "Update my budget")}</button>` : "");
+    + (al.length ? al.map((x) => `<p class="settings-hint" style="color:var(--brick);">⚠ ${money(x.plus)} ${t("de plus que prévu en ", "more than planned for ")}${esc(catNom(x.cat).toLowerCase())}.</p>`).join("") + `<p class="settings-hint">${t("Si c'était voulu, mets ton budget à jour d'un toucher.", "If it was intended, update your budget with one tap.")}</p><button class="link-btn" data-bud-open="mois" data-cle="${C.moisDe(X.todayStr())}" data-bud-sans="1">${t("Mettre à jour mon budget", "Update my budget")}</button>` : "") + oubliSaisie();
   return `<div class="card bud-card"><p class="vue-dates">${jourCourt(e.s0)} → ${jourCourt(e.fin)}</p>
     <div class="bud-voyant"><span class="bud-dot" style="background:${col};"></span><b>${e.reste >= 0 ? t("Il me reste ", "I have ") + money(e.reste) + t("", " left") : t("Dépassé de ", "Over by ") + money(-e.reste)}</b></div>
     <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:${col};"></span></div>
@@ -998,6 +1009,27 @@ function carteProjets() {
     <p class="settings-hint" style="margin-top:0;">${t("Rentrée scolaire, fêtes, tontine, cérémonie, moto… Ce qu'on prévoit à l'avance ne fait plus exploser le budget. Ces projets durent plusieurs mois : ils ne dépendent pas du mois affiché.", "School fees, holidays, savings circle, ceremony, motorbike… What you plan ahead no longer blows up the budget. These projects last several months: they do not depend on the month shown.")}</p>${lignes || `<p class="empty-hint">${t("Aucun projet pour l'instant.", "No project yet.")}</p>`}
     <button class="btn-secondary" id="budProjAjout" type="button">${t("+ Nouveau projet", "+ New project")}</button></div></section>`;
 }
+/* ---------- Dépenses fréquentes (étape G) : boutons rapides dans « + Mouvement » ---------- */
+export const favorisListe = () => (B.favoris || []).map((f) => ({ id: f.id, nom: f.nom, categorie: f.categorie, montant: f.montant }));
+const CATS_SANS_FAV = ["Épargne", "Prêt accordé", "Remboursement de dette"];   // elles demandent un choix (projet, personne) : pas de raccourci
+function carteFavoris() {
+  const l = B.favoris || [], cats = (X.expenseCats || []).filter((c) => !CATS_SANS_FAV.includes(c));
+  return `<details class="card acc" id="budFavoris"><summary><span class="acc-title">${t("Mes dépenses fréquentes", "My frequent expenses")}</span><span class="acc-hint">${l.length ? l.length : t("Aucune", "None")}</span></summary>
+    <div class="acc-body"><p class="settings-hint">${t("Elles apparaissent comme boutons dans « + Mouvement » : un toucher remplit tout, il reste à enregistrer.", "They appear as buttons in “+ Movement”: one tap fills everything, you just save.")}</p>
+    ${l.map((f) => `<div class="ledger-row"><span>${esc(f.nom)}<small class="td-rev" style="color:var(--ink-soft);">${esc(catNom(f.categorie))}</small></span><span class="num">${X.fmtNum(f.montant)} <button type="button" class="link-btn" data-fav-del="${esc(f.id)}" aria-label="${t("Retirer", "Remove")}">✕</button></span></div>`).join("")}
+    <label class="field"><span>${t("Nom", "Name")}</span><input id="favNom" class="text-input" maxlength="30" placeholder="${t("Ex. Zémidjan, Repas midi", "E.g. Taxi, Lunch")}"></label>
+    <label class="field"><span>${t("Montant", "Amount")} (${esc(cur())})</span><input id="favMontant" class="text-input" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    <label class="field"><span>${t("Catégorie", "Category")}</span><select id="favCat" class="text-input">${cats.map((c) => `<option value="${esc(c)}">${esc(catNom(c))}</option>`).join("")}</select></label>
+    <p class="auth-error" id="favErr"></p><button type="button" class="btn-secondary" data-fav-add>${t("Ajouter", "Add")}</button></div></details>`;
+}
+/* Rappel d'oubli : plus aucune dépense notée depuis 3 jours (un oubli fausse tout le budget). Rien pour qui n'a encore rien noté. */
+function oubliSaisie() {
+  const auj = X.todayStr(), dates = D().transactions.filter((x) => x.type === "depense" && x.date <= auj).map((x) => x.date).sort();
+  if (!dates.length) return "";
+  const jours = C.ecartJours(dates[dates.length - 1], auj);
+  if (jours < 3) return "";
+  return `<div class="plan-bande plan-attention" style="margin-top:8px;"><p>${t("Aucune dépense notée depuis ", "No spending recorded for ")}<b>${jours}</b>${t(" jours. Un oubli fausse ton budget : note-les maintenant.", " days. A missed entry skews your budget: record them now.")}</p></div><button class="btn-secondary" data-bud-saisie>${t("+ Noter une dépense", "+ Record spending")}</button>`;
+}
 function carteReglages() {
   return `<details class="card acc" id="budReglages"><summary><span class="acc-title">${t("Réglages du budget", "Budget settings")}</span><span class="acc-hint">${JOURS()[B.weekStart]}</span></summary>
     <div class="acc-body"><label class="field"><span>${t("Ma semaine commence le", "My week starts on")}</span><select id="budWsReg" class="text-input">${JOURS().map((j, i) => `<option value="${i}"${i === B.weekStart ? " selected" : ""}>${j}</option>`).join("")}</select></label>
@@ -1006,9 +1038,9 @@ function carteReglages() {
 export function rendreFinance() {
   const wsem = document.getElementById("budSemaineWrap"), wm = document.getElementById("budMoisWrap"), wp = document.getElementById("budProjetsWrap"), wr = document.getElementById("budReglagesWrap");
   if (!wsem || !wm || !wp || !wr || !X || !charge) return;
-  const ouvertReg = document.getElementById("budReglages") && document.getElementById("budReglages").open;
+  const ouvertReg = document.getElementById("budReglages") && document.getElementById("budReglages").open, ouvertFav = document.getElementById("budFavoris") && document.getElementById("budFavoris").open;
   assurerCoussin();
-  wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages();
+  wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages() + carteFavoris();
   try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
   try { rendreValeur(); } catch (err) { console.error("Valeur nette :", err); }
   try { rendreParcours(); } catch (err) { console.error("Où j'en suis :", err); }
@@ -1020,6 +1052,7 @@ export function rendreFinance() {
     rs.textContent = (cou ? t("Coussin ", "Cushion ") + X.fmtNum(cou.deja || 0) + (n ? " · " : "") : "") + (n ? n + " " + (n > 1 ? t("projets", "projects") : t("projet", "project")) + (cou ? "" : " · " + X.fmtNum(tot) + " " + t("mis de côté", "set aside")) : (cou ? "" : t("Aucun", "None")));
   }
   if (ouvertReg) document.getElementById("budReglages").open = true;
+  if (ouvertFav) document.getElementById("budFavoris").open = true;
   const w = document.getElementById("panel-finance");
   w.querySelectorAll("[data-bud-bilan]").forEach((b) => b.addEventListener("click", () => etapeBilan(b.dataset.budBilan, null)));
   w.querySelectorAll("[data-cous-niveau]").forEach((b) => b.addEventListener("click", () => {

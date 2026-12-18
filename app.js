@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -1987,6 +1987,7 @@ function setupTxModal() {
     });
   });
 
+  document.getElementById("txFavoris").addEventListener("click", (e) => { const b = e.target.closest("[data-fav]"); if (b) choisirFavori(b.dataset.fav); });
   document.getElementById("txCategory").addEventListener("change", () => { majTxProjet(); majTxDette(); });
   document.getElementById("txDette").addEventListener("change", majTxDette);
   document.getElementById("txProjet").addEventListener("change", () => { document.getElementById("txProjetNouveau").hidden = document.getElementById("txProjet").value !== "nouveau"; });
@@ -2348,7 +2349,21 @@ function openTxModal() {
   document.getElementById("txProjet").innerHTML = "";
   fillCategorySelect();
   document.getElementById("txCompte").innerHTML = ""; majTxCompte();
+  majTxFavoris();
   document.getElementById("txModalOverlay").classList.add("open");
+}
+/* Dépenses fréquentes : un toucher remplit le formulaire (type, catégorie, montant, note) ; la personne vérifie puis enregistre. */
+function majTxFavoris() {
+  const wrap = document.getElementById("txFavoris"), l = favorisListe();
+  wrap.hidden = !l.length; if (!l.length) { wrap.innerHTML = ""; return; }
+  wrap.innerHTML = `<span class="small">${EN_ ? "Frequent expenses" : "Dépenses fréquentes"}</span><div class="tx-fav-liste">${l.map((f) => `<button type="button" class="tx-fav" data-fav="${escapeAttr(f.id)}">${escapeAttr(f.nom)} · ${fmtNum(f.montant)}</button>`).join("")}</div>`;
+}
+function choisirFavori(id) {
+  const f = favorisListe().find((x) => x.id === id); if (!f) return;
+  document.querySelector('#txTypeSegmented [data-type="depense"]').click();
+  const cat = document.getElementById("txCategory"); if ([...cat.options].some((o) => o.value === f.categorie)) { cat.value = f.categorie; cat.dispatchEvent(new Event("change")); }
+  document.getElementById("txAmount").value = f.montant; document.getElementById("txNote").value = f.nom;
+  document.getElementById("txForm").querySelector('[type="submit"]').scrollIntoView({ behavior: "smooth", block: "center" });
 }
 function closeTxModal() {
   document.getElementById("txModalOverlay").classList.remove("open");
