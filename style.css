@@ -1242,3 +1242,14 @@ html[data-espace] .fin-sec .acc-body details.card.acc{background:transparent;box
 .bud-deux .text-input{flex:1;min-width:0;}
 html[data-theme="dark"] .vue-bloc{background:rgba(255,255,255,.04);box-shadow:none;}
 html[data-theme="dark"] .vue-mois{background:rgba(201,162,39,.08);}
+
+/* Plan de sortie de dettes (étape B) */
+.bud-libre{margin:10px 0 4px;font-size:15px;}
+.bud-prochaine{margin:6px 0 10px;font-size:14px;}
+.bud-ordre{margin:4px 0 10px;}
+.bud-ordre small{display:block;font-size:12px;color:var(--ink-soft);}
+.bud-ordre-btns{display:flex;gap:6px;}
+.bud-ordre-btns .link-btn{min-width:44px;min-height:44px;font-size:16px;}
+.bud-ordre-btns .link-btn:disabled{opacity:.3;}
+.bud-ech-lien{cursor:pointer;}
+.bud-ech-lien small{color:var(--navy);}
