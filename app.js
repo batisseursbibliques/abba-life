@@ -1704,9 +1704,11 @@ function carteDette(d) {
     <div class="dette-progress-track"><div class="dette-progress-fill ${sens === "du" ? "creance" : ""}" style="width:${pct}%;"></div></div>
     <p class="dette-track-nums">${fmtNum(d.montantInitial)} ${cur} ${sens === "dois" ? "au départ" : "prêtés"} · ${pct} % ${sens === "dois" ? "remboursé" : "reçu"}</p>
     ${ech ? `<p class="dette-ech ${ech.cls}">${ech.txt}</p>` : ""}
+    ${sens === "dois" && d.taux && d.taux.valeur > 0 ? `<p class="dette-ech">Intérêt : ${escapeAttr(String(d.taux.valeur).replace(".", ","))} % ${d.taux.unite === "an" ? "par an" : "par mois"}</p>` : ""}
     <div class="dette-actions">
       ${ouverte ? `<button type="button" class="btn-secondary dette-open-repay">${sens === "dois" ? "Rembourser" : "J'ai reçu"}</button>
       <button type="button" class="link-btn dette-open-ech">${d.echeance ? "Changer l'échéance" : "+ Échéance"}</button>
+      ${sens === "dois" ? `<button type="button" class="link-btn dette-open-taux">${d.taux && d.taux.valeur > 0 ? "Changer le taux" : "+ Taux d'intérêt"}</button>` : ""}
       ${sens === "du" ? `<button type="button" class="link-btn dette-grace-btn">Faire grâce du reste</button>` : ""}` : ""}
       <button type="button" class="poste-del" title="Supprimer" aria-label="Supprimer">🗑</button>
     </div>
@@ -1716,7 +1718,8 @@ function carteDette(d) {
       ${comptesListe().length ? `<select class="text-input dette-repay-compte" aria-label="Endroit">${optionsComptes(compteParDefaut())}</select>` : ""}
       <button type="button" class="btn-primary dette-repay-btn">Valider</button>
     </div></div>
-    <div class="dette-ech-wrap" hidden><label class="dette-ech-edit">Échéance <input type="date" class="text-input dette-ech-input" value="${d.echeance || ""}"></label></div>` : ""}
+    <div class="dette-ech-wrap" hidden><label class="dette-ech-edit">Échéance <input type="date" class="text-input dette-ech-input" value="${d.echeance || ""}"></label></div>
+    ${sens === "dois" ? `<div class="dette-taux-wrap" hidden><div class="dette-track-form"><input type="number" class="text-input dette-taux-input" min="0" step="any" inputmode="decimal" placeholder="Taux (vide = aucun)" value="${d.taux && d.taux.valeur > 0 ? escapeAttr(String(d.taux.valeur)) : ""}"><select class="text-input dette-taux-unite"><option value="mois"${!d.taux || d.taux.unite !== "an" ? " selected" : ""}>% par mois</option><option value="an"${d.taux && d.taux.unite === "an" ? " selected" : ""}>% par an</option></select><button type="button" class="btn-primary dette-taux-btn">Enregistrer</button></div></div>` : ""}` : ""}
   `;
   row.querySelector(".poste-del").addEventListener("click", () => {
     if (!confirm(`Supprimer « ${d.nom} » de la liste ? Les mouvements déjà enregistrés restent dans tes finances.`)) return;
@@ -1724,12 +1727,21 @@ function carteDette(d) {
     majApresDette();
   });
   if (ouverte) {
-    const formWrap = row.querySelector(".dette-form-wrap"), echWrap = row.querySelector(".dette-ech-wrap");
+    const formWrap = row.querySelector(".dette-form-wrap"), echWrap = row.querySelector(".dette-ech-wrap"), tauxWrap = row.querySelector(".dette-taux-wrap");
+    const ouvrTaux = row.querySelector(".dette-open-taux");
+    if (ouvrTaux) {
+      ouvrTaux.addEventListener("click", () => { tauxWrap.hidden = !tauxWrap.hidden; formWrap.hidden = true; echWrap.hidden = true; });
+      row.querySelector(".dette-taux-btn").addEventListener("click", () => {
+        const v = Number(row.querySelector(".dette-taux-input").value);
+        if (v > 0) d.taux = { valeur: v, unite: row.querySelector(".dette-taux-unite").value === "an" ? "an" : "mois" }; else delete d.taux;
+        majApresDette();
+      });
+    }
     row.querySelector(".dette-open-repay").addEventListener("click", () => {
-      formWrap.hidden = !formWrap.hidden; echWrap.hidden = true;
+      formWrap.hidden = !formWrap.hidden; echWrap.hidden = true; if (tauxWrap) tauxWrap.hidden = true;
       if (!formWrap.hidden) row.querySelector(".dette-repay-input").focus();
     });
-    row.querySelector(".dette-open-ech").addEventListener("click", () => { echWrap.hidden = !echWrap.hidden; formWrap.hidden = true; });
+    row.querySelector(".dette-open-ech").addEventListener("click", () => { echWrap.hidden = !echWrap.hidden; formWrap.hidden = true; if (tauxWrap) tauxWrap.hidden = true; });
     row.querySelector(".dette-repay-btn").addEventListener("click", () => {
       const input = row.querySelector(".dette-repay-input");
       const montant = Number(input.value);
@@ -1786,6 +1798,8 @@ function setupDettes() {
     ajoutBtn.textContent = ajoutWrap.hidden ? "+ Ajouter une dette ou un prêt" : "Fermer";
     if (!ajoutWrap.hidden) document.getElementById("detteNom").focus();
   });
+  const majChampTaux = () => { document.getElementById("detteTauxChamp").hidden = document.getElementById("detteSens").value === "du"; };
+  document.getElementById("detteSens").addEventListener("change", majChampTaux); majChampTaux();
   document.getElementById("addDetteForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const sens = document.getElementById("detteSens").value === "du" ? "du" : "dois";
@@ -1793,8 +1807,10 @@ function setupDettes() {
     const montant = Number(document.getElementById("detteMontant").value);
     const echeance = document.getElementById("detteEcheance").value || "";
     if (!nom || !montant || montant <= 0) return;
-    creerOuAugmenter(sens, nom, montant, echeance);
-    document.getElementById("addDetteForm").reset();
+    const dd = creerOuAugmenter(sens, nom, montant, echeance);
+    const tv = Number(document.getElementById("detteTaux").value);
+    if (sens === "dois" && tv > 0) dd.taux = { valeur: tv, unite: document.getElementById("detteTauxUnite").value === "an" ? "an" : "mois" };
+    document.getElementById("addDetteForm").reset(); majChampTaux();
     ajoutWrap.hidden = true; ajoutBtn.textContent = "+ Ajouter une dette ou un prêt";
     majApresDette();
   });

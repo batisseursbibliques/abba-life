@@ -282,6 +282,7 @@
                   <input type="text" id="detteNom" class="text-input" placeholder="Nom de la personne (ex. Jean)" required>
                   <input type="number" id="detteMontant" class="text-input" placeholder="Montant" min="0" required>
                   <label class="field"><span>Échéance (facultative)</span><input type="date" id="detteEcheance" class="text-input"></label>
+                  <label class="field" id="detteTauxChamp"><span>Taux d'intérêt (facultatif)</span><span class="bud-deux"><input type="number" id="detteTaux" class="text-input" placeholder="Ex. 5" min="0" step="any" inputmode="decimal"><select id="detteTauxUnite" class="text-input"><option value="mois">% par mois</option><option value="an">% par an</option></select></span></label>
                   <p class="settings-hint" id="detteAjoutHint">Un montant déjà donné ou emprunté aujourd'hui s'enregistre mieux avec la dictée ou « + Mouvement » (catégorie Emprunt reçu ou Prêt accordé) : le solde suit. Ici, on crée juste le suivi.</p>
                   <button class="btn-primary" type="submit">Ajouter</button>
                 </form>

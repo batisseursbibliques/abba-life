@@ -420,5 +420,14 @@
   "Dîme due": "Tithe due",
   "Choisir le jour…": "Choose the day…",
   "31 (fin du mois)": "31 (end of month)",
-  "Jour du paiement": "Payment day"
+  "Jour du paiement": "Payment day",
+  "Taux d'intérêt (facultatif)": "Interest rate (optional)",
+  "Ex. 5": "E.g. 5",
+  "% par mois": "% per month",
+  "% par an": "% per year",
+  "+ Taux d'intérêt": "+ Interest rate",
+  "Changer le taux": "Change rate",
+  "Taux (vide = aucun)": "Rate (empty = none)",
+  "Intérêt : {0} % par mois": "Interest: {0}% per month",
+  "Intérêt : {0} % par an": "Interest: {0}% per year"
 }

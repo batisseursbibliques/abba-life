@@ -770,13 +770,25 @@ function carteCoussin() {
    B.planDettes = { methode: "petite" | "echeance" | "ordre", ordre: [ids], mensualite }.
    Sans intérêt pour l'instant : on simule mois par mois, la mensualité sert la dette prioritaire, le surplus passe à la suivante.
    ============================================================ */
-const METHODES = () => ({ petite: t("La plus petite d'abord", "Smallest first"), echeance: t("L'échéance la plus proche", "Nearest due date"), ordre: t("Mon ordre", "My order") });
+const METHODES = () => ({ petite: t("La plus petite d'abord", "Smallest first"), echeance: t("L'échéance la plus proche", "Nearest due date"), taux: t("Le taux le plus élevé d'abord", "Highest rate first"), ordre: t("Mon ordre", "My order") });
 const dettesDues = () => (D().dettes || []).filter((d) => X.detteOuverte(d) && X.sensDe(d) === "dois");
 const methodeDette = () => (B.planDettes && METHODES()[B.planDettes.methode] ? B.planDettes.methode : "petite");
 /* Les dettes dans l'ordre où on les rembourse. Pure : ne dépend que de la liste, de la méthode et de l'ordre choisi. */
+/* Taux d'intérêt facultatif d'une dette (étape I) : d.taux = { valeur: nombre en %, unite: "mois" | "an" }.
+   Rend le taux MENSUEL en décimal (0 si pas de taux). « Par an » = valeur ÷ 12 chaque mois (estimation simple). Pure. */
+export function tauxMensuelDe(d) {
+  const x = d && d.taux, v = x ? Number(x.valeur) : 0;
+  if (!(v > 0)) return 0;
+  return x.unite === "an" ? v / 100 / 12 : v / 100;
+}
+/* Intérêts d'un mois sur les restes actuels. restes et taux (mensuels, décimaux) sont dans le même ordre. Pure. */
+export function interetsDuMois(restes, taux) {
+  return restes.reduce((a, r, i) => a + Math.max(0, r) * ((taux && taux[i]) || 0), 0);
+}
 export function ordonnerDettes(liste, methode, ordre) {
   const l = liste.slice(), pos = (d) => { const i = (ordre || []).indexOf(d.id); return i < 0 ? 1e9 : i; };
   const parReste = (a, b) => a.montantRestant - b.montantRestant;
+  if (methode === "taux") return l.sort((a, b) => (tauxMensuelDe(b) - tauxMensuelDe(a)) || parReste(a, b));
   if (methode === "echeance") return l.sort((a, b) => String(a.echeance || "9999-99-99").localeCompare(String(b.echeance || "9999-99-99")) || parReste(a, b));
   if (methode === "ordre") return l.sort((a, b) => (pos(a) - pos(b)) || parReste(a, b));
   return l.sort(parReste);
@@ -784,11 +796,11 @@ export function ordonnerDettes(liste, methode, ordre) {
 /* Simulation. restes : montants restants dans l'ordre de remboursement ; mensu : somme payée par mois ;
    moisDepart : mois en cours (« AAAA-MM ») ; dejaCeMois : déjà payé ce mois-ci pour les dettes (compte sur la mensualité du mois en cours).
    Rend { fini: « AAAA-MM » du dernier paiement (ou null si plus de 10 ans / pas de mensualité), mois: nombre de mois, longue: bool, fins: [mois où chaque dette est soldée] }. */
-export function projeterDettes(restes, mensu, moisDepart, dejaCeMois) {
+export function projeterDettes(restes, mensu, moisDepart, dejaCeMois, taux) {
   const r = restes.map((v) => Math.max(0, v)), fins = r.map(() => null);
-  if (!r.some((v) => v > 0)) return { fini: moisDepart, mois: 0, longue: false, fins: r.map(() => moisDepart) };
-  if (!(mensu > 0)) return { fini: null, mois: 0, longue: false, fins: fins };
-  let cle = moisDepart;
+  if (!r.some((v) => v > 0)) return { fini: moisDepart, mois: 0, longue: false, fins: r.map(() => moisDepart), interets: 0 };
+  if (!(mensu > 0)) return { fini: null, mois: 0, longue: false, fins: fins, interets: 0 };
+  let cle = moisDepart, interets = 0;
   for (let n = 1; n <= 120; n++) {
     let pot = n === 1 ? Math.max(0, mensu - (dejaCeMois || 0)) : mensu;
     for (let i = 0; i < r.length && pot > 0; i++) {
@@ -796,10 +808,12 @@ export function projeterDettes(restes, mensu, moisDepart, dejaCeMois) {
       const v = Math.min(pot, r[i]); r[i] -= v; pot -= v;
       if (r[i] <= 0 && fins[i] === null) fins[i] = cle;
     }
-    if (!r.some((v) => v > 0)) return { fini: cle, mois: n, longue: false, fins };
+    if (!r.some((v) => v > 0)) return { fini: cle, mois: n, longue: false, fins, interets: Math.round(interets) };
+    // fin du mois : les intérêts s'ajoutent à ce qui reste (estimation ; le vrai reste ne change que par les paiements enregistrés)
+    if (taux) r.forEach((v, i) => { if (v > 0 && taux[i] > 0) { const x = v * taux[i]; r[i] += x; interets += x; } });
     cle = C.moisSuivant(cle);
   }
-  return { fini: null, mois: 120, longue: true, fins };
+  return { fini: null, mois: 120, longue: true, fins, interets: Math.round(interets) };
 }
 const payeDetteCeMois = () => totalCat(C.moisDe(X.todayStr()), "Remboursement de dette");
 function mensualiteDefaut() { const p = planPour(C.moisDe(X.todayStr())); return (p && p.lignes && p.lignes["Remboursement de dette"]) || 0; }
@@ -828,14 +842,17 @@ function rendrePlanDettes() {
   const pct = initial > 0 ? Math.max(0, Math.min(100, Math.round((initial - reste) / initial * 100))) : 0;
   const mensu = mensualiteDette(), depuisBudget = !(B.planDettes && B.planDettes.mensualite > 0) && mensu > 0;
   const moisCourant = C.moisDe(X.todayStr()), paye = payeDetteCeMois(), restes = ordre.map((d) => d.montantRestant);
-  const base = projeterDettes(restes, mensu, moisCourant, paye);
-  const plus = projeterDettes(restes, mensu + 5000, moisCourant, paye), demi = projeterDettes(restes, Math.round(mensu / 2), moisCourant, paye);
+  const taux = ordre.map(tauxMensuelDe), interetMois = interetsDuMois(restes, taux), aTaux = taux.some((x) => x > 0);
+  const base = projeterDettes(restes, mensu, moisCourant, paye, taux);
+  const plus = projeterDettes(restes, mensu + 5000, moisCourant, paye, taux), demi = projeterDettes(restes, Math.round(mensu / 2), moisCourant, paye, taux);
   const phrase = (p) => p.fini ? moisLib(p.fini) : "";
   let bande = "", petit = "";
   if (!(mensu > 0)) bande = `<div class="plan-bande plan-attention"><p>${t("Écris ce que tu peux payer chaque mois : l'application te dira quand tu seras libre de dettes.", "Write what you can pay each month: the app will tell you when you will be debt-free.")}</p></div>`;
+  else if (aTaux && mensu <= interetMois) bande = `<div class="plan-bande plan-alerte"><p>${t("Attention : ta mensualité ne couvre même pas les intérêts du mois (environ ", "Careful: your monthly amount does not even cover this month's interest (about ")}<b>${money(Math.round(interetMois))}</b>${t("). La dette grossit au lieu de baisser. Augmente ce que tu paies, ou parle à la personne pour revoir le taux.", "). The debt grows instead of shrinking. Pay more, or talk to the lender about the rate.")}</p></div>`;
   else if (base.longue) bande = `<div class="plan-bande plan-alerte"><p>${t("À ce rythme, c'est très long (plus de 10 ans). Augmente ta mensualité, même un peu : chaque mois compte.", "At this pace it takes very long (over 10 years). Raise your monthly amount, even a little: every month counts.")}</p></div>`;
   else {
     bande = `<div class="plan-bande"><small>${t("Libre de dettes en", "Debt-free in")}</small><b>${esc(phrase(base))}</b></div>`;
+    if (aTaux && base.interets > 0) petit += `<p class="plan-petit">${t("Intérêts estimés d'ici là : environ ", "Estimated interest until then: about ")}<b>${money(base.interets)}</b></p>`;
     if (plus.fini && plus.mois < base.mois) petit += `<p class="plan-petit">${t("Avec 5 000 de plus par mois : ", "With 5,000 more a month: ")}<b>${esc(phrase(plus))}</b></p>`;
     if (mensu >= 2) petit += `<p class="plan-petit">${demi.longue ? t("Un mois difficile, à la moitié (", "A hard month, at half (") + money(Math.round(mensu / 2)) + t(") : très long, garde ta mensualité autant que possible.", "): very long, keep your amount as much as you can.") : t("Un mois difficile, à la moitié (", "A hard month, at half (") + money(Math.round(mensu / 2)) + t(") : ", "): ") + `<b>${esc(phrase(demi))}</b>`}</p>`;
   }
