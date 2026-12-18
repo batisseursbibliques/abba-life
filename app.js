@@ -1936,15 +1936,18 @@ function renderTxTable(txs) {
 
 function deleteTx(id) {
   const tx = DATA.transactions.find(t => t.id === id);
-  if (!confirm(`Supprimer ce mouvement (${tx ? fmtNum(tx.amount) + " " + DATA.settings.currency : "?"}) ?`)) return;
-  DATA.transactions = DATA.transactions.filter(t => t.id !== id);
-  if (tx) {
-    const mk = monthKeyOf(tx.date);
+  // « Je me paie » : le mouvement de l'activité et celui de l'argent personnel vont ensemble
+  const liees = tx && tx.paie ? DATA.transactions.filter(t => t.paie === tx.paie) : (tx ? [tx] : []);
+  const msg = tx && tx.paie ? "Supprimer ce paiement « Je me paie » ? Les deux mouvements (l'activité et ton argent) seront supprimés." : `Supprimer ce mouvement (${tx ? fmtNum(tx.amount) + " " + DATA.settings.currency : "?"}) ?`;
+  if (!confirm(msg)) return;
+  const ids = new Set(liees.map(t => t.id)); ids.add(id);
+  DATA.transactions = DATA.transactions.filter(t => !ids.has(t.id));
+  new Set(liees.map(t => monthKeyOf(t.date))).forEach(mk => {
     if (MONTHS_CACHE[mk]) {
-      MONTHS_CACHE[mk].transactions = (MONTHS_CACHE[mk].transactions || []).filter(t => t.id !== id);
+      MONTHS_CACHE[mk].transactions = (MONTHS_CACHE[mk].transactions || []).filter(t => !ids.has(t.id));
       saveMonthData(mk);
     }
-  }
+  });
   renderFinancePanel();
   renderDashboard();
   renderHistorique();
