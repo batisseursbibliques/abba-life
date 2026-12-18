@@ -4,7 +4,7 @@
 > Ce document contient tout : le but, les règles, l'architecture du code, ce qui est fait, ce qui reste, les détails de chaque étape.
 > **Mets à jour la section 9 (Journal de bord) après chaque étape**, et coche les cases de la section 6. Sans cela, le suivant perd le fil.
 
-Dernière mise à jour : 18 décembre 2026 (création du document).
+Dernière mise à jour : 18 décembre 2026 (étape B faite).
 
 ---
 
@@ -37,7 +37,7 @@ L'onglet Finance a été en désordre (« pêle-mêle ») puis a été rangé en
 | 2 | **Ma situation** | `finSecSituation` | Mon argent disponible (`#budSituationWrap`, **fait**) · Ma valeur nette + courbe (étape C : nouveau conteneur `#budValeurWrap` sous le précédent) · Où j'en suis (étape E : `#budParcoursWrap`) | créé (étape A faite ; C et E à venir) |
 | 3 | **Budget** | `finSecBudget` | Budget du mois · (plus tard) Tendances budget/réel sur 6 mois | existe (+ étape F) |
 | 4 | **Mouvements** | `finSecMouv` | Liste du mois | existe |
-| 5 | **Dettes et prêts** | `finSecDettes` | **Mon plan de sortie de dettes (en haut)** · Je dois · On me doit · Ajouter | existe (+ étape B) |
+| 5 | **Dettes et prêts** | `finSecDettes` | **Mon plan de sortie de dettes (en haut, `#planDettes`, fait)** · Je dois · On me doit · Ajouter | existe (étape B faite) |
 | 6 | **Mes projets d'épargne** | `finSecProjets` | **Coussin de sécurité (en haut)** · autres projets | existe (+ étape D) |
 | 7 | **Réglages** | `finSecReglages` | Réglages du budget · Ma répartition biblique · Mes charges fixes · (plus tard) Mes dépenses fréquentes | existe (+ étape G) |
 
@@ -126,7 +126,7 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 **Réalisation** (`budget.js`, section « MA SITUATION ») : `disponible()` = total saisi + mouvements ensuite ; un mouvement compte s'il est daté après le jour du réajustement, ou du même jour **et saisi après** (heure lue dans l'identifiant `tx_<ms>_…`) ; un mouvement daté avant est supposé déjà compris dans les soldes saisis ; un mouvement sans heure le même jour est ignoré. Données : `B.comptes`, `B.situationRef { date, ts, total, ecart }`. Fonctions : `rendreSituation`, `ouvrirSoldes`, `chargerSituation`. Élément « Argent disponible » dans « Le mois » : `#finDispoRow`.
 **Points d'attention** : épargne et « mis de côté » sont des sorties de l'argent disponible ; « Retrait d'épargne » est une entrée ; pas de champ compte dans les transactions (le calcul attendu se fait au niveau du total) ; sauvegarde via `sauver()` (Firestore `saveBudget`).
 
-### [ ] ÉTAPE B — Plan de sortie de dettes (dans « Dettes et prêts »)
+### [x] ÉTAPE B — Plan de sortie de dettes (dans « Dettes et prêts ») — FAITE le 2026-12-18, commit `485b38f` (fusion `977dc1c`), cache v95 (à valider sur téléphone)
 **Problème** : chaque dette a sa barre, mais rien ne les relie ; pas d'ordre, pas de date de fin.
 **À construire** (en haut de l'accordéon `finSecDettes`, sous « Mon plan », avant « Je dois ») :
 - **Total dû en grand** + barre globale (total remboursé / total initial des dettes « je dois » ouvertes).
@@ -137,6 +137,9 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 - Liens : un toucher sur la ligne « Remboursement de dette » de « Ma semaine » **ouvre et fait défiler vers** `finSecDettes` ; le formulaire du budget du mois **pré-remplit** la ligne « Remboursement de dette » avec la somme des échéances du mois (ou la mensualité du plan).
 - (Option ultérieure : champ « taux d'intérêt » par dette.)
 **Fichiers** : `app.js` (zone dettes : `renderDettesTracking`, nouveau `renderPlanDettes`), `index.html` (conteneur `#planDettes` en tête de `finSecDettes`), `budget.js` (stockage `planDettes`, pré-remplissage, lien depuis la carte semaine), `style.css`, `sw.js`.
+
+**Réalisation** (`budget.js`, section « PLAN DE SORTIE DE DETTES », rendu par `rendrePlanDettes` dans `#planDettes`, tout en haut de `finSecDettes`) : total dû en grand + barre globale (remboursé / initial des dettes « je dois » ouvertes) ; dette prioritaire ; méthode (`petite` par défaut, `echeance`, `ordre` avec boutons ▲▼) ; mensualité (champ ; par défaut = ligne « Remboursement de dette » du budget du mois) ; projection mois par mois sans intérêt (`projeterDettes`, `ordonnerDettes`, exportées) avec 3 phrases : à ce rythme, avec 5 000 de plus, et « mois difficile » (la moitié de la mensualité — ajouté pour les revenus irréguliers, à valider). La mensualité du mois en cours tient compte de ce qui est déjà payé ce mois-ci (`totalCat`). Plus de 10 ans → message « très long ». Liens : toucher la ligne « Remboursement de dette » de « Ma semaine » (ou de la fenêtre de la semaine) ouvre et fait défiler vers `finSecDettes` (`data-bud-dettes`, `versPlanDettes`) ; le formulaire du budget du mois pré-remplit cette ligne avec la mensualité du plan, sinon la somme des échéances du mois (`preRemplirDette`, seulement si le mois n'a pas encore de budget). Données : `B.planDettes { methode, ordre, mensualite }`.
+**Limites connues** : pas d'intérêts (option ultérieure : champ « taux » par dette) ; le « déjà payé ce mois-ci » n'est exact que si les mouvements du mois en cours sont chargés ; l'accueil et l'Historique ne sont pas touchés.
 
 ### [ ] ÉTAPE C — Ma valeur nette dans le temps (accordéon « Ma situation »)
 - **Valeur nette** = argent disponible + épargne (somme `deja` des projets) + ce qu'on me doit − ce que je dois.
@@ -182,6 +185,7 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 
 | Date | Étape | Fait | Commit / cache | À vérifier sur téléphone |
 |------|-------|------|----------------|--------------------------|
+| 2026-12-18 | B | Plan de sortie de dettes en haut de « Dettes et prêts » : total dû + barre, dette prioritaire, méthode (petite d'abord / échéance / mon ordre), mensualité (reprise du budget du mois), date de fin projetée (+ 5 000 de plus, et mois difficile à moitié) ; lien depuis « Ma semaine » ; budget du mois pré-rempli | `485b38f` (fusion `977dc1c`) / v95 | Finance > Dettes et prêts : voir le plan en haut ; changer la méthode et la mensualité (la date de fin change) ; « Mon ordre » : monter/descendre ; toucher « Remboursement de dette » dans Ma semaine (ça ouvre le plan) ; préparer le budget d'un mois sans budget (ligne dette pré-remplie) |
 | 2026-12-18 | A | Accordéon « Ma situation » ; « Mon argent disponible » (soldes saisis par endroit : espèces, Mobile Money, banque, + ajout) ; total tenu à jour avec les mouvements ; écart constaté au réajustement ; « Solde » renommé « Solde du mois » + ligne « Argent disponible » dans « Le mois » | `4d3fc4c` / v94 | Ouvrir Finance > Ma situation > Saisir mes soldes ; saisir, enregistrer ; ajouter un mouvement et voir le disponible bouger ; mettre à jour et voir l'écart |
 | 2026-12-18 | — | Création de ce document (aucun changement de code) | — | — |
 | 2026-12-18 | Avant chantier | Mouvement ↔ dette ; paiement partiel dans la semaine | `467ca59` / v93 | validé par aperçu de l'utilisateur à confirmer |
