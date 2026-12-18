@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -1220,10 +1220,10 @@ function renderDashboard() {
   // finance du mois courant (mois réel, pas celui navigué)
   const now = new Date();
   const mt = monthTotals(now.getFullYear(), now.getMonth());
-  const { revenus, entrees, depenses, tithePaid } = mt;
+  const { entrees, depenses, tithePaid, dimeBase } = mt;
   renderBarreAccueil(mt);
   document.getElementById("dashSolde").textContent = fmtNum(entrees - depenses) + " " + DATA.settings.currency;
-  const titheDue = revenus * (DATA.settings.tithe / 100);
+  const titheDue = dimeBase * (DATA.settings.tithe / 100);
   document.getElementById("dashTithe").textContent = `${fmtNum(tithePaid)} / ${fmtNum(titheDue)} ${DATA.settings.currency}`;
 }
 
@@ -1238,7 +1238,7 @@ function renderBarreAccueil(m) {
     { label: "Épargne", pct: s.savings, paid: m.savingsPaid, color: "var(--navy)" },
     { label: "Générosité", pct: s.generosity, paid: m.generosityPaid, color: "var(--sage)" },
     { label: "Vie courante", pct: s.living, paid: m.livingPaid, color: "var(--ink-soft)" },
-  ].map(b => ({ ...b, target: m.revenus * (b.pct / 100) }));
+  ].map(b => ({ ...b, target: (b.label === "Dîme" ? m.dimeBase : m.revenus) * (b.pct / 100) }));
   bar.innerHTML = bs.map(b => {
     const ratio = b.target > 0 ? Math.min(b.paid / b.target, 1) : (b.paid > 0 ? 1 : 0);
     return `<span class="fin-part" style="flex:${Math.max(b.pct, 1)};--c:${b.color};"><span class="fin-part-fill" style="width:${Math.round(ratio * 100)}%;"></span></span>`;
@@ -1262,14 +1262,15 @@ function monthTotals(year, month) {
   const savingsPaid = pTxs.filter(t => t.type === "depense" && t.category === "Épargne").reduce((s, t) => s + t.amount, 0);
   const generosityPaid = pTxs.filter(t => t.type === "depense" && GENEROSITY_CATS.includes(t.category)).reduce((s, t) => s + t.amount, 0);
   const livingPaid = pTxs.filter(t => t.type === "depense" && !LIVING_EXCLUDE.includes(t.category)).reduce((s, t) => s + t.amount, 0);
-  return { txs, revenus, entrees, depenses, tithePaid, savingsPaid, generosityPaid, livingPaid };
+  const dimeBase = dimeBaseDuMois(txs);   // = revenus, sauf si la dîme se calcule sur le bénéfice d'une activité (réglage)
+  return { txs, revenus, dimeBase, entrees, depenses, tithePaid, savingsPaid, generosityPaid, livingPaid };
 }
 
 // Une erreur dans un bloc d'affichage ne doit jamais vider les autres cartes : on la note et on continue
 function proteger(nom, fn) { try { return fn(); } catch (err) { console.error("Affichage « " + nom + " » :", err); } }
 function renderFinancePanel() {
   document.getElementById("finCurrentMonth").textContent = `${MONTHS_FR[financeViewMonth]} ${financeViewYear}`;
-  const { txs, revenus, entrees, depenses, tithePaid } = monthTotals(financeViewYear, financeViewMonth);
+  const { txs, revenus, dimeBase, entrees, depenses, tithePaid } = monthTotals(financeViewYear, financeViewMonth);
   const cur = DATA.settings.currency;
 
   document.getElementById("finRevenus").textContent = fmtNum(revenus) + " " + cur;
@@ -1279,7 +1280,7 @@ function renderFinancePanel() {
   document.getElementById("finAutresRow").style.display = autres > 0 ? "" : "none";
   document.getElementById("finAutres").textContent = fmtNum(autres) + " " + cur;
 
-  const titheDue = revenus * (DATA.settings.tithe / 100);
+  const titheDue = dimeBase * (DATA.settings.tithe / 100);
   document.getElementById("finTitheDue").textContent = fmtNum(titheDue) + " " + cur;
   const pctEl = document.getElementById("finTithePct"); if (pctEl) pctEl.textContent = `(${DATA.settings.tithe} %)`;
   document.getElementById("finTitheGiven").textContent = fmtNum(tithePaid) + " " + cur;
@@ -1295,7 +1296,7 @@ function renderFinancePanel() {
 }
 
 function renderBudgetBars(year, month) {
-  const { revenus, tithePaid, savingsPaid, generosityPaid, livingPaid } = monthTotals(year, month);
+  const { revenus, dimeBase, tithePaid, savingsPaid, generosityPaid, livingPaid } = monthTotals(year, month);
   const s = DATA.settings;
   const buckets = [
     { label: "Dîme", pct: s.tithe, paid: tithePaid, color: "var(--gold)" },
@@ -1306,7 +1307,7 @@ function renderBudgetBars(year, month) {
   const wrap = document.getElementById("budgetBars");
   wrap.innerHTML = "";
   buckets.forEach(b => {
-    const target = revenus * (b.pct / 100);
+    const target = (b.label === "Dîme" ? dimeBase : revenus) * (b.pct / 100);
     const ratio = target > 0 ? Math.min(b.paid / target, 1.4) : (b.paid > 0 ? 1.4 : 0);
     const row = document.createElement("div");
     row.className = "budget-bar-row";

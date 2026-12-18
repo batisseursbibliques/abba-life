@@ -698,6 +698,25 @@ function ouvrirJePaie() {
 }
 
 /* ============================================================
+   BASE DE LA DÎME AVEC UNE ACTIVITÉ (étape J4 du chantier Finance, voir CHANTIER-FINANCE.md)
+   B.activite = { dimeSur: "verse" | "benefice" } (défaut « verse », champ facultatif).
+   « verse » : base = revenus personnels, « Je me paie » compris (comportement de tout le reste de l'app).
+   « benefice » : base = revenus personnels SANS « Je me paie » + bénéfice du mois de l'activité (jamais négatif) : pas de double comptage.
+   Sans endroit Activité : la base est toujours celle d'avant (aucun changement). Seule la dîme est concernée (épargne, générosité : inchangées).
+   ============================================================ */
+export const dimeSur = () => (B.activite && B.activite.dimeSur === "benefice" ? "benefice" : "verse");
+export function dimeBaseDuMois(txs) {
+  const rev = txs.filter((x) => estPerso(x) && x.type === "revenu" && !X.nonRevenu.includes(x.category));
+  const tot = rev.reduce((a, x) => a + x.amount, 0);
+  if (!aEndroitActivite() || dimeSur() !== "benefice") return tot;
+  const paie = rev.filter((x) => x.category === CAT_PAIE).reduce((a, x) => a + x.amount, 0);
+  const act = txs.filter(estActivite);
+  const benef = act.filter((x) => x.type === "revenu").reduce((a, x) => a + x.amount, 0) - act.filter((x) => x.type === "depense" && x.category !== CAT_PAIE).reduce((a, x) => a + x.amount, 0);
+  return tot - paie + Math.max(0, benef);
+}
+const dimeBaseMois = (cle) => dimeBaseDuMois(D().transactions.filter((x) => x.date.slice(0, 7) === cle));
+
+/* ============================================================
    MON ACTIVITÉ (étape J3 du chantier Finance, voir CHANTIER-FINANCE.md)
    Accordéon « finSecActivite », visible seulement s'il existe un endroit « Activité ». Tout est affiché à part du personnel :
    entrées, sorties, bénéfice du mois (entrées − sorties, SANS « Je me paie »), ce que je me suis payé, caisse (solde des endroits Activité),
@@ -723,6 +742,7 @@ function rendreActivite() {
     <div class="ledger-row"><span>${t("Entrées", "Money in")}</span><span class="num">${X.fmtNum(entrees)}</span></div>
     <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
     <div class="ledger-row"><span>${t("Ce que je me suis payé", "What I paid myself")}</span><span class="num">${X.fmtNum(paye)}</span></div>
+    ${dimeSur() === "benefice" ? `<div class="ledger-row"><span>${t("Dîme sur ce bénéfice", "Tithe on this profit")}</span><span class="num">${X.fmtNum(Math.round(Math.max(0, benef) * (D().settings.tithe || 0) / 100))}</span></div>` : ""}
     <p class="eyebrow" style="margin-top:12px;">${t("Dans la caisse", "In the till")}</p>
     ${cais.length > 1 ? cais.map((c) => `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num">${X.fmtNum(sol[c.id] || 0)}</span></div>`).join("") : ""}
     <div class="ledger-row"><span><b>${cais.length > 1 ? t("Total", "Total") : esc(cais[0].nom)}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>
@@ -1197,7 +1217,11 @@ function oubliSaisie() {
 function carteReglages() {
   return `<details class="card acc" id="budReglages"><summary><span class="acc-title">${t("Réglages du budget", "Budget settings")}</span><span class="acc-hint">${JOURS()[B.weekStart]}</span></summary>
     <div class="acc-body"><label class="field"><span>${t("Ma semaine commence le", "My week starts on")}</span><select id="budWsReg" class="text-input">${JOURS().map((j, i) => `<option value="${i}"${i === B.weekStart ? " selected" : ""}>${j}</option>`).join("")}</select></label>
-    <label class="bud-check"><input type="checkbox" id="budInv"${B.invitations !== false ? " checked" : ""}> ${t("Me proposer de préparer mon budget (début de semaine, fin de mois)", "Remind me to prepare my budget (start of week, end of month)")}</label></div></details>`;
+    <label class="bud-check"><input type="checkbox" id="budInv"${B.invitations !== false ? " checked" : ""}> ${t("Me proposer de préparer mon budget (début de semaine, fin de mois)", "Remind me to prepare my budget (start of week, end of month)")}</label>
+    ${aEndroitActivite() ? `<p class="eyebrow" style="margin-top:14px;">${t("Ma dîme et mon activité", "My tithe and my business")}</p>
+    <label class="bud-check"><input type="radio" name="dimeSur" value="verse"${dimeSur() === "verse" ? " checked" : ""}> ${t("Sur ce que je me verse", "On what I pay myself")}</label>
+    <label class="bud-check"><input type="radio" name="dimeSur" value="benefice"${dimeSur() === "benefice" ? " checked" : ""}> ${t("Sur le bénéfice de mon activité", "On my business profit")}</label>
+    <p class="settings-hint">${dimeSur() === "verse" ? t("Ta dîme se calcule sur tes revenus personnels, y compris ce que tu te paies avec « Je me paie ». Le bénéfice de l'activité n'est pas compté en plus.", "Your tithe is calculated on your personal income, including what you pay yourself with “Pay myself”. The business profit is not counted on top.") : t("Ta dîme se calcule sur tes autres revenus personnels, plus le bénéfice du mois de ton activité (jamais en dessous de zéro). Ce que tu te paies n'est alors pas compté une deuxième fois.", "Your tithe is calculated on your other personal income, plus the month's business profit (never below zero). What you pay yourself is then not counted twice.")}</p>` : ""}</div></details>`;
 }
 export function rendreFinance() {
   const wsem = document.getElementById("budSemaineWrap"), wm = document.getElementById("budMoisWrap"), wp = document.getElementById("budProjetsWrap"), wr = document.getElementById("budReglagesWrap");
@@ -1232,6 +1256,7 @@ export function rendreFinance() {
     B.projets = B.projets.filter((x) => x.id !== p.id); sauver();
   }));
   const ws = document.getElementById("budWsReg"); if (ws) ws.addEventListener("change", () => { B.weekStart = Number(ws.value); sauver(); });
+  w.querySelectorAll('[name="dimeSur"]').forEach((r) => r.addEventListener("change", () => { if (!r.checked) return; B.activite = { ...(B.activite || {}), dimeSur: r.value === "benefice" ? "benefice" : "verse" }; sauver(); }));
   const inv = document.getElementById("budInv"); if (inv) inv.addEventListener("change", () => { B.invitations = inv.checked; sauver(); });
 }
 export function rendreAccueil() {
@@ -1300,7 +1325,8 @@ export function apresRevenu(tx) {
   const s = D().settings, cle = tx.date.slice(0, 7), recu = revenusRecus(cle);
   const lignes = [["Dîme", t("Dîme", "Tithe"), s.tithe], ["Épargne", t("Épargne", "Savings"), s.savings]].map(([cat, nom, pc]) => {
     if (!pc) return null;
-    const du = recu * pc / 100, deja = totalCat(cle, cat), pour = Math.round(tx.amount * pc / 100), reste = Math.round(du - deja);
+    if (cat === "Dîme" && tx.category === CAT_PAIE && aEndroitActivite() && dimeSur() === "benefice") return null;   // dîme sur le bénéfice : ce que je me paie n'est pas compté une 2e fois
+    const du = (cat === "Dîme" ? dimeBaseMois(cle) : recu) * pc / 100, deja = totalCat(cle, cat), pour = Math.round(tx.amount * pc / 100), reste = Math.round(du - deja);
     const montant = Math.min(pour, reste);
     return montant > 0 ? { cat, nom, pc, montant } : null;
   }).filter(Boolean);
