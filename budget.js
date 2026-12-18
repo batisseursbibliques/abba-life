@@ -875,6 +875,66 @@ function rendreParcours() {
 }
 
 /* ============================================================
+   TENDANCES — budget comparé au réel sur 6 mois + taux d'épargne (étape F du chantier Finance), dans l'accordéon « Budget »
+   Pour chaque poste de vie courante, un rond par mois : rouge = dépassé, vert = respecté, anneau = mois en cours (pas fini),
+   vide = pas de budget ce mois-là. « Ça revient » = poste dépassé au moins 2 fois sur ses 3 derniers mois jugés.
+   ============================================================ */
+/* Pure. mois = [{ cle, budget: { cat: prévu } | null, depense: { cat: dépensé }, complet }] du plus ancien au plus récent. */
+export function tendancesPostes(mois, cats) {
+  const lignes = [];
+  cats.forEach((cat) => {
+    const etats = mois.map((m) => {
+      if (!m.budget) return "aucun";
+      const prevu = m.budget[cat] || 0, reel = m.depense[cat] || 0;
+      if (reel > prevu) return "depasse";
+      if (prevu <= 0) return "aucun";
+      return m.complet ? "respecte" : "cours";
+    });
+    if (etats.every((e) => e === "aucun")) return;
+    const jug = etats.filter((e) => e === "depasse" || e === "respecte"), dern = jug.slice(-3);
+    const depasses = jug.filter((e) => e === "depasse").length, d3 = dern.filter((e) => e === "depasse").length;
+    lignes.push({ cat, etats, depasses, suivis: jug.length, revient: dern.length >= 2 && d3 >= 2 && d3 / dern.length >= 2 / 3 });
+  });
+  return lignes;
+}
+/* Pure : part des revenus mise de côté, en %, ou null sans revenu. */
+export const tauxEpargne = (revenus, epargne) => (revenus > 0 ? Math.max(0, Math.round((epargne || 0) / revenus * 100)) : null);
+function clesTendances() { const r = []; for (let k = C.moisDe(X.todayStr()), i = 0; i < 6; i++, k = C.moisPrecedent(k)) r.unshift(k); return r; }
+let tendCles = "";
+function chargerTendances() { const cles = clesTendances(), id = cles.join(","); if (id === tendCles) return; tendCles = id; charger(cles).then(() => rendreTendances()); }
+const moisCourt = (cle) => X.en ? X.monthNames[Number(cle.slice(5)) - 1].slice(0, 3) : ["jan", "fév", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc"][Number(cle.slice(5)) - 1];
+function rendreTendances() {
+  const wrap = document.getElementById("budTendancesWrap"); if (!wrap || !X) return;
+  chargerTendances();
+  const cles = clesTendances(), courant = C.moisDe(X.todayStr());
+  const mois = cles.map((cle) => {
+    const du = cle + "-01", au = cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0"), plan = B.mois[cle];
+    const tx = D().transactions.filter((x) => x.date >= du && x.date <= au);
+    const revenus = tx.filter((x) => x.type === "revenu" && !X.nonRevenu.includes(x.category)).reduce((a, x) => a + x.amount, 0);
+    const epargne = tx.filter((x) => x.type === "depense" && x.category === "Épargne").reduce((a, x) => a + x.amount, 0);
+    return { cle, budget: plan ? plan.lignes : null, depense: depensesVie(du, au).par, complet: cle < courant, revenus, epargne };
+  });
+  const taux = mois.map((m) => tauxEpargne(m.revenus, m.epargne)), actuel = taux[taux.length - 1];
+  const lignes = tendancesPostes(mois, lignesVie()), revient = lignes.filter((l) => l.revient);
+  const maxT = Math.max(20, ...taux.map((v) => v || 0));
+  const barres = mois.map((m, i) => `<div class="td-col"><small>${taux[i] === null ? "–" : taux[i] + " %"}</small><div class="td-bar" style="height:${taux[i] ? Math.max(3, Math.round(taux[i] / maxT * 56)) : 2}px;"></div><small>${esc(moisCourt(m.cle))}</small></div>`).join("");
+  const tete = `<div class="td-ligne td-tete"><span class="td-nom"></span><span class="td-pts">${mois.map((m) => `<span>${esc(moisCourt(m.cle))}</span>`).join("")}</span></div>`;
+  const rows = lignes.map((l) => `<div class="td-ligne"><span class="td-nom">${esc(catNom(l.cat))}${l.revient ? `<small class="td-rev">${t("dépassé ", "over ")}${l.depasses}${t(" mois sur ", " months of ")}${l.suivis}</small>` : ""}</span><span class="td-pts">${l.etats.map((e) => `<span class="td-pt td-${e}"></span>`).join("")}</span></div>`).join("");
+  const alerte = !lignes.length ? `<p class="settings-hint">${t("Prépare ton budget chaque mois : les tendances apparaîtront ici, poste par poste.", "Prepare your budget every month: the trends will appear here, item by item.")}</p>`
+    : revient.length ? `<div class="plan-bande plan-alerte"><p>⚠ ${t("Ça revient : ", "It keeps happening: ")}<b>${revient.map((l) => esc(catNom(l.cat))).join(", ")}</b>. ${t("Ce poste dépasse presque chaque mois : augmente son budget si c'est réaliste, ou ajuste tes habitudes.", "This item goes over almost every month: raise its budget if realistic, or adjust your habits.")}</p></div>`
+    : `<div class="plan-bande"><p>${t("Aucun poste ne dérape de façon répétée. Continue !", "No item keeps going over. Keep it up!")}</p></div>`;
+  wrap.innerHTML = `<section class="vue-bloc vue-tend"><h3 class="vue-titre">${t("Tendances", "Trends")}<small>${t("6 derniers mois", "last 6 months")}</small></h3><div class="vue-corps">
+    <p class="eyebrow">${t("Mon taux d'épargne", "My savings rate")}</p>
+    <p class="plan-total">${actuel === null ? "–" : actuel + " %"}<small>${actuel === null ? t("aucun revenu reçu ce mois-ci", "no income received this month") : t("de mes revenus de ce mois mis de côté", "of this month's income set aside")}</small></p>
+    <div class="td-barres">${barres}</div>
+    <p class="settings-hint" style="margin-bottom:12px;">${t("Ta répartition prévoit ", "Your split plans ")}${esc(String(D().settings.savings))} %.</p>
+    <p class="eyebrow">${t("Prévu et dépensé, poste par poste", "Planned and spent, item by item")}</p>
+    ${alerte}
+    ${lignes.length ? `${tete}${rows}<p class="settings-hint td-legende"><span class="td-pt td-depasse"></span> ${t("dépassé", "over")} <span class="td-pt td-respecte"></span> ${t("respecté", "kept")} <span class="td-pt td-cours"></span> ${t("mois en cours", "current month")} <span class="td-pt td-aucun"></span> ${t("pas de budget", "no budget")}</p>` : ""}
+    </div></section>`;
+}
+
+/* ============================================================
    AFFICHAGE : cartes de l'onglet Finance
    ============================================================ */
 function carteSemaine() {
@@ -952,6 +1012,7 @@ export function rendreFinance() {
   try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
   try { rendreValeur(); } catch (err) { console.error("Valeur nette :", err); }
   try { rendreParcours(); } catch (err) { console.error("Où j'en suis :", err); }
+  try { rendreTendances(); } catch (err) { console.error("Tendances :", err); }
   try { rendrePlanDettes(); } catch (err) { console.error("Plan de dettes :", err); }
   const rs = document.getElementById("finProjetsSum");
   if (rs) {

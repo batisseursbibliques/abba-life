@@ -1303,6 +1303,24 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .vue-valeur{border-color:var(--navy);box-shadow:0 8px 20px rgba(26,62,158,.22);margin-top:20px;}
 .vue-valeur .vue-titre{background:var(--navy);}
 .vue-parcours .vue-titre{background:var(--sage);}
+.vue-tend .vue-titre{background:var(--ink-soft);}
+.td-barres{display:flex;gap:6px;align-items:flex-end;margin:6px 0 4px;}
+.td-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;}
+.td-col small{font-size:11px;color:var(--ink-soft);}
+.td-bar{width:60%;background:var(--sage);border-radius:4px 4px 0 0;}
+.td-ligne{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line);font-size:14px;}
+.td-tete{border-top:0;padding:0 0 2px;font-size:10px;color:var(--ink-soft);}
+.td-nom{flex:1;min-width:0;display:flex;flex-direction:column;}
+.td-rev{font-size:12px;color:var(--brick);}
+.td-pts{display:flex;gap:3px;}
+.td-tete .td-pts span{width:22px;text-align:center;overflow:hidden;}
+.td-pt{width:22px;height:18px;border-radius:9px;display:inline-block;box-sizing:border-box;vertical-align:middle;}
+.td-depasse{background:var(--brick);}
+.td-respecte{background:var(--sage);}
+.td-cours{border:2px solid var(--sage);}
+.td-aucun{border:1px dashed var(--line);}
+.td-legende{margin-top:8px;line-height:2;}
+.td-legende .td-pt{width:14px;height:12px;margin-left:6px;}
 .pc-liste{margin-top:12px;}
 .pc-etape{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px dashed var(--line);font-size:14px;color:var(--ink-soft);}
 .pc-pastille{flex:0 0 22px;height:22px;border-radius:50%;text-align:center;font-size:12px;line-height:22px;background:var(--line);color:var(--ink-soft);}
