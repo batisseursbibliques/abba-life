@@ -307,8 +307,12 @@
                   </select>
                   <input type="number" id="posteValeur" class="text-input" placeholder="Ex. 25000" min="0" required style="flex:1;">
                 </div>
+                <select id="posteMode" class="text-input" aria-label="Quand la payes-tu ?">
+                  <option value="mois">Je la paie pendant le mois</option>
+                  <option value="suivant">Je la paie le mois suivant (loyer de décembre payé le 5 janvier)</option>
+                </select>
                 <div style="display:flex;gap:8px;">
-                  <input type="number" id="posteJour" class="text-input" placeholder="À payer avant le… (jour, facultatif)" min="1" max="31" style="flex:1;">
+                  <input type="number" id="posteJour" class="text-input" placeholder="Jour du paiement (ex. 5)" min="1" max="31" style="flex:1;">
                   <select id="posteCat" class="text-input" style="flex:1;" aria-label="Catégorie de la dépense"></select>
                 </div>
                 <button class="btn-primary" type="submit">Ajouter cette charge</button>

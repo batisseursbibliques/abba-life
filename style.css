@@ -1180,3 +1180,21 @@ html[data-espace] .fin-sec .acc-body details.card.acc{background:transparent;box
 .fin-alerte{margin:8px 0;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;background:#fbefd6;color:#8a5a12;}
 .fin-alerte.rouge{background:#f6dcd6;color:var(--brick);}
 .dictee-md-titre{flex:1;font-weight:600;}
+
+/* Charges fixes : états calmes, retard, confirmation, modification */
+.poste-dot.attente{background:#8a93a8;}
+.poste-dot.neutre{background:#6f8fb3;}
+.poste-track-phrase.attente{color:#5f6a82;}
+.poste-track-phrase.neutre{color:#3f6590;}
+.poste-track-phrase.vert{color:var(--sage);}
+.poste-solde-btn{width:100%;margin-top:8px;}
+.poste-confirm{margin-top:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--paper,#fffdf6);}
+.poste-confirm p{margin:0 0 8px;font-size:13.5px;overflow-wrap:anywhere;}
+.poste-confirm-btns,.poste-convenu{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.poste-confirm-btns button{flex:1 1 auto;}
+.poste-convenu{margin-top:8px;}
+.poste-convenu .text-input{flex:1 1 140px;min-width:0;}
+.poste-row{flex-wrap:wrap;}
+.poste-edit{background:none;border:none;cursor:pointer;font-size:15px;padding:2px 4px;}
+.poste-edit-form{flex:1 0 100%;display:flex;flex-direction:column;gap:8px;margin-top:8px;}
+.poste-edit-form[hidden],.poste-confirm[hidden],.poste-convenu[hidden]{display:none;}

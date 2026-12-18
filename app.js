@@ -1331,10 +1331,11 @@ function setupPostesSettings() {
     const valeur = Number(document.getElementById("posteValeur").value);
     if (!nom || !valeur || valeur <= 0) return;
     const jour = Math.round(Number(document.getElementById("posteJour").value) || 0);
-    const categorie = selCat.value;
+    const categorie = selCat.value, paiement = document.getElementById("posteMode").value;
     if (!DATA.settings.postes) DATA.settings.postes = [];
-    const p = { id: "poste_" + Date.now(), nom, type, valeur };
-    if (jour >= 1 && jour <= 31) p.jour = jour;
+    const nowD = new Date();
+    const p = { id: "poste_" + Date.now(), nom, type, valeur, paiement, debut: moisKey(nowD.getFullYear(), nowD.getMonth()) };
+    if (jour >= 1 && jour <= 31) p.jour = jour; else if (paiement === "suivant") p.jour = 5;
     if (categorie) p.categorie = categorie;
     DATA.settings.postes.push(p);
     saveSettingsData();
@@ -1352,10 +1353,30 @@ function renderPostesSettingsList() {
     const row = document.createElement("div");
     row.className = "poste-row";
     const valLabel = p.type === "fixe" ? `${fmtNum(p.valeur)} ${DATA.settings.currency}/mois` : `${p.valeur}% des revenus`;
+    const quand = p.paiement === "suivant" ? ` · payé le ${p.jour || 5} du mois suivant` : p.jour ? ` · avant le ${p.jour}` : "";
     row.innerHTML = `
-      <div class="poste-row-body"><strong>${escapeAttr(p.nom)}</strong> — ${valLabel}${p.jour ? " · " + (EN_ ? "by the " : "avant le ") + p.jour : ""}</div>
+      <div class="poste-row-body"><strong>${escapeAttr(p.nom)}</strong> — ${valLabel}${quand}</div>
+      <button type="button" class="poste-edit" title="Modifier" aria-label="Modifier">✏️</button>
       <button type="button" class="poste-del" title="Supprimer">🗑</button>
+      <div class="poste-edit-form" hidden>
+        <label class="field"><span>Je la paie</span><select class="text-input pe-mode"><option value="mois">Pendant le mois</option><option value="suivant">Le mois suivant (ex. loyer de décembre payé le 5 janvier)</option></select></label>
+        <label class="field"><span>Jour du paiement (facultatif)</span><input type="number" class="text-input pe-jour" min="1" max="31" value="${p.jour || ""}"></label>
+        <label class="field"><span>Catégorie de la dépense</span><select class="text-input pe-cat"></select></label>
+        <button type="button" class="btn-primary pe-ok">Enregistrer</button>
+      </div>
     `;
+    row.querySelector(".pe-mode").value = p.paiement === "suivant" ? "suivant" : "mois";
+    row.querySelector(".pe-cat").innerHTML = `<option value="">Automatique</option>` + EXPENSE_CATEGORIES.filter((c) => !CATS_NON_CHARGE.includes(c)).map((c) => `<option value="${escapeAttr(c)}"${c === p.categorie ? " selected" : ""}>${escapeAttr(c)}</option>`).join("");
+    row.querySelector(".poste-edit").addEventListener("click", () => { const f = row.querySelector(".poste-edit-form"); f.hidden = !f.hidden; });
+    row.querySelector(".pe-ok").addEventListener("click", () => {
+      p.paiement = row.querySelector(".pe-mode").value;
+      const j = Math.round(Number(row.querySelector(".pe-jour").value) || 0);
+      if (j >= 1 && j <= 31) p.jour = j; else delete p.jour;
+      if (p.paiement === "suivant" && !p.jour) p.jour = 5;
+      const c = row.querySelector(".pe-cat").value; if (c) p.categorie = c; else delete p.categorie;
+      if (!p.debut) { const i = debutPoste(p); p.debut = moisKey(Math.floor(i / 12), i % 12); }
+      saveSettingsData(); renderPostesSettingsList(); renderFinancePanel(); renderDashboard();
+    });
     row.querySelector(".poste-del").addEventListener("click", () => {
       if (!confirm(`Supprimer la charge "${p.nom}" ?`)) return;
       DATA.settings.postes = DATA.settings.postes.filter(x => x.id !== p.id);
@@ -1368,35 +1389,86 @@ function renderPostesSettingsList() {
 }
 
 /* ============================================================
-   SUIVI DES POSTES (Finance) — dû ce mois-ci vs mis de côté, avec voyant
+   CHARGES FIXES — le voyant travaille PENDANT le mois auquel la charge se rapporte (loyer de décembre = payé le 5 janvier),
+   puis devient calme : « à payer avant le… », « en attente de règlement », « convenu pour le… ». Jamais de rouge qui crie.
+   Le retard se reporte d'un mois à l'autre ; chaque paiement règle d'abord le plus ancien.
    ============================================================ */
-function daysInMonth(year, month) { return new Date(year, month + 1, 0).getDate(); }
+const moisKey = (y, m) => `${y}-${String(m + 1).padStart(2, "0")}`;
+function debutPoste(p) {   // index du mois de création (y*12+m)
+  if (p.debut) { const [y, m] = p.debut.split("-").map(Number); return y * 12 + (m - 1); }
+  const ts = Number(String(p.id).replace(/\D/g, "")), d = ts > 1e12 ? new Date(ts) : new Date();
+  return d.getFullYear() * 12 + d.getMonth();
+}
+const CHARGES_DEMANDES = new Set();
+function chargerMoisCharges(cles) {   // charge en arrière-plan les mois passés nécessaires au calcul du retard
+  const manque = cles.filter((k) => !LOADED_MONTHS.has(k) && !CHARGES_DEMANDES.has(k));
+  if (!manque.length || !CURRENT_USER) return;
+  manque.forEach((k) => CHARGES_DEMANDES.add(k));
+  Promise.all(manque.map((k) => ensureMonthLoaded(k))).then(() => { renderFinancePanel(); renderDashboard(); });
+}
+function dateEcheance(p, k) {   // date limite de paiement de la charge du mois k
+  const suivant = p.paiement === "suivant", ky = suivant ? k + 1 : k, yy = Math.floor(ky / 12), mm = ky % 12;
+  return new Date(yy, mm, Math.min(daysInMonth(yy, mm), Math.max(1, Number(p.jour) || (suivant ? 5 : 31))));
+}
+const jolieDate = (d) => `${d.getDate()} ${MONTHS_FR[d.getMonth()]}`;
 
-/* État de chaque charge fixe pour un mois : dû, payé (vrais mouvements liés à la charge), mis de côté (intention, sans mouvement) */
 function etatPostes(year, month, revenus) {
-  const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
-  const bucket = MONTHS_CACHE[monthKey] || {};
-  const reserves = bucket.reserves || {}, txs = bucket.transactions || [];
-  const now = new Date(), nowIdx = now.getFullYear() * 12 + now.getMonth(), idx = year * 12 + month;
+  const now = new Date(), nowIdx = now.getFullYear() * 12 + now.getMonth(), idx = year * 12 + month, courant = idx === nowIdx;
+  const aujourd = new Date(now.getFullYear(), now.getMonth(), now.getDate()), jours = (d) => Math.round((d - aujourd) / 864e5);
   const dim = daysInMonth(year, month), today = now.getDate();
   return (DATA.settings.postes || []).map((p) => {
-    const due = Math.round(p.type === "fixe" ? p.valeur : revenus * (p.valeur / 100));
-    const paye = txs.filter((t) => t.poste === p.id).reduce((a, t) => a + (t.amount || 0), 0);
-    const cote = reserves[p.id] || 0;
-    const limite = Math.min(dim, Math.max(1, Number(p.jour) || dim));
-    const couvert = paye + cote, reste = Math.max(0, due - couvert);
-    const jl = limite - today;
-    let statut = "vert";
-    if (due > 0 && paye < due && reste > 0) {
-      if (idx < nowIdx) statut = "rouge";
-      else if (idx === nowIdx) {
-        const attendu = due * Math.min(1, today / limite);
-        if (jl < 0 || couvert < attendu * 0.5) statut = "rouge";
-        else if (couvert < attendu) statut = "orange";
-        if (jl <= 1) statut = "rouge"; else if (jl <= 3 && statut === "vert") statut = "orange";
-      }
+    const suivant = p.paiement === "suivant";
+    const bk = (k) => MONTHS_CACHE[moisKey(Math.floor(k / 12), k % 12)] || {};
+    const dueOf = (k) => Math.round(p.type === "fixe" ? p.valeur : (k === idx ? revenus : monthTotals(Math.floor(k / 12), k % 12).revenus) * (p.valeur / 100));
+    const payeIn = (k) => (bk(k).transactions || []).filter((t) => t.poste === p.id).reduce((a, t) => a + (t.amount || 0), 0);
+    const coteIn = (k) => (bk(k).reserves || {})[p.id] || 0;
+    const base = { p, due: dueOf(idx), paye: payeIn(idx), cote: coteIn(idx), courant, suivant, retard: 0, retardReste: 0, curReste: 0, total: 0, statut: "vert", cles: [], phase: "" };
+    if (!courant) return base;
+
+    const debut = Math.max(debutPoste(p), nowIdx - 11), ks = [];
+    for (let k = debut; k <= nowIdx; k++) ks.push(k);
+    const cles = ks.map((k) => moisKey(Math.floor(k / 12), k % 12));
+    chargerMoisCharges(cles);
+    let restePaye = ks.reduce((a, k) => a + payeIn(k), 0);
+    const R = ks.reduce((a, k) => a + coteIn(k), 0), rk = {};
+    ks.forEach((k) => { const d = dueOf(k), pay = Math.min(restePaye, d); rk[k] = d - pay; restePaye -= pay; });   // le plus ancien d'abord
+    const arrKs = ks.filter((k) => k < nowIdx && rk[k] > 0), arrearsRem = arrKs.reduce((a, k) => a + rk[k], 0), curRem = rk[nowIdx];
+    const retardReste = Math.max(0, arrearsRem - R), potCur = Math.max(0, R - arrearsRem), curReste = Math.max(0, curRem - potCur);
+    const dueM = base.due, limiteJour = suivant ? dim : Math.min(dim, Math.max(1, Number(p.jour) || dim)), jl = limiteJour - today;
+
+    // 1) préparation du mois en cours
+    let curStatut = "vert";
+    if (curRem > 0 && curReste > 0) {
+      const attendu = dueM * Math.min(1, today / limiteJour), couvert = (dueM - curRem) + potCur;
+      if (!suivant && jl < 0) curStatut = "attente";
+      else { if (couvert < attendu * 0.5) curStatut = "rouge"; else if (couvert < attendu) curStatut = "orange"; if (jl <= 1) curStatut = "rouge"; else if (jl <= 3 && curStatut === "vert") curStatut = "orange"; }
+      if (retardReste > 0 && jl > 3 && curStatut !== "attente") curStatut = "vert";   // déjà un retard à traiter : pas de pression en plus
     }
-    return { p, due, paye, cote, limite, couvert, reste, statut, jl, courant: idx === nowIdx };
+    // 2) retard : calme ; seule une date proche (échéance ou date convenue) réveille le voyant
+    let phase = "", jlA = null, arrStatut = "vert", dlTxt = "";
+    if (arrearsRem > 0) {
+      const convenu = p.convenu ? parseDate(p.convenu) : null, dl = new Date(Math.min(...arrKs.map((k) => dateEcheance(p, k).getTime())));
+      if (retardReste === 0) phase = "pret";
+      else if (convenu && jours(convenu) >= 0) { phase = "convenu"; jlA = jours(convenu); dlTxt = jolieDate(convenu); }
+      else if (jours(dl) >= 0 && !convenu) { phase = "apayer"; jlA = jours(dl); dlTxt = jolieDate(dl); }
+      else phase = "attente";
+      if (phase === "apayer" || phase === "convenu") arrStatut = jlA <= 1 ? "rouge" : jlA <= 2 ? "orange" : "neutre";
+      else if (phase === "attente") arrStatut = "attente";
+    }
+    const total = arrearsRem + curRem, ordre = [curStatut, arrStatut];
+    let statut = total <= 0 ? "vert" : ordre.includes("rouge") ? "rouge" : ordre.includes("orange") ? "orange" : ordre.includes("attente") ? "attente" : ordre.includes("neutre") ? "neutre" : "vert";
+    const premier = arrKs.length ? arrKs[0] : null;
+    return { ...base, cles, retard: arrearsRem, retardReste, curRem, curReste, potCur, total, statut, phase, jlA, dlTxt, limiteJour, jl, curStatut, arrStatut,
+      payeCur: dueM - curRem, moisRetard: premier === null ? "" : MONTHS_FR[premier % 12], pot: R, nowIdx };
+  });
+}
+
+function consommerReserve(e, montant) {   // l'argent mis de côté sert à payer : on le retire de la réserve, du mois courant vers les plus anciens
+  let reste = montant;
+  [...e.cles].reverse().forEach((cle) => {
+    const b = MONTHS_CACHE[cle]; if (!b || !b.reserves || reste <= 0) return;
+    const prise = Math.min(reste, b.reserves[e.p.id] || 0); if (prise <= 0) return;
+    b.reserves[e.p.id] -= prise; reste -= prise; saveMonthData(cle);
   });
 }
 
@@ -1407,43 +1479,59 @@ function renderPostesTracking(year, month, revenus) {
   if (postes.length === 0) { card.style.display = "none"; return; }
   card.style.display = "";
   wrap.innerHTML = "";
-  const cur = DATA.settings.currency, monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const cur = DATA.settings.currency, monthKey = moisKey(year, month);
 
   etatPostes(year, month, revenus).forEach((e) => {
-    const { p, due, paye, cote, limite, reste, statut, courant } = e;
-    const pctP = due ? Math.min(100, Math.round(paye / due * 100)) : 0;
-    const pctC = due ? Math.min(100 - pctP, Math.round(cote / due * 100)) : 0;
-    const apayer = Math.max(0, due - paye);
-    let phrase;
-    if (due <= 0) phrase = "";
-    else if (paye >= due) phrase = "✅ Payé en entier.";
-    else if (reste <= 0) phrase = `✅ Tout est prêt : il reste ${fmtNum(apayer)} ${cur} à payer, déjà mis de côté.`;
-    else if (courant && e.jl < 0) phrase = `Échéance du ${limite} dépassée : il reste ${fmtNum(reste)} ${cur} à mettre de côté ou à payer.`;
-    else phrase = `Il reste ${fmtNum(reste)} ${cur} à mettre de côté` + (courant ? ` avant le ${limite}.` : ".");
+    const { p, due, paye, cote, courant, suivant } = e;
+    const pctP = due ? Math.min(100, Math.round((courant ? e.payeCur : paye) / due * 100)) : 0;
+    const pctC = due ? Math.min(100 - pctP, Math.round((courant ? e.potCur : cote) / due * 100)) : 0;
+    const quand = p.jour ? (suivant ? `à payer le ${p.jour} du mois suivant` : `avant le ${p.jour}`) : "fin du mois";
+    let lignes = "";
+    if (courant) {
+      if (e.curRem <= 0 && e.retard <= 0) lignes += `<p class="poste-track-phrase vert">✅ Payé en entier.</p>`;
+      else if (e.curRem > 0) {
+        lignes += e.curReste <= 0 ? `<p class="poste-track-phrase vert">✅ Ce mois-ci : tout est prêt, il reste ${fmtNum(e.curRem)} ${cur} à payer, déjà mis de côté.</p>`
+          : e.curStatut === "attente" ? `<p class="poste-track-phrase attente">Ce mois-ci : en attente de règlement, il reste ${fmtNum(e.curReste)} ${cur}.</p>`
+          : `<p class="poste-track-phrase ${e.curStatut === "vert" ? "neutre" : e.curStatut}">Ce mois-ci : il reste ${fmtNum(e.curReste)} ${cur} à mettre de côté ${suivant ? "avant la fin du mois" : "avant le " + e.limiteJour}.</p>`;
+      }
+      if (e.retard > 0) {
+        const lib = e.phase === "pret" ? `Mois précédent (${e.moisRetard}) : ${fmtNum(e.retard)} ${cur} à payer, déjà mis de côté.`
+          : e.phase === "apayer" ? `Mois précédent (${e.moisRetard}) : ${fmtNum(e.retard)} ${cur} à payer avant le ${e.dlTxt}.`
+          : e.phase === "convenu" ? `Mois précédent (${e.moisRetard}) : ${fmtNum(e.retard)} ${cur}, convenu pour le ${e.dlTxt}.`
+          : `Mois précédent (${e.moisRetard}) : ${fmtNum(e.retard)} ${cur} en attente de règlement.`;
+        lignes += `<p class="poste-track-phrase ${e.arrStatut}">${lib}</p>`;
+      }
+    } else lignes = `<p class="poste-track-phrase">${paye >= due ? "✅ Payé" : paye + cote >= due ? "Couvert" : "Non soldé ce mois-là"}</p>`;
+    const reste = courant ? e.total : Math.max(0, due - paye);
     const row = document.createElement("div");
     row.className = "poste-track";
     row.innerHTML = `
       <div class="poste-track-head">
-        <span class="poste-dot ${statut}"></span>
+        <span class="poste-dot ${e.statut}"></span>
         <span class="poste-track-title">${escapeAttr(p.nom)}</span>
-        <span class="poste-track-date">${p.jour ? "avant le " + p.jour : "fin du mois"}</span>
+        <span class="poste-track-date">${quand}</span>
       </div>
       <div class="poste-bar" role="img" aria-label="Payé et mis de côté"><span class="pb-paye" style="width:${pctP}%"></span><span class="pb-cote" style="width:${pctC}%"></span></div>
-      <p class="poste-track-nums">Dû ${fmtNum(due)} · payé ${fmtNum(paye)} · de côté ${fmtNum(cote)} ${cur}</p>
-      <p class="poste-track-phrase ${statut}">${phrase}</p>
-      ${courant && paye < due ? `<div class="poste-track-form">
+      <p class="poste-track-nums">Dû ce mois ${fmtNum(due)} · payé ${fmtNum(courant ? e.payeCur : paye)} · de côté ${fmtNum(courant ? e.pot : cote)} ${cur}</p>
+      ${lignes}
+      ${courant && reste > 0 ? `<div class="poste-track-form">
         <input type="number" inputmode="numeric" class="text-input poste-add-input" placeholder="Montant" min="0">
         <button type="button" class="btn-secondary poste-cote-btn">Mettre de côté</button>
-        <button type="button" class="btn-primary poste-paye-btn">J'ai payé</button>
+        <button type="button" class="btn-secondary poste-paye-btn">J'ai payé</button>
+      </div>
+      ${e.pot > 0 ? `<div class="poste-track-liens"><label class="poste-reserve"><input type="checkbox" class="poste-prend" checked> En prenant sur ma réserve (${fmtNum(e.pot)})</label></div>` : ""}
+      <button type="button" class="btn-primary poste-solde-btn">Tout est payé (${fmtNum(reste)} ${cur})</button>
+      <div class="poste-confirm" hidden>
+        <p>Tu confirmes avoir soldé <strong>${escapeAttr(p.nom)}</strong> ? Solde : <strong>${fmtNum(reste)} ${cur}</strong>.<br><span class="small">Le paiement sera enregistré dans Mouvements.</span></p>
+        <div class="poste-confirm-btns"><button type="button" class="btn-primary poste-oui">Oui, c'est payé</button><button type="button" class="btn-secondary poste-non">Annuler</button></div>
       </div>
       <div class="poste-track-liens">
-        <button type="button" class="link-btn poste-tout-btn">Payer tout le reste (${fmtNum(apayer)})</button>
-        ${cote > 0 ? `<label class="poste-reserve"><input type="checkbox" class="poste-prend" checked> En prenant sur ma réserve</label>` : ""}
-      </div>` : ""}
+        ${e.retard > 0 ? `<button type="button" class="link-btn poste-convenu-btn">${p.convenu ? "Changer la date convenue" : "Date convenue avec le créancier"}</button>` : ""}
+      </div>
+      <div class="poste-convenu" hidden><input type="date" class="text-input poste-convenu-date" value="${escapeAttr(p.convenu || "")}"><button type="button" class="btn-secondary poste-convenu-ok">Enregistrer</button>${p.convenu ? `<button type="button" class="link-btn poste-convenu-non">Retirer</button>` : ""}</div>` : ""}
     `;
-    if (courant && paye < due) {
-      const input = row.querySelector(".poste-add-input");
-      const lire = () => Math.round(Number(input.value) || 0);
+    if (courant && reste > 0) {
+      const input = row.querySelector(".poste-add-input"), lire = () => Math.round(Number(input.value) || 0);
       const rafraichir = () => { renderFinancePanel(); renderDashboard(); renderHistorique(); };
       row.querySelector(".poste-cote-btn").addEventListener("click", async () => {
         const amount = lire(); if (amount <= 0) return;
@@ -1451,40 +1539,53 @@ function renderPostesTracking(year, month, revenus) {
         if (!MONTHS_CACHE[monthKey]) MONTHS_CACHE[monthKey] = emptyMonthBucket();
         if (!MONTHS_CACHE[monthKey].reserves) MONTHS_CACHE[monthKey].reserves = {};
         MONTHS_CACHE[monthKey].reserves[p.id] = (MONTHS_CACHE[monthKey].reserves[p.id] || 0) + amount;
-        saveMonthData(monthKey);
-        rafraichir();
+        saveMonthData(monthKey); rafraichir();
       });
-      const payer = async (amount) => {
+      const payer = async (amount, prendre) => {
         if (amount <= 0) return;
         await ensureMonthLoaded(monthKey);
         if (!MONTHS_CACHE[monthKey]) MONTHS_CACHE[monthKey] = emptyMonthBucket();
-        const b = MONTHS_CACHE[monthKey];
-        const prend = row.querySelector(".poste-prend");
-        if (prend && prend.checked) {   // l'argent mis de côté sert à payer : il sort de la réserve
-          if (!b.reserves) b.reserves = {};
-          b.reserves[p.id] = Math.max(0, (b.reserves[p.id] || 0) - amount);
-        }
+        if (prendre) consommerReserve(e, amount);
         await enregistrerTx({ id: newTxId(), type: "depense", category: posteCat(p), date: todayStr(), note: p.nom, amount, poste: p.id });
         rafraichir();
       };
-      row.querySelector(".poste-paye-btn").addEventListener("click", () => payer(lire()));
-      row.querySelector(".poste-tout-btn").addEventListener("click", () => payer(apayer));
+      const prendCoche = () => { const c = row.querySelector(".poste-prend"); return !!(c && c.checked); };
+      row.querySelector(".poste-paye-btn").addEventListener("click", () => payer(lire(), prendCoche()));
+      const conf = row.querySelector(".poste-confirm");
+      row.querySelector(".poste-solde-btn").addEventListener("click", () => { conf.hidden = false; });
+      row.querySelector(".poste-non").addEventListener("click", () => { conf.hidden = true; });
+      row.querySelector(".poste-oui").addEventListener("click", async () => {
+        if (p.convenu) { p.convenu = ""; saveSettingsData(); }
+        await payer(reste, prendCoche());
+      });
+      const bc = row.querySelector(".poste-convenu-btn"), zc = row.querySelector(".poste-convenu");
+      if (bc) {
+        bc.addEventListener("click", () => { zc.hidden = !zc.hidden; });
+        row.querySelector(".poste-convenu-ok").addEventListener("click", () => {
+          const v = row.querySelector(".poste-convenu-date").value; if (!v) return;
+          p.convenu = v; saveSettingsData(); rafraichir();
+        });
+        const non = row.querySelector(".poste-convenu-non");
+        if (non) non.addEventListener("click", () => { p.convenu = ""; saveSettingsData(); rafraichir(); });
+      }
     }
     wrap.appendChild(row);
   });
 }
 
-/* Accueil : une seule ligne d'alerte, pour la charge fixe la plus urgente */
+/* Accueil : une seule ligne, calme, pour la charge dont la date approche ; jamais pour un retard « en attente » */
 function renderChargesAlerte() {
   const el = document.getElementById("chargesAlerte"); if (!el) return;
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
   const { revenus } = monthTotals(y, m);
-  const mal = etatPostes(y, m, revenus).filter((e) => e.statut !== "vert" && e.reste > 0)
+  const mal = etatPostes(y, m, revenus).filter((e) => e.statut === "rouge" || e.statut === "orange")
     .sort((a, b) => (a.statut === "rouge" ? 0 : 1) - (b.statut === "rouge" ? 0 : 1));
   if (!mal.length) { el.hidden = true; return; }
   const e = mal[0], cur = DATA.settings.currency;
+  const fenetre = (e.phase === "apayer" || e.phase === "convenu") && (e.arrStatut === "rouge" || e.arrStatut === "orange");
+  const texte = fenetre ? `${fmtNum(e.retardReste)} ${cur} à payer avant le ${e.dlTxt}` : `il reste ${fmtNum(e.curReste)} ${cur} à mettre de côté ${e.suivant ? "avant la fin du mois" : "avant le " + e.limiteJour}`;
   el.className = "fin-alerte " + e.statut;
-  el.textContent = `${e.statut === "rouge" ? "⚠" : "•"} ${e.p.nom} : ` + (e.jl < 0 ? `échéance du ${e.limite} dépassée, il reste ${fmtNum(e.reste)} ${cur}` : `il reste ${fmtNum(e.reste)} ${cur} à mettre de côté avant le ${e.limite}`) + (mal.length > 1 ? ` (+${mal.length - 1} autre${mal.length > 2 ? "s" : ""})` : "");
+  el.textContent = `${e.statut === "rouge" ? "⚠" : "•"} ${e.p.nom} : ${texte}` + (mal.length > 1 ? ` (+${mal.length - 1} autre${mal.length > 2 ? "s" : ""})` : "");
   el.hidden = false;
 }
 
