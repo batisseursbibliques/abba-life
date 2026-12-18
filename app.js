@@ -1756,10 +1756,15 @@ function setupTxModal() {
     });
   });
 
+  document.getElementById("txCategory").addEventListener("change", majTxProjet);
+  document.getElementById("txProjet").addEventListener("change", () => { document.getElementById("txProjetNouveau").hidden = document.getElementById("txProjet").value !== "nouveau"; });
   document.getElementById("txForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const amount = parseFloat(document.getElementById("txAmount").value);
     if (!amount || amount <= 0) return;
+    const sensProjet = txProjetActif(), choix = document.getElementById("txProjet").value;
+    const nomNouveau = document.getElementById("txProjetNom").value.trim();
+    if (sensProjet === "depot" && choix === "nouveau" && !nomNouveau) { document.getElementById("txProjetNom").focus(); return; }
     const tx = {
       id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
       type: txType,
@@ -1768,6 +1773,12 @@ function setupTxModal() {
       note: document.getElementById("txNote").value.trim(),
       amount,
     };
+    if (sensProjet) {   // la barre du projet avance (épargne) ou recule (retrait)
+      const proj = projetsListe().find((p) => "id:" + p.id === choix);
+      if (!tx.note && (proj || nomNouveau)) tx.note = (sensProjet === "depot" ? "Épargne · " : "Retrait · ") + (proj ? proj.nom : nomNouveau);
+      if (proj) appliquerProjets([{ type: "ajout", id: proj.id, montant: (sensProjet === "depot" ? 1 : -1) * Math.round(amount) }]);
+      else if (sensProjet === "depot" && choix === "nouveau") appliquerProjets([{ type: "nouveau", nom: nomNouveau, cible: Math.round(Number(document.getElementById("txProjetCible").value) || 0), deja: Math.round(amount) }]);
+    }
     const mk = monthKeyOf(tx.date);
     await ensureMonthLoaded(mk); // au cas où on ajoute une transaction pour un mois pas encore en cache
     if (!MONTHS_CACHE[mk]) MONTHS_CACHE[mk] = emptyMonthBucket();
@@ -1955,8 +1966,27 @@ function setupDictee() {
 
 function fillCategorySelect() {
   const sel = document.getElementById("txCategory");
-  const cats = txType === "revenu" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const cats = txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES;
   sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join("");
+  majTxProjet();
+}
+/* Épargne ou retrait d'épargne saisi à la main : on peut choisir le projet touché */
+function txProjetActif() {
+  const c = document.getElementById("txCategory").value;
+  return (txType === "depense" && c === "Épargne") ? "depot" : (txType === "revenu" && c === "Retrait d'épargne") ? "retrait" : "";
+}
+function majTxProjet() {
+  const sens = txProjetActif(), wrap = document.getElementById("txProjetWrap"), sel = document.getElementById("txProjet");
+  wrap.hidden = !sens;
+  if (!sens) return;
+  const garde = sel.value;
+  document.getElementById("txProjetLabel").textContent = sens === "depot" ? "Projet d'épargne concerné" : "Projet dont on retire";
+  const opts = [`<option value="aucun">${sens === "depot" ? "Épargne sans projet" : "Retrait de l'épargne en général"}</option>`];
+  projetsListe().forEach((p) => opts.push(`<option value="id:${escapeAttr(p.id)}">${escapeAttr(p.nom)}</option>`));
+  if (sens === "depot") opts.push(`<option value="nouveau">➕ Créer un nouveau projet…</option>`);
+  sel.innerHTML = opts.join("");
+  if ([...sel.options].some((o) => o.value === garde)) sel.value = garde;
+  document.getElementById("txProjetNouveau").hidden = sel.value !== "nouveau";
 }
 function openTxModal() {
   txType = "revenu";
@@ -1964,6 +1994,7 @@ function openTxModal() {
   fillCategorySelect();
   document.getElementById("txForm").reset();
   document.getElementById("txDate").value = todayStr();
+  document.getElementById("txProjet").innerHTML = "";
   fillCategorySelect();
   document.getElementById("txModalOverlay").classList.add("open");
 }

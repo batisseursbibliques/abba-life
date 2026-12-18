@@ -618,6 +618,17 @@
         <select id="txCategory"></select>
       </label>
 
+      <div id="txProjetWrap" hidden>
+        <label class="field">
+          <span id="txProjetLabel">Projet d'épargne</span>
+          <select id="txProjet"></select>
+        </label>
+        <div id="txProjetNouveau" hidden>
+          <label class="field"><span>Nom du nouveau projet</span><input type="text" id="txProjetNom" maxlength="60" placeholder="Ex. Rentrée scolaire"></label>
+          <label class="field"><span>Objectif à atteindre (facultatif)</span><input type="number" id="txProjetCible" min="0" inputmode="numeric"></label>
+        </div>
+      </div>
+
       <label class="field">
         <span>Date</span>
         <input type="date" id="txDate" required>
