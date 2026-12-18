@@ -34,7 +34,7 @@ L'onglet Finance a été en désordre (« pêle-mêle ») puis a été rangé en
 | # | Accordéon | Id | Contenu | Statut |
 |---|-----------|----|---------|--------|
 | 1 | **Vue d'ensemble** (ouvert par défaut) | `finSecVue` | Ma semaine · Le mois · Répartition du mois · Mes charges du mois | existe |
-| 2 | **Ma situation** | `finSecSituation` (à créer) | Mon argent disponible · Ma valeur nette + courbe · Où j'en suis (parcours en étapes) | **à créer** (étapes A, C, E) |
+| 2 | **Ma situation** | `finSecSituation` | Mon argent disponible (`#budSituationWrap`, **fait**) · Ma valeur nette + courbe (étape C : nouveau conteneur `#budValeurWrap` sous le précédent) · Où j'en suis (étape E : `#budParcoursWrap`) | créé (étape A faite ; C et E à venir) |
 | 3 | **Budget** | `finSecBudget` | Budget du mois · (plus tard) Tendances budget/réel sur 6 mois | existe (+ étape F) |
 | 4 | **Mouvements** | `finSecMouv` | Liste du mois | existe |
 | 5 | **Dettes et prêts** | `finSecDettes` | **Mon plan de sortie de dettes (en haut)** · Je dois · On me doit · Ajouter | existe (+ étape B) |
@@ -113,7 +113,7 @@ Autres endroits touchés : onglet **Aujourd'hui** (accueil, carte `budAccueil`),
 
 Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D → E → F → G → H.** Chaque étape est publiée séparément (section 3) et validée sur téléphone.
 
-### [ ] ÉTAPE A — Mon argent disponible (accordéon « Ma situation »)
+### [x] ÉTAPE A — Mon argent disponible (accordéon « Ma situation ») — FAITE le 2026-12-18, commit `4d3fc4c`, cache v94 (à valider sur téléphone)
 **Problème** : « Solde » du mois = entrées − sorties du mois seulement ; il affiche −39 000 alors que l'argent réel en poche est inconnu → inquiète à tort et ne reflète pas la réalité.
 **À construire** :
 - Créer l'accordéon **« Ma situation »** (`finSecSituation`) juste après « Vue d'ensemble », avec résumé (`acc-hint`) : « Disponible : X ».
@@ -123,6 +123,7 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 - Dans « Le mois » (Vue d'ensemble), renommer « Solde » en **« Solde du mois »** (flux) et afficher une ligne **« Argent disponible »** (= solde attendu) seulement si les soldes ont été saisis.
 - Première utilisation : message d'invitation clair (« Écris ce que tu as aujourd'hui pour que ton solde soit vrai »).
 **Fichiers** : `budget.js` (données `B`, fenêtre, bloc d'affichage `rendreSituation`), `index.html` (nouvel accordéon + conteneur `#budSituationWrap`), `app.js` (appel d'affichage + libellé « Solde du mois »), `style.css` si besoin, `sw.js`.
+**Réalisation** (`budget.js`, section « MA SITUATION ») : `disponible()` = total saisi + mouvements ensuite ; un mouvement compte s'il est daté après le jour du réajustement, ou du même jour **et saisi après** (heure lue dans l'identifiant `tx_<ms>_…`) ; un mouvement daté avant est supposé déjà compris dans les soldes saisis ; un mouvement sans heure le même jour est ignoré. Données : `B.comptes`, `B.situationRef { date, ts, total, ecart }`. Fonctions : `rendreSituation`, `ouvrirSoldes`, `chargerSituation`. Élément « Argent disponible » dans « Le mois » : `#finDispoRow`.
 **Points d'attention** : épargne et « mis de côté » sont des sorties de l'argent disponible ; « Retrait d'épargne » est une entrée ; pas de champ compte dans les transactions (le calcul attendu se fait au niveau du total) ; sauvegarde via `sauver()` (Firestore `saveBudget`).
 
 ### [ ] ÉTAPE B — Plan de sortie de dettes (dans « Dettes et prêts »)
@@ -181,6 +182,7 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 
 | Date | Étape | Fait | Commit / cache | À vérifier sur téléphone |
 |------|-------|------|----------------|--------------------------|
+| 2026-12-18 | A | Accordéon « Ma situation » ; « Mon argent disponible » (soldes saisis par endroit : espèces, Mobile Money, banque, + ajout) ; total tenu à jour avec les mouvements ; écart constaté au réajustement ; « Solde » renommé « Solde du mois » + ligne « Argent disponible » dans « Le mois » | `4d3fc4c` / v94 | Ouvrir Finance > Ma situation > Saisir mes soldes ; saisir, enregistrer ; ajouter un mouvement et voir le disponible bouger ; mettre à jour et voir l'écart |
 | 2026-12-18 | — | Création de ce document (aucun changement de code) | — | — |
 | 2026-12-18 | Avant chantier | Mouvement ↔ dette ; paiement partiel dans la semaine | `467ca59` / v93 | validé par aperçu de l'utilisateur à confirmer |
 | 2026-12-18 | Avant chantier | Budget par modes (semaine / date / besoin), alertes précises | `28751a3` / v92 | validé : capture « Il me reste 3 690 », voyant vert |
