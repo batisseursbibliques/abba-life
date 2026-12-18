@@ -51,6 +51,13 @@ export function initBudget(ctx) {
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-paie]")) { e.preventDefault(); ouvrirJePaie(); } });
+  document.addEventListener("click", (e) => {   // Mon activité : mois précédent/suivant, supprimer, noter un mouvement
+    const c = e.target.closest && e.target.closest("[data-act-mois],[data-act-del],[data-act-nouveau]"); if (!c) return;
+    e.preventDefault();
+    if (c.dataset.actMois) { const courant = C.moisDe(X.todayStr()), cle = moisAct || courant, n = c.dataset.actMois === "1" ? C.moisSuivant(cle) : C.moisPrecedent(cle); moisAct = n > courant ? courant : n; rendreActivite(); }
+    else if (c.dataset.actDel) X.supprimerMouvement(c.dataset.actDel);
+    else { const a = B.comptes.find((k) => k.type === "activite"); if (a) memoriserCompte(a.id); X.ouvrirMouvement(); }
+  });
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("[data-vir-annuler]");
     if (!a) return;
@@ -556,7 +563,7 @@ let situationCles = "", situationPret = false;   // situationPret : les mouvemen
 function chargerSituation() {
   const cles = moisDepuisRef(), id = cles.join(","); if (!cles.length || id === situationCles) return;
   situationCles = id; situationPret = false;
-  charger(cles).then(() => { situationPret = true; rendreSituation(); });
+  charger(cles).then(() => { situationPret = true; rendreSituation(); try { rendreActivite(); } catch (e) { /* ignoré */ } });
 }
 function rendreSituation() {
   const wrap = document.getElementById("budSituationWrap"); if (!wrap || !X) return;
@@ -576,7 +583,7 @@ function rendreSituation() {
     <p class="eyebrow" style="margin-top:10px;">${t("Où est mon argent", "Where my money is")}</p>${lignes}
     <p class="settings-hint" style="margin:8px 0 0;">${t("Chaque dépense et chaque entrée met à jour l'endroit que tu choisis dans « + Mouvement » ou la dictée. Rien à retaper.", "Every expense and income updates the place you choose in “+ Movement” or dictation. Nothing to retype.")}</p>
     ${listeVir}
-    <div class="bud-liens" style="margin-top:12px;">${B.comptes.filter((c) => c.type !== "activite").length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}${peutMePayer() ? `<button class="link-btn" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
+    <div class="bud-liens" style="margin-top:12px;">${B.comptes.filter((c) => c.type !== "activite").length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
   if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
   if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
 }
@@ -688,6 +695,44 @@ function ouvrirJePaie() {
     memoriserCompte(vers); fermer();
     apresRevenu(entree);   // propose dîme / épargne / dettes, comme pour n'importe quel revenu
   });
+}
+
+/* ============================================================
+   MON ACTIVITÉ (étape J3 du chantier Finance, voir CHANTIER-FINANCE.md)
+   Accordéon « finSecActivite », visible seulement s'il existe un endroit « Activité ». Tout est affiché à part du personnel :
+   entrées, sorties, bénéfice du mois (entrées − sorties, SANS « Je me paie »), ce que je me suis payé, caisse (solde des endroits Activité),
+   et la liste des mouvements d'activité du mois (masqués de la liste générale « Mouvements »).
+   ============================================================ */
+let moisAct = null, moisActCharge = "";
+function rendreActivite() {
+  const sec = document.getElementById("finSecActivite"), wrap = document.getElementById("budActiviteWrap"); if (!sec || !wrap || !X) return;
+  if (!aEndroitActivite()) { sec.style.display = "none"; return; }
+  sec.style.display = "";
+  const courant = C.moisDe(X.todayStr()), cle = moisAct || courant;
+  if (moisActCharge !== cle) { moisActCharge = cle; charger([cle]).then(() => rendreActivite()); }
+  const tx = D().transactions.filter((x) => estActivite(x) && x.date.slice(0, 7) === cle).sort((a, b) => b.date.localeCompare(a.date) || (b.id > a.id ? 1 : -1));
+  const somme = (f) => tx.filter(f).reduce((a, x) => a + x.amount, 0);
+  const entrees = somme((x) => x.type === "revenu"), sorties = somme((x) => x.type === "depense" && x.category !== CAT_PAIE), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
+  const benef = entrees - sorties, sol = soldesParCompte(), cais = B.comptes.filter((c) => c.type === "activite");
+  const caisse = cais.reduce((a, c) => a + (sol[c.id] || 0), 0);
+  const brique = (v) => (v < 0 ? ' style="color:var(--brick);"' : "");
+  const ligne = (x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${esc(x.category)}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.type === "revenu" ? "+" : "−"}${X.fmtNum(x.amount)} <button class="link-btn" data-act-del="${esc(x.id)}" aria-label="${t("Supprimer", "Delete")}">🗑</button></span></div>`;
+  wrap.innerHTML = `<section class="vue-bloc vue-activite"><h3 class="vue-titre">${t("Mon activité", "My business")}</h3><div class="vue-corps">
+    <div class="bud-liens" style="margin:0 0 10px;justify-content:space-between;"><button class="link-btn" data-act-mois="-1" aria-label="${t("Mois précédent", "Previous month")}">‹</button><b>${nomMois(cle)}</b><button class="link-btn" data-act-mois="1" aria-label="${t("Mois suivant", "Next month")}"${cle >= courant ? " disabled" : ""}>›</button></div>
+    <p class="eyebrow">${t("Bénéfice du mois", "Profit of the month")}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
+    <div class="ledger-row"><span>${t("Entrées", "Money in")}</span><span class="num">${X.fmtNum(entrees)}</span></div>
+    <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
+    <div class="ledger-row"><span>${t("Ce que je me suis payé", "What I paid myself")}</span><span class="num">${X.fmtNum(paye)}</span></div>
+    <p class="eyebrow" style="margin-top:12px;">${t("Dans la caisse", "In the till")}</p>
+    ${cais.length > 1 ? cais.map((c) => `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num">${X.fmtNum(sol[c.id] || 0)}</span></div>`).join("") : ""}
+    <div class="ledger-row"><span><b>${cais.length > 1 ? t("Total", "Total") : esc(cais[0].nom)}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>
+    <p class="settings-hint" style="margin:8px 0 0;">${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible, ta valeur nette ni ton budget (sauf ce que tu te paies).", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money, net worth or budget (except what you pay yourself).")}</p>
+    <div class="bud-liens" style="margin-top:12px;"><button class="link-btn" data-act-nouveau>${t("+ Noter une entrée ou une sortie", "+ Add money in or out")}</button>${peutMePayer() ? `<button class="link-btn" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}</div>
+    <p class="eyebrow" style="margin-top:14px;">${t("Mouvements de l'activité", "Business movements")}</p>
+    ${tx.length ? tx.map(ligne).join("") : `<p class="settings-hint">${t("Rien noté ce mois-ci pour l'activité.", "Nothing recorded this month for the business.")}</p>`}
+  </div></section>`;
+  const sum = document.getElementById("finActiviteSum");
+  if (sum && cle === courant) sum.textContent = t("Bénéfice : ", "Profit: ") + X.fmtNum(benef) + " · " + t("Caisse : ", "Till: ") + X.fmtNum(caisse);
 }
 
 /* ============================================================
@@ -1161,6 +1206,7 @@ export function rendreFinance() {
   assurerCoussin();
   wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages() + carteFavoris();
   try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
+  try { rendreActivite(); } catch (err) { console.error("Mon activité :", err); }
   try { rendreValeur(); } catch (err) { console.error("Valeur nette :", err); }
   try { rendreParcours(); } catch (err) { console.error("Où j'en suis :", err); }
   try { rendreTendances(); } catch (err) { console.error("Tendances :", err); }
