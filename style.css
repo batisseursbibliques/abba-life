@@ -1308,3 +1308,11 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .vn-svg .vn-val{font-size:11px;font-weight:700;fill:var(--ink);}
 .vn-detail{border-top:1px dashed var(--line);padding-top:6px;margin-top:4px;}
 .vue-dispo .vue-corps .settings-hint{margin-top:6px;}
+
+/* Mes projets d'épargne : coussin de sécurité surélevé + autres projets (étape D) */
+.vue-coussin{border-color:var(--gold);box-shadow:0 8px 20px rgba(201,162,39,.32);}
+.vue-coussin .vue-titre{background:var(--gold);color:var(--ink);}
+.vue-projets{margin-top:20px;}
+.vue-projets .vue-titre{background:var(--ink-soft);}
+.vue-projets .bud-projet+.bud-projet{border-top:1px dashed var(--line);padding-top:10px;margin-top:10px;}
+.vue-coussin .btn-primary,.vue-coussin .btn-secondary{width:100%;margin-top:6px;}
