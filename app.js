@@ -1184,9 +1184,9 @@ function timeToMinutes(hhmm) {
    TABLEAU DE BORD
    ============================================================ */
 function renderDashboard() {
-  renderReminderBanner();
-  rendreAccueil();
-  renderChargesAlerte();
+  proteger("bandeau", renderReminderBanner);
+  proteger("budget accueil", rendreAccueil);
+  proteger("alerte des charges", renderChargesAlerte);
   const pct = dayPercent(todayStr());
   document.getElementById("sealPct").textContent = `${pct}%`;
   const ring = document.getElementById("sealProgressRing");
@@ -1256,6 +1256,8 @@ function monthTotals(year, month) {
   return { txs, revenus, entrees, depenses, tithePaid, savingsPaid, generosityPaid, livingPaid };
 }
 
+// Une erreur dans un bloc d'affichage ne doit jamais vider les autres cartes : on la note et on continue
+function proteger(nom, fn) { try { return fn(); } catch (err) { console.error("Affichage « " + nom + " » :", err); } }
 function renderFinancePanel() {
   document.getElementById("finCurrentMonth").textContent = `${MONTHS_FR[financeViewMonth]} ${financeViewYear}`;
   const { txs, revenus, entrees, depenses, tithePaid } = monthTotals(financeViewYear, financeViewMonth);
@@ -1275,11 +1277,11 @@ function renderFinancePanel() {
 
   renderBudgetBars(financeViewYear, financeViewMonth);
   renderTxTable(txs);
-  renderPostesTracking(financeViewYear, financeViewMonth, revenus);
-  renderDettesTracking();
-  renderAccResumes();
-  renderReminderBanner();
-  rendreFinance();
+  proteger("charges fixes", () => renderPostesTracking(financeViewYear, financeViewMonth, revenus));
+  proteger("dettes", renderDettesTracking);
+  proteger("résumés", renderAccResumes);
+  proteger("bandeau", renderReminderBanner);
+  proteger("budget", rendreFinance);
 }
 
 function renderBudgetBars(year, month) {
@@ -1393,6 +1395,7 @@ function renderPostesSettingsList() {
    puis devient calme : « à payer avant le… », « en attente de règlement », « convenu pour le… ». Jamais de rouge qui crie.
    Le retard se reporte d'un mois à l'autre ; chaque paiement règle d'abord le plus ancien.
    ============================================================ */
+function daysInMonth(year, month) { return new Date(year, month + 1, 0).getDate(); }
 const moisKey = (y, m) => `${y}-${String(m + 1).padStart(2, "0")}`;
 function debutPoste(p) {   // index du mois de création (y*12+m)
   if (p.debut) { const [y, m] = p.debut.split("-").map(Number); return y * 12 + (m - 1); }
