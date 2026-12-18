@@ -252,25 +252,37 @@
         <summary><span class="acc-title">Dettes et prêts</span><span class="acc-hint" id="accDettesSum"></span></summary>
         <div class="acc-body">
               <div id="planDettes"></div>
-              <p class="settings-hint" id="dettesBilan"></p>
-              <p class="eyebrow">Je dois</p>
-              <div id="dettesTracking"></div>
-              <p class="empty-hint" id="dettesVide">Aucune dette en cours.</p>
-              <p class="eyebrow" style="margin-top:14px;">On me doit</p>
-              <div id="creancesTracking"></div>
-              <p class="empty-hint" id="creancesVide">Personne ne te doit rien.</p>
-              <form id="addDetteForm" style="display:flex;flex-direction:column;gap:10px;margin-top:14px;">
-                <p class="eyebrow">➕ Ajouter</p>
-                <select id="detteSens" class="text-input">
-                  <option value="dois">Je dois de l'argent (dette)</option>
-                  <option value="du">On me doit de l'argent (prêt accordé)</option>
-                </select>
-                <input type="text" id="detteNom" class="text-input" placeholder="Nom de la personne (ex. Jean)" required>
-                <input type="number" id="detteMontant" class="text-input" placeholder="Montant" min="0" required>
-                <label class="field"><span>Échéance (facultative)</span><input type="date" id="detteEcheance" class="text-input"></label>
-                <p class="settings-hint" id="detteAjoutHint">Un montant déjà donné ou emprunté aujourd'hui s'enregistre mieux avec la dictée ou « + Mouvement » (catégorie Emprunt reçu ou Prêt accordé) : le solde suit. Ici, on crée juste le suivi.</p>
-                <button class="btn-primary" type="submit">Ajouter</button>
-              </form>
+
+              <section class="vue-bloc vue-dois">
+                <h3 class="vue-titre">Je dois <small id="dettesDoisTot"></small></h3>
+                <div class="vue-corps">
+                  <div id="dettesTracking"></div>
+                  <p class="empty-hint" id="dettesVide">Aucune dette en cours.</p>
+                </div>
+              </section>
+
+              <section class="vue-bloc vue-du">
+                <h3 class="vue-titre">On me doit <small id="dettesDuTot"></small></h3>
+                <div class="vue-corps">
+                  <div id="creancesTracking"></div>
+                  <p class="empty-hint" id="creancesVide">Personne ne te doit rien.</p>
+                </div>
+              </section>
+
+              <button type="button" class="btn-secondary dette-ajout-btn" id="detteAjoutBtn">+ Ajouter une dette ou un prêt</button>
+              <div id="detteAjoutWrap" hidden>
+                <form id="addDetteForm" class="dette-ajout-form">
+                  <select id="detteSens" class="text-input">
+                    <option value="dois">Je dois de l'argent (dette)</option>
+                    <option value="du">On me doit de l'argent (prêt accordé)</option>
+                  </select>
+                  <input type="text" id="detteNom" class="text-input" placeholder="Nom de la personne (ex. Jean)" required>
+                  <input type="number" id="detteMontant" class="text-input" placeholder="Montant" min="0" required>
+                  <label class="field"><span>Échéance (facultative)</span><input type="date" id="detteEcheance" class="text-input"></label>
+                  <p class="settings-hint" id="detteAjoutHint">Un montant déjà donné ou emprunté aujourd'hui s'enregistre mieux avec la dictée ou « + Mouvement » (catégorie Emprunt reçu ou Prêt accordé) : le solde suit. Ici, on crée juste le suivi.</p>
+                  <button class="btn-primary" type="submit">Ajouter</button>
+                </form>
+              </div>
             </div>
       </details>
 
