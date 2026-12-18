@@ -7,7 +7,10 @@
      semaines    : { "2027-01-04": { plafond, report, creeLe } }   (clé = premier jour de la semaine)
      bilans      : { "2026-12": { bien, derapage, corriger } }
      projets     : [ { id, nom, cible, date, deja } ]
-   Le budget d'une semaine « vie courante » se calcule à partir de celui du mois ; ce qui reste ou dépasse passe sur la semaine suivante.
+   Chaque ligne du budget du mois a un mode (plan.modes : { "Logement": { mode, jour } }) :
+     semaine = argent du quotidien, réparti jour par jour ; date = un montant entier payé un jour précis ; besoin = suivi sur le mois entier.
+   Le voyant de la semaine ne regarde que les lignes « semaine » ; ce qui reste ou dépasse passe sur la semaine suivante.
+   Une semaine enregistrée avec v:2 a été calculée avec ces modes ; sans v, elle date de l'ancien calcul.
    La logique « quand inviter » est partagée avec l'accueil : /abba-batisseur/budget-cible.js
    ============================================================ */
 import * as C from "/abba-batisseur/budget-cible.js";
@@ -49,6 +52,7 @@ export function setBudget(doc, uid) {
   if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = [];
   if (!Number.isInteger(B.weekStart)) B.weekStart = 1;
   charge = true;
+  migrerSemaineCourante(uid);
   miroir(uid);
   X.rerender();
   lienProfond();
@@ -88,6 +92,18 @@ function sauver() {
   X.rerender();
 }
 
+/* ---------- Modes des lignes ---------- */
+const MODES_DEFAUT = { "Nourriture": "semaine", "Transport": "semaine", "Loisirs / Personnel": "semaine", "Logement": "date", "Éducation des enfants": "date", "Remboursement de dette": "date", "Santé": "besoin", "Soins aux parents": "besoin", "Autre dépense": "besoin" };
+const modeDefaut = (c) => MODES_DEFAUT[c] || "besoin";
+function jourDefaut(c) {
+  if (c === "Logement") { const p = ((D().settings && D().settings.postes) || []).find((x) => /loyer|logement/i.test(x.nom || "") && parseInt(x.jour, 10) > 0); if (p) return Math.min(31, parseInt(p.jour, 10)); }
+  return 1;
+}
+const modeDe = (c, plan) => (plan && plan.modes && plan.modes[c] && plan.modes[c].mode) || modeDefaut(c);
+const jourDe = (c, plan) => (plan && plan.modes && plan.modes[c] && plan.modes[c].jour) || jourDefaut(c);
+const modeCle = (c, cle) => modeDe(c, planPour(cle));
+const MODES_LIB = () => ({ semaine: t("Chaque semaine", "Every week"), date: t("À une date", "On a date"), besoin: t("Au besoin", "As needed") });
+
 /* ---------- Calculs ---------- */
 function depensesVie(du, au) {
   const par = {}; let tot = 0;
@@ -107,27 +123,69 @@ function planPour(cle) {
   const avant = Object.keys(B.mois).filter((k) => k < cle).sort();
   return avant.length ? B.mois[avant[avant.length - 1]] : null;
 }
-function suggestionSemaine(s0) {
-  let tot = 0, trouve = false;
+/* Part de chaque ligne « chaque semaine » pour une semaine : calculée jour par jour (un mois fait 4,4 semaines, pas 4). */
+function detailSemaine(s0) {
+  const par = {};
   for (let i = 0; i < 7; i++) {
-    const jour = C.plus(s0, i), mk = C.moisDe(jour), plan = planPour(mk);
-    if (!plan) continue;
-    trouve = true; tot += totalLignes(plan) / C.joursDuMois(mk);
+    const mk = C.moisDe(C.plus(s0, i)), plan = planPour(mk); if (!plan) continue;
+    const nj = C.joursDuMois(mk);
+    lignesVie().forEach((c) => { if (modeDe(c, plan) === "semaine" && plan.lignes[c]) par[c] = (par[c] || 0) + plan.lignes[c] / nj; });
   }
-  return trouve ? arrondi(tot) : 0;
+  let tot = 0; Object.keys(par).forEach((c) => { par[c] = arrondi(par[c]); tot += par[c]; });
+  return { par, tot };
+}
+const suggestionSemaine = (s0) => detailSemaine(s0).tot;
+/* Les lignes « à une date » qui tombent dans la semaine : montant entier, jour choisi. */
+function echeancesSemaine(s0) {
+  const fin = C.plus(s0, 6), r = [];
+  moisDeLaSemaine(s0).forEach((mk) => {
+    const plan = planPour(mk); if (!plan) return;
+    lignesVie().forEach((c) => {
+      if (modeDe(c, plan) !== "date" || !plan.lignes[c]) return;
+      const j = Math.min(jourDe(c, plan), C.joursDuMois(mk)), date = mk + "-" + String(j).padStart(2, "0");
+      if (date >= s0 && date <= fin) r.push({ cat: c, montant: plan.lignes[c], date, paye: totalCat(mk, c) >= plan.lignes[c] });
+    });
+  });
+  return r.sort((a, b) => a.date.localeCompare(b.date));
+}
+/* Dépenses du quotidien seulement (lignes « chaque semaine ») : c'est ce que regarde le voyant. */
+function depensesQuot(du, au) {
+  const par = {}; let tot = 0;
+  D().transactions.forEach((x) => {
+    if (x.type !== "depense" || x.date < du || x.date > au || X.livingExclude.includes(x.category)) return;
+    if (modeCle(x.category, x.date.slice(0, 7)) !== "semaine") return;
+    par[x.category] = (par[x.category] || 0) + x.amount; tot += x.amount;
+  });
+  return { tot, par };
+}
+/* Lignes « à une date » et « au besoin » : n'alertent que si le total du mois dépasse le prévu. */
+function alertes(cle) {
+  const plan = planPour(cle); if (!plan) return [];
+  const dep = depensesVie(cle + "-01", cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0")), r = [];
+  lignesVie().forEach((c) => { if (modeDe(c, plan) === "semaine") return; const prevu = plan.lignes[c] || 0, reel = dep.par[c] || 0; if (reel > prevu) r.push({ cat: c, plus: reel - prevu }); });
+  return r;
 }
 function reportDe(s0) {
   const pr = C.plus(s0, -7), w = B.semaines[pr];
-  if (!w) return null;
-  return Math.round((w.plafond || 0) + (w.report || 0) - depensesVie(pr, C.plus(pr, 6)).tot);
+  if (!w || !w.v) return null;   // semaine de l'ancien calcul : on ne reporte rien, ses chiffres mélangeaient loyer et quotidien
+  return Math.round((w.plafond || 0) + (w.report || 0) - depensesQuot(pr, C.plus(pr, 6)).tot);
+}
+/* La semaine en cours, enregistrée avec l'ancien calcul, est recalculée une seule fois. */
+function migrerSemaineCourante(uid) {
+  const s0 = C.debutSemaine(X.todayStr(), B.weekStart), w = B.semaines[s0];
+  if (!w || w.v || !planPour(C.moisDe(s0))) return;
+  const d = detailSemaine(s0);
+  B.semaines[s0] = { plafond: d.tot, report: 0, lignes: d.par, v: 2, creeLe: w.creeLe || X.todayStr() };
+  miroir(uid);
+  if (uid) window.AbbaSync.saveBudget(uid, B).catch((err) => console.error("Sauvegarde du budget :", err));
 }
 function etatSemaine() {
   const auj = X.todayStr(), s0 = C.debutSemaine(auj, B.weekStart), fin = C.plus(s0, 6), w = B.semaines[s0];
   if (!w) return { prepare: false, s0, fin };
   const budget = (w.plafond || 0) + (w.report || 0);
-  const depense = depensesVie(s0, fin).tot, avant = depensesVie(s0, C.plus(auj, -1)).tot;
+  const depense = depensesQuot(s0, fin).tot, avant = depensesQuot(s0, C.plus(auj, -1)).tot;
   const restants = Math.max(1, C.ecartJours(auj, fin) + 1), ecoules = 8 - restants;
-  const objectifJour = Math.max(0, budget - avant) / restants, aujourdhui = depensesVie(auj, auj).tot;
+  const objectifJour = Math.max(0, budget - avant) / restants, aujourdhui = depensesQuot(auj, auj).tot;
   const attendu = budget * ecoules / 7;
   const statut = budget <= 0 || depense > budget ? "rouge" : depense > attendu ? "orange" : "vert";
   return { prepare: true, s0, fin, w, budget, depense, reste: budget - depense, restants, objectifJour, aujourdhui, statut, ecoules };
@@ -241,12 +299,13 @@ function etapePlan(cle) {
   const valeur = (c) => plan ? (plan.lignes[c] || "") : (planPrev && planPrev.lignes[c]) || (dernier[c] ? arrondi(dernier[c]) : "");
   const indice = (c) => plan ? "" : (planPrev && planPrev.lignes[c] ? t("comme le mois dernier", "same as last month") : (dernier[c] ? t("d'après ton mois dernier", "based on last month") : ""));
   const m = ouvrir(`${entete(t("Budget de ", "Budget for ") + esc(nomMois(cle)))}
-    <p class="settings-hint">${t("Écris ce que tu comptes recevoir, et ce que tu prévois pour chaque besoin. L'application en fera ton budget de chaque semaine.", "Write what you expect to receive and what you plan for each need. The app will turn it into your weekly budget.")}</p>
+    <p class="settings-hint">${t("Écris ce que tu comptes recevoir, et ce que tu prévois pour chaque besoin. Pour chaque besoin, dis quand il se paie : chaque semaine, à une date, ou au besoin. L'application en fera ton budget de chaque semaine.", "Write what you expect to receive and what you plan for each need. For each need, say when it is paid: every week, on a date, or as needed. The app will turn it into your weekly budget.")}</p>
     <label class="field"><span>${t("Revenu que j'attends ce mois-ci", "Income I expect this month")} (${esc(cur())})</span><input id="budRev" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(revenuInit)}" placeholder="${t("Ex. 150000", "E.g. 150000")}"></label>
     <div class="bud-envel" id="budEnvel"></div>
     <p class="eyebrow" style="margin-top:12px;">${t("Ma vie courante, besoin par besoin", "My living costs, need by need")}</p>
     ${postes ? `<p class="settings-hint">${t("N'oublie pas tes postes fixes", "Don't forget your fixed items")} : ${postes}.</p>` : ""}
-    <div class="bud-lignes">${cats.map((c, i) => `<label class="bud-ligne"><span>${esc(catNom(c))}${c === "Remboursement de dette" && dettes ? `<small>${t("Je dois", "I owe")} ${money(dettes)}</small>` : ""}${indice(c) ? `<small>${indice(c)}</small>` : ""}</span><input class="text-input" type="number" inputmode="numeric" min="0" data-ligne="${i}" value="${esc(valeur(c))}" placeholder="0"></label>`).join("")}</div>
+    <div class="bud-lignes">${cats.map((c, i) => `<div class="bud-lg"><label class="bud-ligne"><span>${esc(catNom(c))}${c === "Remboursement de dette" && dettes ? `<small>${t("Je dois", "I owe")} ${money(dettes)}</small>` : ""}${indice(c) ? `<small>${indice(c)}</small>` : ""}</span><input class="text-input" type="number" inputmode="numeric" min="0" data-ligne="${i}" value="${esc(valeur(c))}" placeholder="0"></label>
+      <div class="bud-mode"><select class="text-input" data-mode="${i}" aria-label="${t("Quand", "When")}">${Object.entries(MODES_LIB()).map(([k, v]) => `<option value="${k}"${modeDe(c, planPour(cle)) === k ? " selected" : ""}>${v}</option>`).join("")}</select><select class="text-input" data-jour="${i}" aria-label="${t("Jour du mois", "Day of month")}"${modeDe(c, planPour(cle)) === "date" ? "" : " hidden"}>${Array.from({ length: 31 }, (_, k) => `<option value="${k + 1}"${jourDe(c, planPour(cle)) === k + 1 ? " selected" : ""}>${t("le ", "on the ")}${k + 1}</option>`).join("")}</select></div></div>`).join("")}</div>
     <p class="bud-reste" id="budReste"></p>
     ${B.projets.length ? `<p class="settings-hint" id="budProjetsHint"></p>` : ""}
     <div class="bud-actions"><button class="btn-primary" id="budValider">${t("Valider mon budget", "Save my budget")}</button><button class="btn-secondary" data-bud-x>${t("Plus tard", "Later")}</button></div>
@@ -262,21 +321,40 @@ function etapePlan(cle) {
     const ph = m.querySelector("#budProjetsHint");
     if (ph) ph.textContent = t("Tes projets d'épargne demandent environ ", "Your savings projects need about ") + money(Math.round(mensualiteProjets(cle))) + t(" ce mois-ci (épargne prévue : ", " this month (planned savings: ") + money(p(s.savings)) + ").";
   };
+  m.addEventListener("change", (e) => { const i = e.target.dataset && e.target.dataset.mode; if (i == null) return; const j = m.querySelector(`[data-jour="${i}"]`); if (j) j.hidden = e.target.value !== "date"; });
   m.addEventListener("input", maj); maj();
   m.querySelector("#budValider").addEventListener("click", () => {
     const r = num(rev.value); if (!r) { m.querySelector("#budErr").textContent = t("Écris d'abord le revenu que tu attends.", "First write the income you expect."); return; }
-    const lignes = {}; champs.forEach((c, i) => { const v = num(c.value); if (v) lignes[cats[i]] = Math.round(v); });
-    B.mois[cle] = { revenu: Math.round(r), lignes, creeLe: (plan && plan.creeLe) || X.todayStr() };
+    const lignes = {}, modes = {}; champs.forEach((c, i) => { const v = num(c.value); if (!v) return; lignes[cats[i]] = Math.round(v); const md = m.querySelector(`[data-mode="${i}"]`).value; modes[cats[i]] = md === "date" ? { mode: md, jour: Number(m.querySelector(`[data-jour="${i}"]`).value) || 1 } : { mode: md }; });
+    B.mois[cle] = { revenu: Math.round(r), lignes, modes, creeLe: (plan && plan.creeLe) || X.todayStr() };
     sauver(); etapeFin(cle);
   });
 }
+function repartitionMois(cle) {
+  const plan = B.mois[cle], nj = C.joursDuMois(cle), du = cle + "-01", au = cle + "-" + String(nj).padStart(2, "0");
+  const quotMois = lignesVie().reduce((a, c) => a + (modeDe(c, plan) === "semaine" ? (plan.lignes[c] || 0) : 0), 0);
+  const ech = lignesVie().filter((c) => modeDe(c, plan) === "date" && plan.lignes[c]).map((c) => ({ cat: c, montant: plan.lignes[c], date: cle + "-" + String(Math.min(jourDe(c, plan), nj)).padStart(2, "0") }));
+  const semaines = [];
+  for (let s0 = C.debutSemaine(du, B.weekStart); s0 <= au; s0 = C.plus(s0, 7)) {
+    const a = s0 < du ? du : s0, f = C.plus(s0, 6), b = f > au ? au : f;
+    const quot = arrondi(quotMois * (C.ecartJours(a, b) + 1) / nj), dates = ech.filter((x) => x.date >= a && x.date <= b);
+    semaines.push({ a, b, quot, dates, total: quot + dates.reduce((n, x) => n + x.montant, 0) });
+  }
+  const besoin = lignesVie().filter((c) => modeDe(c, plan) === "besoin" && plan.lignes[c]).map((c) => ({ cat: c, montant: plan.lignes[c] }));
+  return { quotMois, semaines, besoin };
+}
 function etapeFin(cle) {
-  const plan = B.mois[cle], tot = totalLignes(plan), auj = X.todayStr();
-  const parSem = arrondi(tot * 7 / C.joursDuMois(cle)), parJour = arrondi(tot / C.joursDuMois(cle));
+  const plan = B.mois[cle], auj = X.todayStr(), r = repartitionMois(cle);
+  const parSem = arrondi(r.quotMois * 7 / C.joursDuMois(cle)), parJour = arrondi(r.quotMois / C.joursDuMois(cle));
   const s0 = C.debutSemaine(auj, B.weekStart), semaineDue = cle === C.moisDe(auj) && !B.semaines[s0];
+  const lignesSem = r.semaines.map((w) => `<div class="ledger-row"><span>${jourCourt(w.a)} → ${jourCourt(w.b)}</span><span class="num">${X.fmtNum(w.total)}</span></div>${w.dates.length ? `<p class="settings-hint" style="margin:0 0 6px;">${t("dont ", "incl. ")}${w.dates.map((x) => esc(catNom(x.cat).toLowerCase()) + " " + X.fmtNum(x.montant) + t(" le ", " on the ") + C.lire(x.date).getDate()).join(", ")}</p>` : ""}`).join("");
   const m = ouvrir(`${entete(t("Budget enregistré ✓", "Budget saved ✓"))}
     <p>${t("Ton budget de ", "Your budget for ")}<b>${esc(nomMois(cle))}</b>${t(" est prêt.", " is ready.")}</p>
-    <p>${t("Pour ta vie courante, cela fait environ ", "For your living costs, that comes to about ")}<b>${money(parSem)}</b>${t(" par semaine, soit ", " per week, or ")}<b>${money(parJour)}</b>${t(" par jour.", " per day.")}</p>
+    ${r.quotMois ? `<p>${t("Pour ton quotidien (les besoins « chaque semaine »), cela fait environ ", "For your day-to-day needs (the “every week” items), that comes to about ")}<b>${money(parSem)}</b>${t(" par semaine, soit ", " per week, or ")}<b>${money(parJour)}</b>${t(" par jour.", " per day.")}</p>` : ""}
+    <p class="eyebrow" style="margin-top:10px;">${t("Comment c'est réparti", "How it is spread")}</p>
+    ${lignesSem}
+    ${r.besoin.length ? `<p class="settings-hint">${t("Au besoin, suivi sur le mois entier : ", "As needed, tracked over the whole month: ")}${r.besoin.map((x) => esc(catNom(x.cat)) + " " + X.fmtNum(x.montant)).join(", ")}.</p>` : ""}
+    <p class="settings-hint">${t("Une semaine est plus lourde quand un paiement prévu y tombe : ce n'est pas un dépassement.", "A week is heavier when a planned payment falls in it: that is not an overspend.")}</p>
     <div class="bud-actions">${semaineDue ? `<button class="btn-primary" id="budSem">${t("Préparer ma semaine", "Prepare my week")}</button><button class="btn-secondary" data-bud-x>${t("Fermer", "Close")}</button>` : `<button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button>`}</div>`);
   const b = m.querySelector("#budSem"); if (b) b.addEventListener("click", () => ouvrirSemaine(s0));
 }
@@ -289,21 +367,25 @@ export async function ouvrirSemaine(s0) {
   await charger([...new Set([...moisDeLaSemaine(s0), ...moisDeLaSemaine(pr)])]);
   const w = B.semaines[s0], sugg = suggestionSemaine(s0), reportCalc = reportDe(s0);
   const report = w ? (w.report || 0) : (reportCalc || 0);
-  const valeur = w ? w.plafond : (sugg || "");
+  const det = detailSemaine(s0), base = (w && w.v && w.lignes) ? w.lignes : det.par, cats = lignesVie().filter((c) => base[c] != null);
+  const valeur = w && w.v ? w.plafond : (sugg || ""), ech = echeancesSemaine(s0);
   const echeances = (D().dettes || []).filter((d) => X.detteOuverte(d) && X.sensDe(d) === "dois" && d.echeance && d.echeance >= s0 && d.echeance <= fin);
   const planOk = !!planPour(C.moisDe(s0));
   const m = ouvrir(`${entete(t("Ma semaine : ", "My week: ") + jourCourt(s0) + " → " + jourCourt(fin))}
     <p class="settings-hint">${planOk ? t("Le montant ci-dessous vient de ton budget du mois. Ajuste-le si cette semaine est différente.", "The amount below comes from your monthly budget. Adjust it if this week is different.") : t("Tu n'as pas encore de budget du mois : écris un montant pour cette semaine, ou prépare d'abord ton budget du mois.", "You have no monthly budget yet: write an amount for this week, or prepare your monthly budget first.")}</p>
     ${reportCalc !== null || w ? `<p class="bud-report" style="color:${report < 0 ? "var(--brick)" : "var(--sage)"};">${report >= 0 ? t("Report de la semaine passée : +", "Carried over from last week: +") : t("Report de la semaine passée : ", "Carried over from last week: ")}${money(report)}${report < 0 ? t(" (tu avais dépassé)", " (you went over)") : t(" (ce qui restait)", " (what was left)")}</p>` : ""}
-    <label class="field"><span>${t("Mon budget de vie courante pour cette semaine", "My living-costs budget for this week")} (${esc(cur())})</span><input id="budPlaf" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(valeur)}" placeholder="${t("Ex. 35000", "E.g. 35000")}"></label>
+    ${cats.length ? `<p class="eyebrow">${t("Mon quotidien cette semaine", "My day-to-day this week")} (${esc(cur())})</p><div class="bud-lignes">${cats.map((c, i) => `<label class="bud-ligne"><span>${esc(catNom(c))}</span><input class="text-input" type="number" inputmode="numeric" min="0" data-sl="${i}" value="${esc(base[c])}" placeholder="0"></label>`).join("")}</div><div class="ledger-row total"><span>${t("Total du quotidien", "Day-to-day total")}</span><span class="num" id="budTot"></span></div>`
+      : `<label class="field"><span>${t("Mon budget de vie courante pour cette semaine", "My living-costs budget for this week")} (${esc(cur())})</span><input id="budPlaf" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(valeur)}" placeholder="${t("Ex. 35000", "E.g. 35000")}"></label>`}
     <p class="settings-hint" id="budJour"></p>
+    ${ech.length ? `<p class="eyebrow">${t("Paiements prévus cette semaine (hors quotidien)", "Planned payments this week (not day-to-day)")}</p>${ech.map((x) => `<div class="ledger-row"><span>${esc(catNom(x.cat))} · ${x.paye ? t("payé ✓", "paid ✓") : t("avant le ", "by ") + jourCourt(x.date)}</span><span class="num">${X.fmtNum(x.montant)}</span></div>`).join("")}<p class="settings-hint">${t("Pour les changer, modifie ton budget du mois.", "To change them, edit your monthly budget.")}</p>` : ""}
     ${echeances.length ? `<p class="settings-hint">⚠ ${t("Échéances de dettes cette semaine", "Debts due this week")} : ${echeances.map((d) => `${esc(d.nom)} ${money(d.montantRestant)} (${jourCourt(d.echeance)})`).join(", ")}</p>` : ""}
     <label class="field"><span>${t("Ma semaine commence le", "My week starts on")}</span><select id="budWs" class="text-input">${JOURS().map((j, i) => `<option value="${i}"${i === B.weekStart ? " selected" : ""}>${j}</option>`).join("")}</select></label>
     <div class="bud-actions"><button class="btn-primary" id="budSemOk">${t("Valider ma semaine", "Save my week")}</button>${planOk ? "" : `<button class="btn-secondary" id="budVersMois">${t("Préparer mon mois", "Prepare my month")}</button>`}<button class="btn-secondary" data-bud-x>${t("Plus tard", "Later")}</button></div>
     <p class="auth-error" id="budErr"></p>`);
-  const plaf = m.querySelector("#budPlaf");
-  const maj = () => { const v = num(plaf.value) + report; m.querySelector("#budJour").textContent = v > 0 ? t("Soit environ ", "That is about ") + money(arrondi(v / 7)) + t(" par jour.", " per day.") : ""; };
-  plaf.addEventListener("input", maj); maj();
+  const plaf = m.querySelector("#budPlaf"), champsSem = [...m.querySelectorAll("[data-sl]")];
+  const totalSaisi = () => champsSem.length ? champsSem.reduce((a, c) => a + num(c.value), 0) : num(plaf.value);
+  const maj = () => { const tot = totalSaisi(), v = tot + report, el = m.querySelector("#budTot"); if (el) el.textContent = X.fmtNum(Math.round(tot)); m.querySelector("#budJour").textContent = v > 0 ? t("Soit environ ", "That is about ") + money(arrondi(v / 7)) + t(" par jour.", " per day.") : ""; };
+  m.addEventListener("input", maj); maj();
   m.querySelector("#budWs").addEventListener("change", (e) => {
     B.weekStart = Number(e.target.value); sauver();
     const auj = X.todayStr(), repere = s0 > auj ? s0 : auj;
@@ -311,8 +393,10 @@ export async function ouvrirSemaine(s0) {
   });
   const vm = m.querySelector("#budVersMois"); if (vm) vm.addEventListener("click", () => ouvrirMois(C.moisDe(s0)));
   m.querySelector("#budSemOk").addEventListener("click", () => {
-    const v = num(plaf.value); if (!v) { m.querySelector("#budErr").textContent = t("Écris le montant de ta semaine.", "Write your week's amount."); return; }
-    B.semaines[s0] = { plafond: Math.round(v), report, creeLe: (w && w.creeLe) || X.todayStr() };
+    const v = totalSaisi(); if (!v) { m.querySelector("#budErr").textContent = t("Écris le montant de ta semaine.", "Write your week's amount."); return; }
+    const lignes = {}; champsSem.forEach((c, i) => { const x = num(c.value); if (x) lignes[cats[i]] = Math.round(x); });
+    B.semaines[s0] = { plafond: Math.round(v), report, lignes: champsSem.length ? lignes : undefined, v: 2, creeLe: (w && w.creeLe) || X.todayStr() };
+    if (!champsSem.length) delete B.semaines[s0].lignes;
     sauver(); fermer();
   });
 }
@@ -327,12 +411,15 @@ function carteSemaine() {
   }
   const pct = e.budget > 0 ? Math.min(100, Math.round(e.depense / e.budget * 100)) : 100, col = COULEUR[e.statut];
   const dest = e.aujourdhui > e.objectifJour && e.objectifJour >= 0 ? "var(--brick)" : "var(--ink)";
+  const ech = echeancesSemaine(e.s0), al = alertes(C.moisDe(X.todayStr()));
+  const apart = (ech.length ? `<div class="bud-ech"><p class="eyebrow">${t("Cette semaine, à payer", "This week, to pay")}</p>${ech.map((x) => `<div class="ledger-row"><span>${esc(catNom(x.cat))} · ${x.paye ? t("payé ✓", "paid ✓") : t("avant le ", "by ") + jourCourt(x.date)}</span><span class="num">${X.fmtNum(x.montant)}</span></div>`).join("")}</div>` : "")
+    + (al.length ? al.map((x) => `<p class="settings-hint" style="color:var(--brick);">⚠ ${money(x.plus)} ${t("de plus que prévu en ", "more than planned for ")}${esc(catNom(x.cat).toLowerCase())}.</p>`).join("") + `<p class="settings-hint">${t("Si c'était voulu, mets ton budget à jour d'un toucher.", "If it was intended, update your budget with one tap.")}</p><button class="link-btn" data-bud-open="mois" data-cle="${C.moisDe(X.todayStr())}" data-bud-sans="1">${t("Mettre à jour mon budget", "Update my budget")}</button>` : "");
   return `<div class="card bud-card"><p class="vue-dates">${jourCourt(e.s0)} → ${jourCourt(e.fin)}</p>
     <div class="bud-voyant"><span class="bud-dot" style="background:${col};"></span><b>${e.reste >= 0 ? t("Il me reste ", "I have ") + money(e.reste) + t("", " left") : t("Dépassé de ", "Over by ") + money(-e.reste)}</b></div>
     <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:${col};"></span></div>
-    <p class="settings-hint" style="margin-top:6px;">${t("Dépensé", "Spent")} ${X.fmtNum(e.depense)} / ${money(e.budget)}${e.w.report ? " (" + t("dont report", "incl. carry-over") + " " + X.fmtNum(e.w.report) + ")" : ""}</p>
+    <p class="settings-hint" style="margin-top:6px;">${t("Quotidien dépensé", "Day-to-day spent")} ${X.fmtNum(e.depense)} / ${money(e.budget)}${e.w.report ? " (" + t("dont report", "incl. carry-over") + " " + X.fmtNum(e.w.report) + ")" : ""}</p>
     <p class="bud-jour">${t("Aujourd'hui", "Today")} : <b style="color:${dest};">${money(e.aujourdhui)}</b> ${t("sur environ", "of about")} ${money(Math.round(e.objectifJour))}</p>
-    <p class="settings-hint">${phraseStatut(e)}</p>
+    <p class="settings-hint">${phraseStatut(e)}</p>${apart}
     <button class="link-btn" data-bud-open="semaine" data-cle="${e.s0}">${t("Modifier ma semaine", "Edit my week")}</button></div>`;
 }
 function carteMois() {

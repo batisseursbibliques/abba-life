@@ -1078,6 +1078,10 @@ a.dash-tool{text-decoration:none;}
 .bud-env{display:flex;flex-direction:column;font-size:13px;color:var(--ink-soft);}
 .bud-env b{color:var(--ink);font-size:15px;}
 .bud-lignes{display:flex;flex-direction:column;gap:8px;margin-top:6px;}
+.bud-lg{display:flex;flex-direction:column;gap:4px;padding-bottom:6px;border-bottom:1px dashed var(--line);}
+.bud-mode{display:flex;gap:8px;}
+.bud-mode .text-input{flex:1;min-width:0;padding:6px 8px;font-size:14px;}
+.bud-ech{margin-top:8px;}
 .bud-ligne{display:flex;align-items:center;justify-content:space-between;gap:10px;}
 .bud-ligne>span{flex:1;display:flex;flex-direction:column;}
 .bud-ligne small{font-size:11px;color:var(--ink-soft);}
