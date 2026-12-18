@@ -397,7 +397,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initBudget({
     en: EN_, data: () => DATA, uid: () => (CURRENT_USER ? CURRENT_USER.uid : null),
     fmtNum, todayStr, monthNames: MONTHS_FR, expenseCats: EXPENSE_CATEGORIES, livingExclude: LIVING_EXCLUDE, nonRevenu: NON_REVENU, generosityCats: GENEROSITY_CATS,
-    ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab, rembourserDette: (d, m, compte, date) => mouvementDette(d, m, compte, date),
+    ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab, rembourserDette: (d, m, compte, date) => mouvementDette(d, m, compte, date), supprimerMouvement: (id) => deleteTx(id), ouvrirMouvement: () => openTxModal(),
     rerender: () => { renderFinancePanel(); renderDashboard(); },
     viewKey: () => `${financeViewYear}-${String(financeViewMonth + 1).padStart(2, "0")}`,
     detteOuverte, sensDe, pret: () => SETTINGS_RECUES,
@@ -1286,7 +1286,7 @@ function renderFinancePanel() {
   document.getElementById("finTitheGap").textContent = fmtNum(titheDue - tithePaid) + " " + cur;
 
   renderBudgetBars(financeViewYear, financeViewMonth);
-  renderTxTable(txs);
+  renderTxTable(txs.filter(estPerso));   // les mouvements d'une activité sont listés dans « Mon activité », pas ici
   proteger("charges fixes", () => renderPostesTracking(financeViewYear, financeViewMonth, revenus));
   proteger("dettes", renderDettesTracking);
   proteger("résumés", renderAccResumes);
