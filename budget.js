@@ -54,6 +54,23 @@ export function setBudget(doc, uid) {
   lienProfond();
 }
 export function budgetActuel() { return B; }
+export const projetsListe = () => (B.projets || []).map((p) => ({ id: p.id, nom: p.nom, cible: p.cible || 0, deja: p.deja || 0 }));
+/* La dictée de l'épargne : chaque opération fait avancer (ou reculer) la barre d'un projet, ou crée un projet.
+   ops : { type: "ajout", id, montant } (montant négatif = retrait, jamais sous zéro) | { type: "nouveau", nom, cible, deja } */
+export function appliquerProjets(ops) {
+  let touche = false;
+  (ops || []).forEach((o) => {
+    if (o.type === "nouveau") {
+      const nom = String(o.nom || "").trim().slice(0, 60); if (!nom) return;
+      B.projets.push({ id: "pj_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), nom, cible: Math.max(0, Math.round(o.cible || 0)), date: "", deja: Math.max(0, Math.round(o.deja || 0)) });
+      touche = true;
+    } else if (o.type === "ajout") {
+      const p = B.projets.find((x) => x.id === o.id); if (!p) return;
+      p.deja = Math.max(0, Math.round((p.deja || 0) + o.montant)); touche = true;
+    }
+  });
+  if (touche) sauver();
+}
 export function reinitBudget() { B = vide(); charge = false; }
 export function restaurer(doc) { if (doc && typeof doc === "object") { B = { ...vide(), ...doc }; sauver(); } }
 function miroir(uid) {
@@ -347,18 +364,17 @@ function carteMois() {
 }
 function carteProjets() {
   const lignes = B.projets.map((p) => {
-    const reste = Math.max(0, (p.cible || 0) - (p.deja || 0)), pct = p.cible ? Math.min(100, Math.round((p.deja || 0) / p.cible * 100)) : 0;
+    const cible = p.cible || 0, reste = Math.max(0, cible - (p.deja || 0)), pct = cible ? Math.min(100, Math.round((p.deja || 0) / cible * 100)) : 0;
     const [y, m] = C.moisDe(X.todayStr()).split("-").map(Number), [y2, m2] = (p.date || "").slice(0, 7).split("-").map(Number);
     const n = p.date ? (y2 - y) * 12 + (m2 - m) + 1 : 0;
-    const info = !p.date ? "" : n <= 0 ? t("Date dépassée", "Date passed") : t("environ ", "about ") + money(Math.round(reste / n)) + t(" par mois pendant ", " a month for ") + n + t(" mois", " months");
-    return `<div class="bud-projet"><div class="ledger-row"><span><b>${esc(p.nom)}</b>${p.date ? " · " + t("pour", "by") + " " + esc(nomMois(p.date.slice(0, 7))) : ""}</span><span class="num">${X.fmtNum(p.deja || 0)} / ${X.fmtNum(p.cible || 0)}</span></div>
+    const info = !cible ? t("Objectif non défini : tu peux supprimer ce projet et le recréer avec un montant à atteindre.", "No target set: you can delete this project and recreate it with a target amount.") : !p.date ? "" : n <= 0 ? t("Date dépassée", "Date passed") : t("environ ", "about ") + money(Math.round(reste / n)) + t(" par mois pendant ", " a month for ") + n + t(" mois", " months");
+    return `<div class="bud-projet"><div class="ledger-row bud-projet-tete"><span><b>${esc(p.nom)}</b>${p.date ? " · " + t("pour", "by") + " " + esc(nomMois(p.date.slice(0, 7))) : ""}</span><span class="num">${X.fmtNum(p.deja || 0)}${cible ? " / " + X.fmtNum(cible) : ""}</span></div>
       <div class="budget-bar-track"><span class="budget-bar-fill" style="width:${pct}%;background:var(--sage);"></span></div>
       ${info ? `<p class="settings-hint">${info}</p>` : ""}
       <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-del="${esc(p.id)}">${t("Supprimer", "Delete")}</button></div></div>`;
   }).join("");
-  return `<details class="card acc" id="budProjets"><summary><span class="acc-title">${t("Mes projets d'épargne", "My savings projects")}</span><span class="acc-hint">${B.projets.length ? B.projets.length : t("Aucun", "None")}</span></summary>
-    <div class="acc-body"><p class="settings-hint">${t("Rentrée scolaire, fêtes, tontine, cérémonie, moto… Ce qu'on prévoit à l'avance ne fait plus exploser le budget.", "School fees, holidays, savings circle, ceremony, motorbike… What you plan ahead no longer blows up the budget.")}</p>${lignes}
-    <button class="btn-secondary" id="budProjAjout" type="button">${t("+ Nouveau projet", "+ New project")}</button></div></details>`;
+  return `<p class="settings-hint">${t("Rentrée scolaire, fêtes, tontine, cérémonie, moto… Ce qu'on prévoit à l'avance ne fait plus exploser le budget. Ces projets durent plusieurs mois : ils ne dépendent pas du mois affiché.", "School fees, holidays, savings circle, ceremony, motorbike… What you plan ahead no longer blows up the budget. These projects last several months: they do not depend on the month shown.")}</p>${lignes}
+    <button class="btn-secondary" id="budProjAjout" type="button">${t("+ Nouveau projet", "+ New project")}</button>`;
 }
 function carteReglages() {
   return `<details class="card acc" id="budReglages"><summary><span class="acc-title">${t("Réglages du budget", "Budget settings")}</span><span class="acc-hint">${JOURS()[B.weekStart]}</span></summary>
@@ -368,9 +384,13 @@ function carteReglages() {
 export function rendreFinance() {
   const wsem = document.getElementById("budSemaineWrap"), wm = document.getElementById("budMoisWrap"), wp = document.getElementById("budProjetsWrap"), wr = document.getElementById("budReglagesWrap");
   if (!wsem || !wm || !wp || !wr || !X || !charge) return;
-  const ouvertProj = document.getElementById("budProjets") && document.getElementById("budProjets").open, ouvertReg = document.getElementById("budReglages") && document.getElementById("budReglages").open;
+  const ouvertReg = document.getElementById("budReglages") && document.getElementById("budReglages").open;
   wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages();
-  if (ouvertProj) document.getElementById("budProjets").open = true;
+  const rs = document.getElementById("finProjetsSum");
+  if (rs) {
+    const n = B.projets.length, tot = B.projets.reduce((a, p) => a + (p.deja || 0), 0);
+    rs.textContent = n ? n + " " + (n > 1 ? t("projets", "projects") : t("projet", "project")) + " · " + X.fmtNum(tot) + " " + t("mis de côté", "set aside") : t("Aucun", "None");
+  }
   if (ouvertReg) document.getElementById("budReglages").open = true;
   const w = document.getElementById("panel-finance");
   w.querySelectorAll("[data-bud-bilan]").forEach((b) => b.addEventListener("click", () => etapeBilan(b.dataset.budBilan, null)));

@@ -82,7 +82,7 @@ const CATS_DEP = [
   ["Dîme", /\b(dime|dimes)\b/],
   ["Offrandes / Missions", /\b(offrande|offrandes|mission|missions|eglise|culte|semence|action de grace)\b/],
   ["Aide aux pauvres / Générosité", /\b(pauvre|pauvres|aumone|necessiteux|orphelin|veuve|aide a|aider|generosite|bienfaisance)\b/],
-  ["Épargne", /\b(epargne|epargner|economie|economies|tontine|mis de cote|met de cote|coffre|banque)\b/],
+  ["Épargne", /\b(epargne|epargnes|epargner|economie|economies|economise|economiser|tontine|cagnotte|cotise|cotiser|mis de cote|mise de cote|met de cote|mets de cote|mettre de cote|mis a cote|mise a cote|mets a cote|mettre a cote|coffre|banque)\b/],
   ["Logement", /\b(loyer|logement|electricite|courant|sbee|soneb|eau|gaz|canal|internet|reparation maison|maison)\b/],
   ["Nourriture", /\b(nourriture|manger|marche|riz|pain|repas|restaurant|provision|provisions|poisson|viande|legume|legumes|haricot|igname|ignames|huile|tomate|ingredients?|courses|cuisine|nourrir|eau minerale|boisson)\b/],
   ["Transport", /\b(transport|taxi|zem|zemidjan|moto|essence|carburant|bus|billet|deplacement|trajet|voiture|gasoil|parking)\b/],
@@ -211,7 +211,7 @@ const EN = {
     ["Dîme", /\b(tithe|tithes|tithing)\b/],
     ["Offrandes / Missions", /\b(offering|offerings|mission|missions|church|seed|thanksgiving)\b/],
     ["Aide aux pauvres / Générosité", /\b(poor|alms|charity|needy|orphan|orphans|widow|widows|generosity|helping|help for)\b/],
-    ["Épargne", /\b(saving|savings|saved|tontine|set aside|put aside|put away|piggy bank|bank)\b/],
+    ["Épargne", /\b(saving|savings|saved|save|tontine|set aside|put aside|put away|setting aside|putting aside|piggy bank|bank)\b/],
     ["Logement", /\b(rent|housing|electricity|power bill|water bill|internet|cable|house repair|repairs at home|home|house|utilities)\b/],
     ["Nourriture", /\b(food|groceries|grocery|market|rice|bread|meal|meals|restaurant|fish|meat|vegetables|beans|yam|yams|oil|tomato|tomatoes|ingredients|cooking|drink|drinks|water|snack|snacks)\b/],
     ["Transport", /\b(transport|taxi|motorbike|moto|zemidjan|zem|fuel|petrol|gasoline|diesel|bus|ticket|fare|trip|car|parking|travel)\b/],
@@ -283,6 +283,64 @@ function detecterDetteEN(...textes) {
   return null;
 }
 
+/* ============================================================
+   ÉPARGNE ET PROJETS : « j'ai mis de côté 10 000 pour la rentrée scolaire »  → épargne + le projet avance
+                         « j'ai pris 20 000 sur la rentrée scolaire »          → retrait + le projet recule
+   Le nom du projet est reconnu même mal dit (« rentrer scolaire », « rentrée scolaires »).
+   ============================================================ */
+const VIDE_PROJET = new Set(["le", "la", "les", "l", "un", "une", "des", "du", "de", "d", "pour", "mon", "ma", "mes", "au", "aux", "sur", "en", "et", "dans", "vers", "the", "my", "for", "of", "to", "and", "mis", "mets", "cote", "franc", "francs", "fcfa", "cfa", "epargne", "projet", "project", "savings", "aside", "put", "set"]);
+const jetonsProjet = (s) => unacc(norm(s)).replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !VIDE_PROJET.has(w) && !/^\d+$/.test(w));
+const racineProjet = (w) => w.replace(/(es|s|e|x|r)$/, "").slice(0, 5);
+export function trouverProjet(texte, projets) {   // → { mode: "aucun" | "existant" | "choisir", id?, nom?, candidats }
+  const tj = new Set(jetonsProjet(texte).map(racineProjet));
+  const sc = (projets || []).map((p) => {
+    const pj = jetonsProjet(p.nom).map(racineProjet), m = pj.filter((x) => tj.has(x)).length;
+    return { id: p.id, nom: p.nom, m, score: pj.length ? m / pj.length : 0 };
+  }).filter((x) => x.m >= 1 && x.score >= 0.5).sort((a, b) => b.score - a.score);
+  if (!sc.length) return { mode: "aucun", candidats: [] };
+  const proches = sc.filter((x) => x.score >= sc[0].score - 0.2);
+  if (proches.length === 1) return { mode: "existant", id: proches[0].id, nom: proches[0].nom, candidats: [] };
+  return { mode: "choisir", candidats: proches.map((x) => x.id) };
+}
+const GENERIQUE_PROJET = new Set(["epargne", "moi", "plus tard", "tard", "avenir", "l'avenir", "later", "me", "the future", "future"]);
+function nomProjetApres(brut, lang) {   // « mis de côté 10 000 francs pour la moto » → « Moto »
+  const re = lang === "en" ? /(?:^|\s)(?:for|towards?|into)\s+(.*)$/i : /(?:^|\s)(?:pour|dans|vers)\s+(.*)$/i;
+  const m = String(brut || "").match(re); if (!m) return "";
+  const art = lang === "en" ? /^(?:(?:the|my|a|an|our)\s+)+/i : /^(?:(?:(?:la|le|les|un|une|mon|ma|mes|des|du|de la|de|ce|cette)\s+)|(?:l'|d')\s*)+/i;
+  let x = m[1].replace(art, "").split(/[,.;:!?]|\s(?:et|puis|ensuite|mais|and|then|but)\s|\d/i)[0].trim();
+  x = x.split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+  if (x.length < 3 || GENERIQUE_PROJET.has(unacc(x.toLowerCase()))) return "";
+  return x.charAt(0).toUpperCase() + x.slice(1);
+}
+const RETRAIT = {
+  fr: /\b(retire|retires|retirer|retrait|retraits|preleve|preleves|prelever|enleve|enlever|pris|prend|prendre|sorti|sortis|sortie)\b/,
+  en: /\b(withdrew|withdraw|withdrawn|withdrawal|took|take|taken|pulled|removed)\b/,
+};
+const DEPOT = {
+  fr: /\b(mis de cote|mise de cote|mets de cote|mettre de cote|mis a cote|mets a cote|epargne|epargner|economise|economiser|cotise|cotiser|depose|deposer|verse|verser|ajoute|ajouter|place|placer|reserve|reserver|garde|mis|mets|mettre)\b/,
+  en: /\b(put aside|set aside|put away|saved|save|deposited|deposit|added|contributed|put|set)\b/,
+};
+const MOTS_EPARGNE = {
+  fr: /\b(epargne|epargnes|projet|projets|cagnotte|de cote|tontine)\b/,
+  en: /\b(savings|saving|project|projects|fund|piggy bank|tontine)\b/,
+};
+function detecterEpargne(lang, seg, contexte, nbDansPhrase, brut, cat, projets) {
+  const lg = lang === "en" ? "en" : "fr";
+  let proj = trouverProjet(seg, projets);
+  if (proj.mode === "aucun" && nbDansPhrase === 1) proj = trouverProjet(contexte, projets);
+  const surProjet = proj.mode !== "aucun";
+  // retrait : « j'ai pris 20 000 sur la rentrée scolaire »
+  if (RETRAIT[lg].test(seg) && (MOTS_EPARGNE[lg].test(seg) || surProjet)) return { sens: "retrait", ...proj };
+  // dépôt : la catégorie est Épargne, ou un verbe de mise de côté + un projet connu
+  if (cat === "Épargne" || (DEPOT[lg].test(seg) && surProjet)) {
+    if (surProjet) return { sens: "depot", ...proj };
+    const nom = nomProjetApres(brut, lg);
+    return nom ? { sens: "depot", mode: "nouveau", nom, cible: 0, candidats: [] } : { sens: "depot", mode: "aucun", candidats: [] };
+  }
+  return null;
+}
+export const CAT_RETRAIT = "Retrait d'épargne";
+
 /* ---- Analyse ---- */
 const FR = {
   nombres: motsEnChiffres, REV, DEP, CATS_DEP, CATS_REV, MOYENS, dateDe, detecter: detecterDette,
@@ -290,7 +348,7 @@ const FR = {
   coupure: /(,|\bet puis\b|\bpuis\b|\bensuite\b|\bj'ai\b|\bj ai\b|\bjai\b|\bet\b)/g,
   vide: new Set(["j'ai", "jai", "ai", "je", "sont", "est", "ete", "de", "des", "du", "la", "le", "les", "un", "une", "pour", "et", "puis", "ensuite", "aussi", "franc", "francs", "fcfa", "cfa", "hier", "aujourd'hui", "aujourdhui", "avant-hier", "avanthier", "par", "en", "a", "mon", "ma", "mes", "l'", "d'", "sur", "avec", "au", "aux", "dans", "ce", "cette", "mobile", "money"]),
 };
-export function analyser(texteBrut, { aujourdhui = new Date(), lang = "fr" } = {}) {
+export function analyser(texteBrut, { aujourdhui = new Date(), lang = "fr", projets = [] } = {}) {
   const L = lang === "en" ? EN : FR;
   const u = L.nombres(norm(texteBrut).replace(/\s+/g, " ").trim());   // minuscules, accents gardés (pour la note)
   const t = unacc(u);                                                         // même texte sans accents (pour les mots-clés)
@@ -356,6 +414,16 @@ export function analyser(texteBrut, { aujourdhui = new Date(), lang = "fr" } = {
       const nomLisible = dette.nom.replace(/(^|[\s-])([a-z])/g, (mm, p, c) => p + c.toUpperCase());
       note = ({ emprunt: "Emprunt chez ", recu: "Remboursement reçu de ", pret: "Prêt à ", remboursement: "Remboursement à " })[dette.action] + nomLisible;
       return { type, montant: sg.montant, categorie: cat, date: L.dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute, dette: { action: dette.action, nom: nomLisible } };
+    }
+    // épargne et projets : le dépôt fait avancer la barre d'un projet, le retrait la fait reculer
+    const ep = detecterEpargne(lang, seg, contexte, sg.nbDansPhrase, sg.brut, cat, projets);
+    if (ep) {
+      const retrait = ep.sens === "retrait";
+      type = retrait ? "revenu" : "depense"; cat = retrait ? CAT_RETRAIT : "Épargne"; doute = false; sens = type;
+      const nomP = ep.mode === "existant" ? ep.nom : ep.mode === "nouveau" ? ep.nom : "";
+      if (nomP) note = (retrait ? (lang === "en" ? "Withdrawal · " : "Retrait · ") : (lang === "en" ? "Savings · " : "Épargne · ")) + nomP;
+      else if (retrait) note = lang === "en" ? "Savings withdrawal" : "Retrait d'épargne";
+      return { type, montant: sg.montant, categorie: cat, date: L.dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute, projet: ep };
     }
     return { type, montant: sg.montant, categorie: cat, date: L.dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute };
   });

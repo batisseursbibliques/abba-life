@@ -207,29 +207,27 @@
       </details>
 
       <details class="card acc fin-sec" id="finSecBudget">
-        <summary><span class="acc-title">Budget</span><span class="acc-hint">Mois et projets d'épargne</span></summary>
+        <summary><span class="acc-title">Budget</span><span class="acc-hint">Le budget du mois</span></summary>
         <div class="acc-body">
           <div id="budMoisWrap"></div>
-          <div id="budProjetsWrap"></div>
         </div>
       </details>
 
       <details class="card acc fin-sec" id="finSecMouv">
-        <summary><span class="acc-title">Mouvements</span><span class="acc-hint">Liste, dettes et prêts</span></summary>
+        <summary><span class="acc-title">Mouvements</span><span class="acc-hint">Liste du mois</span></summary>
         <div class="acc-body">
           <div class="tx-list-wrap">
             <p class="eyebrow">Mouvements du mois</p>
-            <table class="tx-table">
-              <thead>
-                <tr><th>Date</th><th>Catégorie</th><th>Note</th><th class="right">Montant</th><th></th></tr>
-              </thead>
-              <tbody id="txTableBody"></tbody>
-            </table>
+            <div class="tx-list" id="txTableBody"></div>
             <p class="empty-hint" id="txEmptyHint">Aucun mouvement ce mois-ci. Ajoute ton premier revenu ou dépense.</p>
           </div>
-          <details class="card acc acc-dettes" id="accDettes">
-            <summary><span class="acc-title">Dettes et prêts</span><span class="acc-hint" id="accDettesSum"></span></summary>
-            <div class="acc-body">
+
+        </div>
+      </details>
+
+      <details class="card acc fin-sec acc-dettes" id="finSecDettes">
+        <summary><span class="acc-title">Dettes et prêts</span><span class="acc-hint" id="accDettesSum"></span></summary>
+        <div class="acc-body">
               <p class="settings-hint" id="dettesBilan"></p>
               <p class="eyebrow">Je dois</p>
               <div id="dettesTracking"></div>
@@ -250,8 +248,12 @@
                 <button class="btn-primary" type="submit">Ajouter</button>
               </form>
             </div>
-          </details>
+      </details>
 
+      <details class="card acc fin-sec" id="finSecProjets">
+        <summary><span class="acc-title">Mes projets d'épargne</span><span class="acc-hint" id="finProjetsSum"></span></summary>
+        <div class="acc-body">
+          <div id="budProjetsWrap"></div>
         </div>
       </details>
 

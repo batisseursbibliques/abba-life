@@ -391,6 +391,15 @@
   "Semaine, mois, dîme": "Week, month, tithe",
   "Mois et projets d'épargne": "Month and savings projects",
   "Liste, dettes et prêts": "List, debts and loans",
+  "Liste du mois": "This month's list",
+  "Le budget du mois": "This month's budget",
+  "Retrait d'épargne": "Savings withdrawal",
+  "Épargne sans projet": "Savings without a project",
+  "Retrait de l'épargne en général": "Withdrawal from savings in general",
+  "— Choisis le projet —": "— Choose the project —",
+  "➕ Créer un nouveau projet…": "➕ Create a new project…",
+  "Nom du projet": "Project name",
+  "Objectif à atteindre (facultatif)": "Target amount (optional)",
   "Répartition, postes fixes, rappels": "Split, fixed items, reminders",
   "Le mois": "The month"
 }

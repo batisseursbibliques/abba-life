@@ -8,8 +8,8 @@
 import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappelsAgenda.js";
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
-import { analyser } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal } from "./budget.js";
+import { analyser, trouverProjet } from "./dictee.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, appliquerProjets } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -243,7 +243,8 @@ const EXPENSE_CATEGORIES = [
 ];
 const INCOME_CATEGORIES = ["Salaire", "Commerce", "Don reçu", "Autre revenu", "Emprunt reçu", "Remboursement reçu"];
 // Argent qui n'est pas un revenu : compte dans le solde, jamais dans la base de la dîme, de l'épargne et de la générosité
-const NON_REVENU = ["Emprunt reçu", "Remboursement reçu"];
+const NON_REVENU = ["Emprunt reçu", "Remboursement reçu", "Retrait d'épargne"];
+const INCOME_CATEGORIES_DICTEE = [...INCOME_CATEGORIES, "Retrait d'épargne"];   // seule la dictée gère le lien avec un projet d'épargne
 
 const GENEROSITY_CATS = ["Offrandes / Missions", "Aide aux pauvres / Générosité"];
 const LIVING_EXCLUDE = ["Dîme", "Épargne", ...GENEROSITY_CATS, "Prêt accordé"];
@@ -1685,17 +1686,14 @@ function renderTxTable(txs) {
   const sorted = [...txs].sort((a, b) => b.date.localeCompare(a.date));
   emptyHint.style.display = sorted.length === 0 ? "block" : "none";
   sorted.forEach(t => {
-    const tr = document.createElement("tr");
-    const d = parseDate(t.date);
-    tr.innerHTML = `
-      <td>${d.getDate()}/${d.getMonth()+1}</td>
-      <td>${t.category}</td>
-      <td>${t.note || ""}</td>
-      <td class="right ${t.type === "revenu" ? "tx-amount-in" : "tx-amount-out"}">${t.type === "revenu" ? "+" : "−"}${fmtNum(t.amount)}</td>
-      <td><button class="tx-del" data-id="${t.id}" aria-label="Supprimer">🗑</button></td>
-    `;
-    tr.querySelector(".tx-del").addEventListener("click", () => deleteTx(t.id));
-    body.appendChild(tr);
+    const row = document.createElement("div");
+    row.className = "tx-row";
+    const d = parseDate(t.date), entree = t.type === "revenu";
+    row.innerHTML = `
+      <div class="tx-main"><span class="tx-note">${escapeAttr(t.note || t.category)}</span><span class="tx-amount ${entree ? "tx-amount-in" : "tx-amount-out"}">${entree ? "+" : "−"}${fmtNum(t.amount)}</span></div>
+      <div class="tx-sub"><span class="tx-meta">${d.getDate()}/${d.getMonth() + 1} · ${escapeAttr(t.category)}</span><button class="tx-del" data-id="${escapeAttr(t.id)}" aria-label="Supprimer">🗑</button></div>`;
+    row.querySelector(".tx-del").addEventListener("click", () => deleteTx(t.id));
+    body.appendChild(row);
   });
 }
 
@@ -1798,7 +1796,7 @@ function dicteeFermer() { dEl("dicteeOverlay").classList.remove("open"); }
 function dicteeAnalyser() {
   const texte = dEl("dicteeTexte").value.trim(), etat = dEl("dicteeEtat");
   if (!texte) { etat.textContent = "Dicte ou écris d'abord ce que tu as dépensé et reçu."; return; }
-  dicteeLignes = analyser(texte, { aujourdhui: new Date(), lang: EN_ ? "en" : "fr" }).map((l, i) => ({ ...l, id: i, garde: true }));
+  dicteeLignes = analyser(texte, { aujourdhui: new Date(), lang: EN_ ? "en" : "fr", projets: projetsListe() }).map((l, i) => ({ ...l, id: i, garde: true }));
   if (!dicteeLignes.length) { etat.textContent = "Je n'ai trouvé aucun montant. Dis les sommes en chiffres ou en lettres (par exemple « 2 000 pour le transport »)."; dEl("dicteeResultat").innerHTML = ""; return; }
   etat.textContent = "";
   dicteeRendre();
@@ -1817,7 +1815,40 @@ function dicteeDetteHint(l) {
   if (!d) return `⚠ Je ne trouve ${sens === "dois" ? "aucune dette" : "aucune créance"} à ce nom : seul le mouvement sera enregistré. Choisis un nom de la liste.`;
   return l.montant > d.montantRestant ? `↳ La barre de ${escapeAttr(d.nom)} avancera de ${fmtNum(d.montantRestant)} ${cur} (le montant dépasse le reste).` : `↳ La barre de ${escapeAttr(d.nom)} avancera (reste ${fmtNum(d.montantRestant)} ${cur} avant ce mouvement).`;
 }
-function dicteeCats(type) { return type === "revenu" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES; }
+function dicteeCats(type) { return type === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES; }
+/* ---- Épargne et projets d'épargne dans la dictée ---- */
+function dicteeSyncProjet(l) {   // la catégorie décide s'il y a un lien avec un projet d'épargne
+  if (l.type === "depense" && l.categorie === "Épargne") {
+    if (!l.projet || l.projet.sens !== "depot") { const r = trouverProjet(l.note || "", projetsListe()); l.projet = { sens: "depot", mode: r.mode, id: r.id, nom: r.nom, candidats: r.candidats || [] }; }
+  } else if (l.type === "revenu" && l.categorie === "Retrait d'épargne") {
+    if (!l.projet || l.projet.sens !== "retrait") { const r = trouverProjet(l.note || "", projetsListe()); l.projet = { sens: "retrait", mode: r.mode, id: r.id, nom: r.nom, candidats: r.candidats || [] }; }
+  } else delete l.projet;
+}
+function dicteeProjetBloc(l) {
+  const p = l.projet; if (!p) return "";
+  const projets = projetsListe(), depot = p.sens === "depot";
+  const valeur = p.mode === "existant" ? "id:" + p.id : p.mode === "nouveau" ? "nouveau" : p.mode === "choisir" ? "?" : "aucun";
+  const opts = [];
+  if (p.mode === "choisir") opts.push(`<option value="?" selected>— Choisis le projet —</option>`);
+  opts.push(`<option value="aucun"${valeur === "aucun" ? " selected" : ""}>${depot ? "Épargne sans projet" : "Retrait de l'épargne en général"}</option>`);
+  projets.forEach((x) => opts.push(`<option value="id:${escapeAttr(x.id)}"${valeur === "id:" + x.id ? " selected" : ""}>${escapeAttr(x.nom)}</option>`));
+  if (depot) opts.push(`<option value="nouveau"${valeur === "nouveau" ? " selected" : ""}>➕ Créer un nouveau projet…</option>`);
+  const nouveau = p.mode === "nouveau" ? `<input type="text" data-f="projetNom" value="${escapeAttr(p.nom || "")}" placeholder="Nom du projet" aria-label="Nom du projet" maxlength="60"><input type="number" inputmode="numeric" min="0" data-f="projetCible" value="${p.cible || ""}" placeholder="Objectif à atteindre (facultatif)" aria-label="Objectif du projet">` : "";
+  return `<div class="dictee-projet"><select data-f="projet" aria-label="Projet d'épargne">${opts.join("")}</select>${nouveau}<p class="small dictee-projet-hint">${dicteeProjetHint(l)}</p></div>`;
+}
+function dicteeProjetHint(l) {
+  const p = l.projet; if (!p) return "";
+  const cur = DATA.settings.currency, depot = p.sens === "depot";
+  if (p.mode === "choisir") return "⚠ Plusieurs projets ressemblent : choisis lequel, ou crée-en un autre.";
+  if (p.mode === "nouveau") return (p.nom || "").trim() ? `↳ Un projet « ${escapeAttr(p.nom.trim())} » sera créé avec ${fmtNum(l.montant)} ${cur} déjà mis de côté.` : "⚠ Donne un nom au projet.";
+  if (p.mode === "existant") {
+    const x = projetsListe().find((y) => y.id === p.id); if (!x) return "";
+    if (depot) return `↳ La barre de « ${escapeAttr(x.nom)} » avancera : ${fmtNum(x.deja)} → ${fmtNum(x.deja + l.montant)}${x.cible ? " / " + fmtNum(x.cible) : ""} ${cur}.`;
+    const m = Math.min(l.montant, x.deja);
+    return m < l.montant ? `↳ La barre de « ${escapeAttr(x.nom)} » reculera de ${fmtNum(m)} ${cur} (il n'y a que ${fmtNum(x.deja)} dans ce projet). Le retrait entre quand même dans ton solde.` : `↳ La barre de « ${escapeAttr(x.nom)} » reculera : ${fmtNum(x.deja)} → ${fmtNum(x.deja - m)} ${cur}. Cet argent entre dans ton solde : dicte aussi ce que tu en fais.`;
+  }
+  return depot ? "" : "↳ Aucun projet touché : seul le retrait est enregistré.";
+}
 function dicteeResume() {
   const ok = dicteeLignes.filter((l) => l.garde && l.montant > 0);
   const entrees = ok.filter((l) => l.type === "revenu").reduce((s, l) => s + l.montant, 0);
@@ -1838,6 +1869,7 @@ function dicteeRendre() {
     <select data-f="categorie">${dicteeCats(l.type).map((c) => `<option value="${escapeAttr(c)}"${c === l.categorie ? " selected" : ""}>${escapeAttr(c)}</option>`).join("")}</select>
     <div class="dictee-mvt-b"><input type="text" data-f="note" value="${escapeAttr(l.note)}" placeholder="Note" aria-label="Note"><input type="date" data-f="date" value="${l.date}" aria-label="Date"></div>
     ${l.dette ? `<div class="dictee-dette"><input type="text" list="dicteeNoms" data-f="detteNom" value="${escapeAttr(l.dette.nom)}" placeholder="Nom de la personne" aria-label="Personne"><p class="small dictee-dette-hint">${dicteeDetteHint(l)}</p></div>` : ""}
+    ${dicteeProjetBloc(l)}
     ${l.doute ? '<p class="small dictee-doute">⚠ À vérifier : je ne suis pas sûr du type ou de la catégorie.</p>' : ""}</div>`).join("");
   const nb = dicteeLignes.filter((l) => l.garde && l.montant > 0).length;
   const noms = [...new Set((DATA.dettes || []).filter(detteOuverte).map((d) => d.nom))];
@@ -1848,11 +1880,23 @@ function dicteeChamp(e) {
   const row = t.closest(".dictee-mvt"), l = dicteeLignes.find((x) => String(x.id) === row.dataset.id); if (!l) return;
   const f = t.dataset.f;
   if (f === "detteNom") { if (l.dette) l.dette.nom = t.value; const h = row.querySelector(".dictee-dette-hint"); if (h) h.innerHTML = dicteeDetteHint(l); return; }
+  if (f === "projetNom" || f === "projetCible") {
+    if (l.projet) { if (f === "projetNom") l.projet.nom = t.value; else l.projet.cible = Math.max(0, Math.round(Number(t.value) || 0)); }
+    const h = row.querySelector(".dictee-projet-hint"); if (h) h.innerHTML = dicteeProjetHint(l); return;
+  }
+  if (f === "projet") {
+    const v = t.value;
+    if (v === "aucun") l.projet = { sens: l.projet.sens, mode: "aucun", candidats: [] };
+    else if (v === "nouveau") l.projet = { sens: l.projet.sens, mode: "nouveau", nom: (l.projet.nom && l.projet.mode === "nouveau") ? l.projet.nom : "", cible: 0, candidats: [] };
+    else if (v.startsWith("id:")) { const x = projetsListe().find((y) => y.id === v.slice(3)); l.projet = { sens: l.projet.sens, mode: x ? "existant" : "aucun", id: x && x.id, nom: x && x.nom, candidats: [] }; }
+    dicteeRendre(); return;
+  }
   if (f === "garde") l.garde = t.checked;
   else if (f === "montant") l.montant = Math.max(0, Math.round(Number(t.value) || 0));
-  else if (f === "type") { l.type = t.value; if (!dicteeCats(l.type).includes(l.categorie)) l.categorie = l.type === "revenu" ? "Autre revenu" : "Autre dépense"; l.doute = false; dicteeSyncDette(l); }
+  else if (f === "type") { l.type = t.value; if (!dicteeCats(l.type).includes(l.categorie)) l.categorie = l.type === "revenu" ? "Autre revenu" : "Autre dépense"; l.doute = false; dicteeSyncDette(l); dicteeSyncProjet(l); }
   else l[f] = t.value;
-  if (f === "categorie") { dicteeSyncDette(l); l.doute = false; }
+  if (f === "categorie") { dicteeSyncDette(l); dicteeSyncProjet(l); l.doute = false; }
+  if (f === "montant") { const h = row.querySelector(".dictee-projet-hint"); if (h) h.innerHTML = dicteeProjetHint(l); }
   if (f === "type" || f === "garde" || f === "categorie") { dicteeRendre(); return; }   // la liste des catégories change, ou la ligne se grise
   dEl("dicteeResume").innerHTML = dicteeResume();
   const nb = dicteeLignes.filter((x) => x.garde && x.montant > 0).length, bt = dEl("dicteeEnregistrer");
@@ -1861,6 +1905,9 @@ function dicteeChamp(e) {
 async function dicteeEnregistrer() {
   const aGarder = dicteeLignes.filter((l) => l.garde && l.montant > 0);
   if (!aGarder.length) return;
+  if (aGarder.some((l) => l.projet && l.projet.mode === "choisir")) { dEl("dicteeEtat").textContent = "Choisis d'abord le projet d'épargne concerné (ligne marquée ⚠)."; return; }
+  if (aGarder.some((l) => l.projet && l.projet.mode === "nouveau" && !(l.projet.nom || "").trim())) { dEl("dicteeEtat").textContent = "Donne un nom au nouveau projet d'épargne."; return; }
+  dEl("dicteeEtat").textContent = "";
   const mois = new Set();
   for (const l of aGarder) {
     const tx = { id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: l.type, category: l.categorie, date: l.date || todayStr(), note: (l.note || "").trim(), amount: l.montant };
@@ -1881,6 +1928,14 @@ async function dicteeEnregistrer() {
     dettesTouchees = true;
   });
   if (dettesTouchees) saveDettesData();
+  const opsProjets = [];
+  aGarder.forEach((l) => {
+    const p = l.projet; if (!p) return;
+    const signe = p.sens === "retrait" ? -1 : 1;
+    if (p.mode === "existant" && p.id) opsProjets.push({ type: "ajout", id: p.id, montant: signe * l.montant });
+    else if (p.mode === "nouveau" && p.sens === "depot") opsProjets.push({ type: "nouveau", nom: p.nom, cible: p.cible || 0, deja: l.montant });
+  });
+  if (opsProjets.length) appliquerProjets(opsProjets);
   const d = parseDate(aGarder[aGarder.length - 1].date || todayStr());
   financeViewMonth = d.getMonth(); financeViewYear = d.getFullYear();
   renderFinancePanel(); renderDashboard(); renderHistorique();
@@ -1894,7 +1949,7 @@ function setupDictee() {
   dEl("dicteeOverlay").addEventListener("click", (e) => { if (e.target === dEl("dicteeOverlay")) dicteeFermer(); });
   dEl("dicteeAnalyser").addEventListener("click", dicteeAnalyser);
   const z = dEl("dicteeResultat");
-  z.addEventListener("change", dicteeChamp); z.addEventListener("input", (e) => { if (e.target.matches("input[data-f='montant'],input[data-f='note'],input[data-f='detteNom']")) dicteeChamp(e); });
+  z.addEventListener("change", dicteeChamp); z.addEventListener("input", (e) => { if (e.target.matches("input[data-f='montant'],input[data-f='note'],input[data-f='detteNom'],input[data-f='projetNom'],input[data-f='projetCible']")) dicteeChamp(e); });
   z.addEventListener("click", (e) => { if (e.target.id === "dicteeEnregistrer") dicteeEnregistrer(); else if (e.target.id === "dicteeFermerOk") dicteeFermer(); });
 }
 

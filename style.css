@@ -1115,3 +1115,46 @@ html[data-espace] .fin-sec .acc-body details.card.acc{background:transparent;box
 .fin-sec #accBudget{margin-top:10px !important;}
 .fin-sec .budget-block{margin-bottom:6px;}
 .fin-mois-nav{justify-content:center;margin:2px 0 6px;}
+
+
+/* ============================================================
+   18 déc 2026 : Finance en 6 accordéons, mouvements sur deux niveaux, accueil sans débordement
+   ============================================================ */
+/* Mouvements : une ligne à deux niveaux, rien ne sort du cadre */
+.tx-list{display:flex;flex-direction:column;}
+.tx-row{padding:8px 0;border-bottom:1px dashed var(--line);min-width:0;}
+.tx-row:last-child{border-bottom:0;}
+.tx-main{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0;}
+.tx-note{flex:1;min-width:0;font-size:14px;line-height:1.3;overflow-wrap:anywhere;}
+.tx-amount{flex:none;font-family:var(--font-mono);font-size:13px;white-space:nowrap;}
+.tx-sub{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;min-width:0;}
+.tx-meta{min-width:0;font-size:11.5px;color:var(--ink-soft);overflow-wrap:anywhere;}
+.tx-sub .tx-del{flex:none;padding:2px 4px;}
+
+/* Barres de répartition (onglet Finance) : libellé et montant en haut, barre dessous */
+.budget-bar-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;align-items:baseline;}
+.budget-bar-row .budget-bar-label{grid-column:1;grid-row:1;width:auto;flex:none;min-width:0;overflow-wrap:anywhere;}
+.budget-bar-row .budget-bar-val{grid-column:2;grid-row:1;width:auto;flex:none;white-space:nowrap;}
+.budget-bar-row .budget-bar-track{grid-column:1 / -1;grid-row:2;}
+
+/* Accueil, « Mes finances » : le nom sur une ligne, le « fait / prévu » dessous */
+.fin-legende{grid-template-columns:repeat(2,minmax(0,1fr));}
+.fin-leg{display:grid;grid-template-columns:9px minmax(0,1fr);column-gap:6px;row-gap:1px;align-items:center;min-width:0;}
+.fin-leg i{grid-column:1;grid-row:1;}
+.fin-leg>span{grid-column:2;grid-row:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.fin-leg b{grid-column:2;grid-row:2;margin-left:0;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:clamp(10px,2.9vw,11.5px);}
+.fin-accueil .ledger-row,.fin-accueil .tithe-strip{min-width:0;gap:8px;}
+.fin-accueil .ledger-row .num,.fin-accueil .tithe-strip .num{overflow-wrap:anywhere;text-align:right;}
+
+/* Dettes et prêts, Mes projets d'épargne : le résumé reste visible sous le titre quand c'est fermé */
+#finSecProjets>summary{flex-wrap:wrap;row-gap:1px;}
+#finSecProjets>summary .acc-title{flex:1;}
+#finSecProjets>summary .acc-hint{order:3;flex-basis:100%;margin:0;text-align:left;font-weight:600;color:var(--navy,#1f5e3a);}
+.bud-projet-tete{gap:8px;}
+.bud-projet-tete>span:first-child{min-width:0;overflow-wrap:anywhere;}
+
+/* Dictée : le projet d'épargne touché par la ligne */
+.dictee-projet{margin-top:6px;display:flex;flex-direction:column;gap:0;}
+.dictee-projet select,.dictee-projet input{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);margin-top:6px;}
+.dictee-projet-hint{margin:4px 0 0;color:var(--ink-soft);}
+.bud-projet-tete .num{flex:none;white-space:nowrap;}
