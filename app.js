@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, appliquerProjets } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -1662,7 +1662,7 @@ function majApresDette() {
 }
 
 // Bouton « Rembourser » (dettes) ou « Reçu » (créances) : mouvement + barre, comme la dictée
-async function mouvementDette(d, montant) {
+async function mouvementDette(d, montant, compte) {
   const sens = sensDe(d), cur = DATA.settings.currency;
   let m = Math.round(montant);
   if (!m || m <= 0) return;
@@ -1675,7 +1675,9 @@ async function mouvementDette(d, montant) {
     id: newTxId(), type: sens === "dois" ? "depense" : "revenu",
     category: sens === "dois" ? "Remboursement de dette" : "Remboursement reçu",
     date: todayStr(), note: sens === "dois" ? `Remboursement — ${d.nom}` : `${d.nom} m'a remboursé`, amount: m,
+    ...(compte ? { compte } : {}),
   });
+  if (compte) memoriserCompte(compte);
   majApresDette();
 }
 
@@ -1710,6 +1712,7 @@ function carteDette(d) {
     ${ouverte ? `
     <div class="dette-form-wrap" hidden><div class="dette-track-form">
       <input type="number" class="text-input dette-repay-input" placeholder="${sens === "dois" ? "Montant remboursé" : "Montant reçu"}" min="0" inputmode="numeric">
+      ${comptesListe().length ? `<select class="text-input dette-repay-compte" aria-label="Endroit">${optionsComptes(compteParDefaut())}</select>` : ""}
       <button type="button" class="btn-primary dette-repay-btn">Valider</button>
     </div></div>
     <div class="dette-ech-wrap" hidden><label class="dette-ech-edit">Échéance <input type="date" class="text-input dette-ech-input" value="${d.echeance || ""}"></label></div>` : ""}
@@ -1730,7 +1733,8 @@ function carteDette(d) {
       const input = row.querySelector(".dette-repay-input");
       const montant = Number(input.value);
       if (!montant || montant <= 0) return;
-      mouvementDette(d, montant);
+      const cs = row.querySelector(".dette-repay-compte");
+      mouvementDette(d, montant, cs ? cs.value : "");
     });
     row.querySelector(".dette-ech-input").addEventListener("change", (e) => {
       if (e.target.value) d.echeance = e.target.value; else delete d.echeance;
@@ -1906,7 +1910,7 @@ function renderTxTable(txs) {
     const d = parseDate(t.date), entree = t.type === "revenu";
     row.innerHTML = `
       <div class="tx-main"><span class="tx-note">${escapeAttr(t.note || t.category)}</span><span class="tx-amount ${entree ? "tx-amount-in" : "tx-amount-out"}">${entree ? "+" : "−"}${fmtNum(t.amount)}</span></div>
-      <div class="tx-sub"><span class="tx-meta">${d.getDate()}/${d.getMonth() + 1} · ${escapeAttr(t.category)}</span><button class="tx-del" data-id="${escapeAttr(t.id)}" aria-label="Supprimer">🗑</button></div>`;
+      <div class="tx-sub"><span class="tx-meta">${d.getDate()}/${d.getMonth() + 1} · ${escapeAttr(t.category)}${t.compte && nomDuCompte(t.compte) ? " · " + escapeAttr(nomDuCompte(t.compte)) : ""}</span><button class="tx-del" data-id="${escapeAttr(t.id)}" aria-label="Supprimer">🗑</button></div>`;
     row.querySelector(".tx-del").addEventListener("click", () => deleteTx(t.id));
     body.appendChild(row);
   });
@@ -1945,6 +1949,18 @@ function setupFinanceMonthNav() {
   });
 }
 
+/* ---------- Endroit de l'argent (espèces, Mobile Money, banque) ---------- */
+const optionsComptes = (sel) => comptesListe().map((c) => `<option value="${escapeAttr(c.id)}"${c.id === sel ? " selected" : ""}>${escapeAttr(c.nom)}</option>`).join("");
+const nomDuCompte = (id) => { const c = comptesListe().find((x) => x.id === id); return c ? c.nom : ""; };
+function majTxCompte() {
+  const wrap = document.getElementById("txCompteWrap"), sel = document.getElementById("txCompte");
+  if (!wrap) return;
+  const liste = comptesListe();
+  wrap.hidden = !liste.length;
+  document.getElementById("txCompteLabel").textContent = txType === "depense" ? "Payé avec (d'où sort l'argent)" : "Reçu sur (où entre l'argent)";
+  const garde = sel.value; sel.innerHTML = optionsComptes(liste.some((c) => c.id === garde) ? garde : compteParDefaut());
+}
+
 /* ---------- Modale nouveau mouvement ---------- */
 let txType = "revenu";
 // Enregistre un mouvement sans passer par le formulaire (utilisé par le budget : dîme et épargne mises de côté)
@@ -1967,7 +1983,7 @@ function setupTxModal() {
     btn.addEventListener("click", () => {
       txType = btn.dataset.type;
       document.querySelectorAll("#txTypeSegmented .seg").forEach(b => b.classList.toggle("active", b === btn));
-      fillCategorySelect();
+      fillCategorySelect(); majTxCompte();
     });
   });
 
@@ -1989,6 +2005,7 @@ function setupTxModal() {
       note: document.getElementById("txNote").value.trim(),
       amount,
     };
+    if (!document.getElementById("txCompteWrap").hidden && document.getElementById("txCompte").value) { tx.compte = document.getElementById("txCompte").value; memoriserCompte(tx.compte); }
     if (sensProjet) {   // la barre du projet avance (épargne) ou recule (retrait)
       const proj = projetsListe().find((p) => "id:" + p.id === choix);
       if (!tx.note && (proj || nomNouveau)) tx.note = (sensProjet === "depot" ? "Épargne · " : "Retrait · ") + (proj ? proj.nom : nomNouveau);
@@ -2098,7 +2115,7 @@ function dicteeMdLigne(l) {
     <div class="dictee-mvt-t"><label class="dictee-garde"><input type="checkbox" data-f="garde" ${l.garde ? "checked" : ""}> </label><span class="dictee-md-titre">Mis de côté</span>
       <input type="number" inputmode="numeric" min="1" data-f="montant" value="${l.montant}" aria-label="Montant"></div>
     <div class="dictee-projet"><select data-f="mdDest" aria-label="Mis de côté pour quoi ?">${opts.join("")}</select>${nouveau}<p class="small dictee-projet-hint">${dicteeMdHint(l)}</p></div>
-    <div class="dictee-mvt-b"><input type="date" data-f="date" value="${l.date}" aria-label="Date"></div></div>`;
+    <div class="dictee-mvt-b"><input type="date" data-f="date" value="${l.date}" aria-label="Date">${comptesListe().length ? `<select data-f="compte" aria-label="Pris sur">${optionsComptes(l.compte || compteParDefaut())}</select>` : ""}</div></div>`;
 }
 function dicteeMdHint(l) {
   const d = l.dest, cur = DATA.settings.currency;
@@ -2145,6 +2162,7 @@ function dicteeRendre() {
     <div class="dictee-mvt-t"><label class="dictee-garde"><input type="checkbox" data-f="garde" ${l.garde ? "checked" : ""}> </label>
       <select data-f="type"><option value="revenu"${l.type === "revenu" ? " selected" : ""}>Revenu</option><option value="depense"${l.type === "depense" ? " selected" : ""}>Dépense</option></select>
       <input type="number" inputmode="numeric" min="1" data-f="montant" value="${l.montant}" aria-label="Montant"></div>
+    ${comptesListe().length ? `<select data-f="compte" aria-label="Endroit">${optionsComptes(l.compte || compteParDefaut())}</select>` : ""}
     <select data-f="categorie">${dicteeCats(l.type).map((c) => `<option value="${escapeAttr(c)}"${c === l.categorie ? " selected" : ""}>${escapeAttr(c)}</option>`).join("")}</select>
     <div class="dictee-mvt-b"><input type="text" data-f="note" value="${escapeAttr(l.note)}" placeholder="Note" aria-label="Note"><input type="date" data-f="date" value="${l.date}" aria-label="Date"></div>
     ${l.dette ? `<div class="dictee-dette"><input type="text" list="dicteeNoms" data-f="detteNom" value="${escapeAttr(l.dette.nom)}" placeholder="Nom de la personne" aria-label="Personne"><p class="small dictee-dette-hint">${dicteeDetteHint(l)}</p></div>` : ""}
@@ -2164,6 +2182,7 @@ function dicteeChamp(e) {
     if (f === "garde") { l.garde = t.checked; dicteeRendre(); return; }
     if (f === "montant") { l.montant = Math.max(0, Math.round(Number(t.value) || 0)); maj(); return; }
     if (f === "date") { l.date = t.value; return; }
+    if (f === "compte") { l.compte = t.value; return; }
     if (f === "mdNom") { l.dest.nom = t.value; maj(); return; }
     if (f === "mdCible") { l.dest.cible = Math.max(0, Math.round(Number(t.value) || 0)); return; }
     if (f === "mdDest") {
@@ -2222,12 +2241,13 @@ async function dicteeEnregistrer() {
         continue;
       }
       const nomP = d.mode === "projet" ? d.nom : d.mode === "nouveau" ? (d.nom || "").trim() : "";
-      bk.transactions.push({ id: newTxId(), type: "depense", category: "Épargne", date, note: nomP ? "Épargne · " + nomP : "Mis de côté", amount: l.montant }); mois.add(mk);
+      bk.transactions.push({ id: newTxId(), type: "depense", category: "Épargne", date, note: nomP ? "Épargne · " + nomP : "Mis de côté", amount: l.montant, ...(comptesListe().length ? { compte: l.compte || compteParDefaut() } : {}) }); mois.add(mk);
       if (d.mode === "projet") opsMd.push({ type: "ajout", id: d.id, montant: l.montant });
       else if (d.mode === "nouveau") opsMd.push({ type: "nouveau", nom: nomP, cible: d.cible || 0, deja: l.montant });
       continue;
     }
     const tx = { id: newTxId(), type: l.type, category: l.categorie, date, note: (l.note || "").trim(), amount: l.montant };
+    if (comptesListe().length) { tx.compte = l.compte || compteParDefaut(); memoriserCompte(tx.compte); }
     if (l.poste && l.poste.id && l.type === "depense") {   // paie une charge fixe : d'abord sur ce qui était mis de côté
       tx.poste = l.poste.id;
       if (!bk.reserves) bk.reserves = {};
@@ -2327,6 +2347,7 @@ function openTxModal() {
   document.getElementById("txDate").value = todayStr();
   document.getElementById("txProjet").innerHTML = "";
   fillCategorySelect();
+  document.getElementById("txCompte").innerHTML = ""; majTxCompte();
   document.getElementById("txModalOverlay").classList.add("open");
 }
 function closeTxModal() {

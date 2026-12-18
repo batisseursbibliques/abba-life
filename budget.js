@@ -7,7 +7,8 @@
      semaines    : { "2027-01-04": { plafond, report, creeLe } }   (clé = premier jour de la semaine)
      bilans      : { "2026-12": { bien, derapage, corriger } }
      projets     : [ { id, nom, cible, date, deja } ]
-     comptes     : [ { id, nom, solde } ]   soldes saisis par la personne (espèces, Mobile Money, banque…)
+     comptes     : [ { id, nom, solde } ]   soldes saisis par la personne (espèces, Mobile Money, banque…) au dernier réajustement ; chaque mouvement porte un champ « compte » (sans champ : Espèces)
+     virements   : [ { id, date, ts, de, vers, montant } ]   argent déplacé d'un endroit à l'autre depuis le dernier réajustement (le total ne change pas)
      situationRef: { date, ts, total, ecart }  dernier réajustement des soldes ; ecart = réel − attendu à ce moment-là (null la 1re fois)
      planDettes  : { methode: "petite"|"echeance"|"ordre", ordre: [ids de dettes], mensualite }  plan de sortie de dettes (étape B)
      situation   : { "2026-12": { dispo, epargne, creances, dettes, net } }  instantané mensuel de la valeur nette (étape C)
@@ -26,7 +27,7 @@ let charge = false;      // le budget a-t-il été reçu au moins une fois ?
 let budgetServeur = false; // le document du serveur est-il arrivé ? (les écritures automatiques attendent, pour ne jamais écraser le serveur avec une copie ancienne du téléphone)
 const WS_CLE = "abba_budget_ws";
 
-function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], comptes: [], situationRef: null, planDettes: null, situation: {} }; }
+function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], comptes: [], virements: [], situationRef: null, planDettes: null, situation: {} }; }
 const t = (fr, en) => (X && X.en ? en : fr);
 const D = () => X.data();
 const cur = () => D().settings.currency;
@@ -46,6 +47,14 @@ const moisDeLaSemaine = (s0) => { const r = new Set(); for (let i = 0; i < 7; i+
 export function initBudget(ctx) {
   X = ctx;
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("[data-vir-annuler]");
+    if (!a) return;
+    e.preventDefault();
+    B.virements = (B.virements || []).filter((v) => v.id !== a.dataset.virAnnuler);
+    sauver(); X.rerender();
+  });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-dettes]")) { e.preventDefault(); versPlanDettes(); } });
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-bud-open]");
@@ -57,7 +66,7 @@ export function initBudget(ctx) {
 }
 export function setBudget(doc, uid) {
   B = { ...vide(), ...(doc || {}) };
-  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = [];
+  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = []; if (!Array.isArray(B.virements)) B.virements = [];
   if (!Number.isInteger(B.weekStart)) B.weekStart = 1;
   charge = true; budgetServeur = true;
   migrerSemaineCourante(uid);
@@ -437,6 +446,34 @@ function disponible() {
   });
   return Math.round(tot);
 }
+/* Chaque mouvement porte l'endroit d'où l'argent sort ou où il entre (champ « compte »). Sans champ, ou si l'endroit a été supprimé : Espèces. */
+const idEspeces = () => { const c = B.comptes.find((x) => /esp|cash/i.test(x.nom || "")) || B.comptes[0]; return c ? c.id : ""; };
+const compteDe = (x) => (x && x.compte && B.comptes.some((c) => c.id === x.compte)) ? x.compte : idEspeces();
+const apresRef = (date, ts) => { const r = B.situationRef; return !!r && (date > r.date || (date === r.date && (ts || 0) > (r.ts || 0))); };
+/* Pure : soldes de chaque endroit = solde au réajustement + entrées − sorties + virements, depuis le réajustement. */
+export function soldesParCompte() {
+  const r = B.situationRef, sol = {}; if (!r) return sol;
+  B.comptes.forEach((c) => { sol[c.id] = c.solde || 0; });
+  D().transactions.forEach((x) => {
+    if (!apresRef(x.date, tsDe(x))) return;
+    const id = compteDe(x); if (!(id in sol)) return;
+    sol[id] += x.type === "revenu" ? x.amount : x.type === "depense" ? -x.amount : 0;
+  });
+  (B.virements || []).forEach((v) => {
+    if (!apresRef(v.date, v.ts)) return;
+    if (v.de in sol) sol[v.de] -= v.montant; if (v.vers in sol) sol[v.vers] += v.montant;
+  });
+  Object.keys(sol).forEach((k) => { sol[k] = Math.round(sol[k]); });
+  return sol;
+}
+const DERNIER_COMPTE = "abba_dernier_compte";
+export const comptesListe = () => (B.situationRef ? B.comptes.map((c) => ({ id: c.id, nom: c.nom })) : []);
+export function compteParDefaut() {
+  let m = ""; try { m = localStorage.getItem(DERNIER_COMPTE) || ""; } catch (e) { /* ignoré */ }
+  return B.comptes.some((c) => c.id === m) ? m : idEspeces();
+}
+export function memoriserCompte(id) { try { localStorage.setItem(DERNIER_COMPTE, id); } catch (e) { /* ignoré */ } }
+const nomCompte = (id) => { const c = B.comptes.find((x) => x.id === id); return c ? c.nom : ""; };
 function moisDepuisRef() {
   const r = B.situationRef, cles = []; if (!r) return cles;
   for (let k = r.date.slice(0, 7), fin = C.moisDe(X.todayStr()); k <= fin && cles.length < 36; k = C.moisSuivant(k)) cles.push(k);
@@ -457,22 +494,25 @@ function rendreSituation() {
     if (sum) sum.textContent = t("À renseigner", "To fill in"); if (row) row.style.display = "none"; return;
   }
   chargerSituation();
-  const col = dispo < 0 ? "var(--brick)" : "var(--ink)";
-  const ecart = r.ecart ? `<p class="settings-hint" style="color:${r.ecart < 0 ? "var(--brick)" : "var(--ink-soft)"};">${r.ecart < 0 ? t("Au dernier réajustement, il te manquait ", "At the last update, you were short by ") + money(-r.ecart) + t(" : une dépense non saisie ?", ": an unrecorded expense?") : t("Au dernier réajustement, tu avais ", "At the last update, you had ") + money(r.ecart) + t(" de plus que prévu : un revenu non saisi ?", " more than expected: an unrecorded income?")}</p>` : "";
+  const col = dispo < 0 ? "var(--brick)" : "var(--ink)", sol = soldesParCompte();
+  const lignes = B.comptes.map((c) => { const v = sol[c.id] || 0; return `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num"${v < 0 ? ' style="color:var(--brick);"' : ""}>${X.fmtNum(v)}</span></div>`; }).join("");
+  const virs = (B.virements || []).filter((v) => apresRef(v.date, v.ts) && nomCompte(v.de) && nomCompte(v.vers)).slice(-3).reverse();
+  const listeVir = virs.length ? `<p class="eyebrow" style="margin-top:12px;">${t("Mes derniers virements", "My latest transfers")}</p>${virs.map((v) => `<div class="ledger-row"><span>${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))} · ${jourCourt(v.date)}</span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")}` : "";
   wrap.innerHTML = `<section class="vue-bloc vue-dispo"><h3 class="vue-titre">${t("Mon argent disponible", "My available money")}</h3><div class="vue-corps">
     <p class="bud-dispo" style="color:${col};">${money(dispo)}</p>
-    <p class="settings-hint">${t("Calculé à partir de tes soldes du ", "Based on your balances of ")}${jourCourt(r.date)}${t(" et de tes mouvements depuis.", " and your movements since.")}</p>
-    ${B.comptes.length ? `<p class="eyebrow" style="margin-top:10px;">${t("Mes soldes du ", "My balances on ")}${jourCourt(r.date)}</p>${B.comptes.map((c) => `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num">${X.fmtNum(c.solde)}</span></div>`).join("")}` : ""}
-    ${ecart}
-    <button class="link-btn" data-bud-soldes>${t("Mettre à jour mes soldes", "Update my balances")}</button></div></section>`;
+    <p class="eyebrow" style="margin-top:10px;">${t("Où est mon argent", "Where my money is")}</p>${lignes}
+    <p class="settings-hint" style="margin:8px 0 0;">${t("Chaque dépense et chaque entrée met à jour l'endroit que tu choisis dans « + Mouvement » ou la dictée. Rien à retaper.", "Every expense and income updates the place you choose in “+ Movement” or dictation. Nothing to retype.")}</p>
+    ${listeVir}
+    <div class="bud-liens" style="margin-top:12px;">${B.comptes.length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
   if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
   if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
 }
 async function ouvrirSoldes() {
   await charger(moisDepuisRef());
-  let liste = (B.comptes.length ? B.comptes : COMPTES_DEFAUT().map((nom) => ({ id: idCompte(), nom, solde: "" }))).map((c) => ({ ...c }));
+  const calcules = soldesParCompte();
+  let liste = (B.comptes.length ? B.comptes.map((c) => ({ ...c, solde: calcules[c.id] != null ? calcules[c.id] : c.solde })) : COMPTES_DEFAUT().map((nom) => ({ id: idCompte(), nom, solde: "" })));
   const m = ouvrir(`${entete(t("Mes soldes", "My balances"))}
-    <p class="settings-hint">${t("Écris ce que tu as vraiment, là, maintenant, dans chaque endroit. Mets 0 s'il n'y a rien.", "Write what you really have, right now, in each place. Put 0 if empty.")}</p>
+    <p class="settings-hint">${B.comptes.length ? t("Voici ce que l'application calcule pour chaque endroit. Change seulement ce qui n'est pas juste : compte ce que tu as vraiment, là, maintenant.", "Here is what the app calculates for each place. Only change what is not right: count what you really have, right now.") : t("Écris ce que tu as vraiment, là, maintenant, dans chaque endroit. Mets 0 s'il n'y a rien.", "Write what you really have, right now, in each place. Put 0 if empty.")}</p>
     <div id="cptListe"></div>
     <button class="btn-secondary" id="cptAjout" type="button">${t("+ Ajouter un endroit", "+ Add a place")}</button>
     <p class="bud-reste" id="cptTotal"></p>
@@ -494,16 +534,41 @@ async function ouvrirSoldes() {
     lire();
     const utiles = liste.filter((c) => c.nom);
     if (!utiles.length || utiles.every((c) => String(c.solde).trim() === "")) { m.querySelector("#budErr").textContent = t("Écris au moins un solde (0 s'il n'y a rien).", "Write at least one balance (0 if empty)."); return; }
-    const avant = disponible(), comptes = utiles.map((c) => ({ id: c.id, nom: c.nom, solde: Math.round(num(c.solde)) }));
+    const avant = disponible(), avantComptes = calcules, comptes = utiles.map((c) => ({ id: c.id, nom: c.nom, solde: Math.round(num(c.solde)) }));
     const tot = comptes.reduce((a, c) => a + c.solde, 0), ecart = avant === null ? null : tot - avant;
-    B.comptes = comptes; B.situationRef = { date: X.todayStr(), ts: Date.now(), total: tot, ecart: ecart || null };
+    const diffs = comptes.filter((c) => avantComptes[c.id] != null && c.solde !== avantComptes[c.id]).map((c) => ({ nom: c.nom, d: c.solde - avantComptes[c.id] }));
+    B.comptes = comptes; B.virements = []; B.situationRef = { date: X.todayStr(), ts: Date.now(), total: tot, ecart: ecart || null };
     prendreInstantane();
     sauver();
-    if (!ecart) { fermer(); return; }
+    if (!ecart && !diffs.length) { fermer(); return; }
+    const detail = diffs.length ? `<div>${diffs.map((x) => `<div class="ledger-row"><span>${esc(x.nom)}</span><span class="num">${x.d > 0 ? "+" : "−"}${X.fmtNum(Math.abs(x.d))}</span></div>`).join("")}</div>` : "";
     ouvrir(`${entete(t("Soldes enregistrés ✓", "Balances saved ✓"))}
-      <p>${ecart < 0 ? t("Tu as ", "You have ") + "<b>" + money(-ecart) + "</b>" + t(" de moins que ce que l'application attendait.", " less than the app expected.") : t("Tu as ", "You have ") + "<b>" + money(ecart) + "</b>" + t(" de plus que ce que l'application attendait.", " more than the app expected.")}</p>
+      ${!ecart ? `<p>${t("Le total est juste, mais l'argent n'était pas là où l'application le croyait : un virement non noté ?", "The total is right, but the money was not where the app thought: an unrecorded transfer?")}</p>${detail}<div class="bud-actions"><button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button></div>` : `${detail}<p>${ecart < 0 ? t("Tu as ", "You have ") + "<b>" + money(-ecart) + "</b>" + t(" de moins que ce que l'application attendait.", " less than the app expected.") : t("Tu as ", "You have ") + "<b>" + money(ecart) + "</b>" + t(" de plus que ce que l'application attendait.", " more than the app expected.")}</p>
       <p class="settings-hint">${ecart < 0 ? t("Une dépense n'a peut-être pas été saisie. Pense à la noter avec « + Mouvement » ou la dictée.", "An expense may not have been recorded. Add it with “+ Movement” or dictation.") : t("Un revenu n'a peut-être pas été saisi. Pense à le noter avec « + Mouvement » ou la dictée.", "An income may not have been recorded. Add it with “+ Movement” or dictation.")}</p>
-      <div class="bud-actions"><button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button></div>`);
+      <div class="bud-actions"><button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button></div>`}`);
+  });
+}
+
+/* Déplacer de l'argent d'un endroit à l'autre (retrait, dépôt, envoi Mobile Money) : le total ne change pas. */
+function ouvrirVirement() {
+  if (B.comptes.length < 2) return;
+  const opts = (sel) => B.comptes.map((c) => `<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(c.nom)}</option>`).join("");
+  const sol = soldesParCompte();
+  const m = ouvrir(`${entete(t("Déplacer de l'argent", "Move money"))}
+    <p class="settings-hint">${t("Pour un retrait, un dépôt ou un transfert Mobile Money : ton total ne change pas, seul l'endroit change.", "For a withdrawal, a deposit or a Mobile Money transfer: your total does not change, only the place does.")}</p>
+    <label class="field"><span>${t("Depuis", "From")}</span><select id="virDe">${opts(B.comptes[1].id)}</select></label>
+    <label class="field"><span>${t("Vers", "To")}</span><select id="virVers">${opts(B.comptes[0].id)}</select></label>
+    <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="virMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    <p class="settings-hint" id="virInfo"></p><p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="virOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  const info = () => { const id = m.querySelector("#virDe").value; m.querySelector("#virInfo").textContent = t("Dans ", "In ") + nomCompte(id) + " : " + money(sol[id] || 0); };
+  m.querySelector("#virDe").addEventListener("change", info); info();
+  m.querySelector("#virOk").addEventListener("click", () => {
+    const de = m.querySelector("#virDe").value, vers = m.querySelector("#virVers").value, mt = Math.round(num(m.querySelector("#virMt").value));
+    if (de === vers) { m.querySelector("#budErr").textContent = t("Choisis deux endroits différents.", "Choose two different places."); return; }
+    if (!mt) { m.querySelector("#budErr").textContent = t("Écris le montant.", "Write the amount."); return; }
+    B.virements.push({ id: "vir_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), date: X.todayStr(), ts: Date.now(), de, vers, montant: mt });
+    sauver(); fermer(); X.rerender();
   });
 }
 
@@ -929,7 +994,7 @@ export function apresRevenu(tx) {
     for (let i = 0; i < lignes.length; i++) {
       if (!m.querySelector(`[data-pc="${i}"]`).checked) continue;
       const v = num(m.querySelector(`[data-pm="${i}"]`).value); if (!v) continue;
-      await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: "depense", category: lignes[i].cat, date: tx.date, note: t("Mis de côté sur un revenu", "Set aside from income"), amount: Math.round(v) });
+      await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: "depense", category: lignes[i].cat, date: tx.date, note: t("Mis de côté sur un revenu", "Set aside from income"), amount: Math.round(v), ...(tx.compte ? { compte: tx.compte } : {}) });
     }
     fermer();
   });

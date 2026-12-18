@@ -1321,3 +1321,9 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .bud-projet .bud-projet-tete{margin-bottom:8px;}
 .bud-projet .budget-bar-track{margin:6px 0 10px;}
 .bud-projet .settings-hint{margin:0 0 6px;}
+
+/* Endroit de l'argent : liste déroulante dans la dictée, les dettes et Ma situation (v100) */
+.dictee-mvt-b select{flex:1;min-width:0;}
+.dette-track-form{flex-wrap:wrap;}
+.dette-track-form .dette-repay-compte{flex:1 1 100%;}
+.vue-dispo .bud-liens{display:flex;flex-wrap:wrap;gap:6px 18px;}
