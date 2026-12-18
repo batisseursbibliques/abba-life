@@ -323,11 +323,11 @@ export async function ouvrirSemaine(s0) {
 function carteSemaine() {
   const e = etatSemaine();
   if (!e.prepare) {
-    return `<div class="card bud-card"><p class="eyebrow">${t("Ma semaine", "My week")}</p><p>${t("Pas encore de budget pour la semaine du ", "No budget yet for the week of ")}${jourCourt(e.s0)}.</p><button class="btn-primary" data-bud-open="semaine" data-cle="${e.s0}">${t("Préparer ma semaine", "Prepare my week")}</button></div>`;
+    return `<div class="card bud-card"><p>${t("Pas encore de budget pour la semaine du ", "No budget yet for the week of ")}${jourCourt(e.s0)}.</p><button class="btn-primary" data-bud-open="semaine" data-cle="${e.s0}">${t("Préparer ma semaine", "Prepare my week")}</button></div>`;
   }
   const pct = e.budget > 0 ? Math.min(100, Math.round(e.depense / e.budget * 100)) : 100, col = COULEUR[e.statut];
   const dest = e.aujourdhui > e.objectifJour && e.objectifJour >= 0 ? "var(--brick)" : "var(--ink)";
-  return `<div class="card bud-card"><p class="eyebrow">${t("Ma semaine", "My week")} · ${jourCourt(e.s0)} → ${jourCourt(e.fin)}</p>
+  return `<div class="card bud-card"><p class="vue-dates">${jourCourt(e.s0)} → ${jourCourt(e.fin)}</p>
     <div class="bud-voyant"><span class="bud-dot" style="background:${col};"></span><b>${e.reste >= 0 ? t("Il me reste ", "I have ") + money(e.reste) + t("", " left") : t("Dépassé de ", "Over by ") + money(-e.reste)}</b></div>
     <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:${col};"></span></div>
     <p class="settings-hint" style="margin-top:6px;">${t("Dépensé", "Spent")} ${X.fmtNum(e.depense)} / ${money(e.budget)}${e.w.report ? " (" + t("dont report", "incl. carry-over") + " " + X.fmtNum(e.w.report) + ")" : ""}</p>
@@ -435,11 +435,11 @@ function ouvrirProjet() {
   const m = ouvrir(`${entete(t("Nouveau projet d'épargne", "New savings project"))}
     <label class="field"><span>${t("Nom du projet", "Project name")}</span><input id="pjNom" class="text-input" maxlength="60" placeholder="${t("Ex. Rentrée scolaire", "E.g. School fees")}"></label>
     <label class="field"><span>${t("Montant à atteindre", "Target amount")} (${esc(cur())})</span><input id="pjCible" class="text-input" type="number" inputmode="numeric" min="0"></label>
-    <label class="field"><span>${t("Pour quel mois ?", "For which month?")}</span><input id="pjDate" class="text-input" type="month"></label>
+    <label class="field"><span>${t("Pour quel mois ?", "For which month?")}</span><span class="bud-deux"><select id="pjMois" class="text-input"><option value="">${t("Mois", "Month")}</option>${X.monthNames.map((n, i) => `<option value="${String(i + 1).padStart(2, "0")}">${esc(n)}</option>`).join("")}</select><select id="pjAn" class="text-input"><option value="">${t("Année", "Year")}</option>${Array.from({ length: 11 }, (_, i) => new Date().getFullYear() + i).map((y) => `<option value="${y}">${y}</option>`).join("")}</select></span></label>
     <label class="field"><span>${t("Déjà mis de côté (facultatif)", "Already set aside (optional)")}</span><input id="pjDeja" class="text-input" type="number" inputmode="numeric" min="0"></label>
     <div class="bud-actions"><button class="btn-primary" id="pjOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div><p class="auth-error" id="budErr"></p>`);
   m.querySelector("#pjOk").addEventListener("click", () => {
-    const nom = m.querySelector("#pjNom").value.trim(), cible = num(m.querySelector("#pjCible").value), date = m.querySelector("#pjDate").value;
+    const nom = m.querySelector("#pjNom").value.trim(), cible = num(m.querySelector("#pjCible").value), date = m.querySelector("#pjAn").value && m.querySelector("#pjMois").value ? m.querySelector("#pjAn").value + "-" + m.querySelector("#pjMois").value : "";
     if (!nom || !cible) { m.querySelector("#budErr").textContent = t("Donne un nom et un montant.", "Give a name and an amount."); return; }
     B.projets.push({ id: "pj_" + Date.now(), nom, cible: Math.round(cible), date: date || "", deja: Math.round(num(m.querySelector("#pjDeja").value)) });
     sauver(); fermer();

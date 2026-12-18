@@ -385,6 +385,14 @@ let financeViewYear = new Date().getFullYear();
 /* ============================================================
    INITIALISATION
    ============================================================ */
+// Partout où l'on saisit une date, une heure ou un mois : un toucher n'importe où dans le champ ouvre le calendrier (et pas seulement l'icône)
+document.addEventListener("click", (e) => {
+  const i = e.target;
+  if (i && i.tagName === "INPUT" && ["date", "month", "time"].includes(i.type) && !i.readOnly && !i.disabled && typeof i.showPicker === "function") {
+    try { i.showPicker(); } catch (err) { /* déjà ouvert, ou refusé par le navigateur : le champ reste utilisable */ }
+  }
+}, true);
+
 document.addEventListener("DOMContentLoaded", () => {
   initBudget({
     en: EN_, data: () => DATA, uid: () => (CURRENT_USER ? CURRENT_USER.uid : null),
@@ -1272,6 +1280,7 @@ function renderFinancePanel() {
 
   const titheDue = revenus * (DATA.settings.tithe / 100);
   document.getElementById("finTitheDue").textContent = fmtNum(titheDue) + " " + cur;
+  const pctEl = document.getElementById("finTithePct"); if (pctEl) pctEl.textContent = `(${DATA.settings.tithe} %)`;
   document.getElementById("finTitheGiven").textContent = fmtNum(tithePaid) + " " + cur;
   document.getElementById("finTitheGap").textContent = fmtNum(titheDue - tithePaid) + " " + cur;
 
@@ -1362,7 +1371,7 @@ function renderPostesSettingsList() {
       <button type="button" class="poste-del" title="Supprimer">🗑</button>
       <div class="poste-edit-form" hidden>
         <label class="field"><span>Je la paie</span><select class="text-input pe-mode"><option value="mois">Pendant le mois</option><option value="suivant">Le mois suivant (ex. loyer de décembre payé le 5 janvier)</option></select></label>
-        <label class="field"><span>Jour du paiement (facultatif)</span><input type="number" class="text-input pe-jour" min="1" max="31" value="${p.jour || ""}"></label>
+        <label class="field"><span>Jour du paiement (facultatif)</span><select class="text-input pe-jour"><option value="">Choisir le jour…</option>${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}"${Number(p.jour) === i + 1 ? " selected" : ""}>${i + 1 === 31 ? "31 (fin du mois)" : i + 1}</option>`).join("")}</select></label>
         <label class="field"><span>Catégorie de la dépense</span><select class="text-input pe-cat"></select></label>
         <button type="button" class="btn-primary pe-ok">Enregistrer</button>
       </div>

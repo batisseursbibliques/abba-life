@@ -413,5 +413,12 @@
   "Nom du projet": "Project name",
   "Objectif à atteindre (facultatif)": "Target amount (optional)",
   "Répartition, postes fixes, rappels": "Split, fixed items, reminders",
-  "Le mois": "The month"
+  "Le mois": "The month",
+  "Ma semaine": "My week",
+  "Répartition du mois": "Split of the month",
+  "sur les revenus saisis": "on the income entered",
+  "Dîme due": "Tithe due",
+  "Choisir le jour…": "Choose the day…",
+  "31 (fin du mois)": "31 (end of month)",
+  "Jour du paiement": "Payment day"
 }

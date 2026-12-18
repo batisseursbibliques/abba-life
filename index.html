@@ -183,34 +183,43 @@
       <details class="card acc fin-sec" id="finSecVue" open>
         <summary><span class="acc-title">Vue d'ensemble</span><span class="acc-hint">Semaine, mois, dîme</span></summary>
         <div class="acc-body">
-          <div id="budSemaineWrap"></div>
-          <p class="eyebrow">Le mois</p>
-          <div class="finance-grid">
-            <div class="card ledger-card">
-              <div class="ledger-row"><span>Revenus du mois</span><span class="num" id="finRevenus">0</span></div>
-              <div class="ledger-row" id="finAutresRow" style="display:none;"><span>Emprunts et remboursements reçus</span><span class="num" id="finAutres">0</span></div>
-              <div class="ledger-row"><span>Dépenses du mois</span><span class="num" id="finDepenses">0</span></div>
-              <div class="ledger-row total"><span>Solde</span><span class="num" id="finSolde">0</span></div>
+          <section class="vue-bloc vue-semaine">
+            <h3 class="vue-titre">Ma semaine</h3>
+            <div class="vue-corps"><div id="budSemaineWrap"></div></div>
+          </section>
+
+          <section class="vue-bloc vue-mois">
+            <h3 class="vue-titre">Le mois</h3>
+            <div class="vue-corps">
+              <div class="finance-grid">
+                <div class="card ledger-card">
+                  <div class="ledger-row"><span>Revenus du mois</span><span class="num" id="finRevenus">0</span></div>
+                  <div class="ledger-row" id="finAutresRow" style="display:none;"><span>Emprunts et remboursements reçus</span><span class="num" id="finAutres">0</span></div>
+                  <div class="ledger-row"><span>Dépenses du mois</span><span class="num" id="finDepenses">0</span></div>
+                  <div class="ledger-row total"><span>Solde</span><span class="num" id="finSolde">0</span></div>
+                </div>
+                <div class="card ledger-card">
+                  <div class="ledger-row"><span>Dîme due <span id="finTithePct"></span></span><span class="num" id="finTitheDue">0</span></div>
+                  <div class="ledger-row"><span>Dîme donnée</span><span class="num" id="finTitheGiven">0</span></div>
+                  <div class="ledger-row total"><span>Écart</span><span class="num" id="finTitheGap">0</span></div>
+                </div>
+              </div>
             </div>
-            <div class="card ledger-card">
-              <div class="ledger-row"><span>Dîme due (10%… ou taux choisi)</span><span class="num" id="finTitheDue">0</span></div>
-              <div class="ledger-row"><span>Dîme donnée</span><span class="num" id="finTitheGiven">0</span></div>
-              <div class="ledger-row total"><span>Écart</span><span class="num" id="finTitheGap">0</span></div>
+          </section>
+
+          <section class="vue-bloc vue-repart">
+            <h3 class="vue-titre">Répartition du mois <small>sur les revenus saisis</small></h3>
+            <div class="vue-corps"><div class="budget-bars" id="budgetBars"></div></div>
+          </section>
+
+          <section id="postesTrackingCard" class="vue-bloc vue-charges" style="display:none;">
+            <h3 class="vue-titre">Mes charges du mois</h3>
+            <div class="vue-corps">
+              <p class="settings-hint">Mets de côté au fil du mois pour ne pas être surpris. « Mettre de côté » n'est pas une dépense ; « J'ai payé » en est une.</p>
+              <div id="postesTracking"></div>
             </div>
-          </div>
+          </section>
 
-          <div id="postesTrackingCard" class="charges-bloc" style="display:none;">
-            <p class="eyebrow">Mes charges du mois</p>
-            <p class="settings-hint">Mets de côté au fil du mois pour ne pas être surpris. « Mettre de côté » n'est pas une dépense ; « J'ai payé » en est une.</p>
-            <div id="postesTracking"></div>
-          </div>
-
-          <div class="budget-block">
-            <p class="eyebrow">Répartition du mois (sur les revenus saisis)</p>
-            <div class="budget-bars" id="budgetBars"></div>
-          </div>
-
-        </div>
       </details>
 
       <details class="card acc fin-sec" id="finSecBudget">
@@ -312,7 +321,7 @@
                   <option value="suivant">Je la paie le mois suivant (loyer de décembre payé le 5 janvier)</option>
                 </select>
                 <div style="display:flex;gap:8px;">
-                  <input type="number" id="posteJour" class="text-input" placeholder="Jour du paiement (ex. 5)" min="1" max="31" style="flex:1;">
+                  <select id="posteJour" class="text-input" style="flex:1;" aria-label="Jour du paiement"><option value="">Choisir le jour…</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option><option value="21">21</option><option value="22">22</option><option value="23">23</option><option value="24">24</option><option value="25">25</option><option value="26">26</option><option value="27">27</option><option value="28">28</option><option value="29">29</option><option value="30">30</option><option value="31">31 (fin du mois)</option></select>
                   <select id="posteCat" class="text-input" style="flex:1;" aria-label="Catégorie de la dépense"></select>
                 </div>
                 <button class="btn-primary" type="submit">Ajouter cette charge</button>
