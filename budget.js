@@ -56,6 +56,11 @@ export function initBudget(ctx) {
     sauver(); X.rerender();
   });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-dettes]")) { e.preventDefault(); versPlanDettes(); } });
+  document.addEventListener("click", (e) => {   // bouton « data-bud-va » : ouvre l'accordéon nommé et y fait défiler
+    const b = e.target.closest && e.target.closest("[data-bud-va]"); if (!b) return;
+    const a = document.getElementById(b.dataset.budVa); if (!a) return;
+    a.open = true; a.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-bud-open]");
     if (!b) return;
@@ -824,6 +829,52 @@ function rendrePlanDettes() {
 }
 
 /* ============================================================
+   OÙ J'EN SUIS — parcours en 5 étapes (étape E du chantier Finance), dans « Ma situation »
+   1 Je note mes dépenses · 2 Premier coussin (1 mois) · 3 Sortir des dettes · 4 Coussin de 3 mois · 5 Faire grandir une activité.
+   Chaque étape est « faite » d'après les données ; l'étape en cours = la première qui n'est pas faite ; la 5e n'est jamais « faite ».
+   ============================================================ */
+/* Pure. e = { joursSaisis, coussin: { deja, depenseMois } | null, dettesTotal } → { etapes: [{ n, fait, cours }], courante } */
+export function etapesParcours(e) {
+  const c = e.coussin || { deja: 0, depenseMois: 0 }, dm = c.depenseMois || 0, deja = c.deja || 0;
+  const fait = [e.joursSaisis >= 5, dm > 0 && deja >= dm, !(e.dettesTotal > 0), dm > 0 && deja >= 3 * dm, false];
+  const courante = fait.findIndex((f) => !f) + 1;
+  return { etapes: fait.map((f, i) => ({ n: i + 1, fait: f, cours: i + 1 === courante })), courante };
+}
+function rendreParcours() {
+  const wrap = document.getElementById("budParcoursWrap"); if (!wrap || !X) return;
+  const auj = X.todayStr(), depuis = C.plus(auj, -13);
+  const jours = new Set(D().transactions.filter((x) => x.type === "depense" && x.date >= depuis && x.date <= auj).map((x) => x.date)).size;
+  const cou = coussinProjet(), dm = (cou && cou.depenseMois) || 0, deja = (cou && cou.deja) || 0;
+  const dettesTotal = (D().dettes || []).filter((d) => X.detteOuverte(d) && X.sensDe(d) === "dois").reduce((a, d) => a + d.montantRestant, 0);
+  const { etapes, courante } = etapesParcours({ joursSaisis: jours, coussin: cou, dettesTotal });
+  const sur = (a, b) => X.fmtNum(Math.round(a)) + " / " + X.fmtNum(Math.round(b)) + " " + cur();
+  const TITRES = [t("Je note mes dépenses", "I record my spending"), t("Mon premier coussin", "My first cushion"), t("Je sors des dettes", "I get out of debt"), t("Mon coussin de 3 mois", "My 3-month cushion"), t("Je fais grandir une activité", "I grow an activity")];
+  const COURT = [t("Noter ses dépenses", "Record spending"), t("Premier coussin (1 mois)", "First cushion (1 month)"), t("Sortir des dettes", "Get out of debt"), t("Coussin de 3 mois", "3-month cushion"), t("Faire grandir une activité", "Grow an activity")];
+  const attenteCoussin = t("Prépare ton budget du mois : l'application en tirera ton objectif.", "Prepare your monthly budget: the app will work out your target from it.");
+  const DETAIL = [
+    t("Tu as noté des dépenses ", "You recorded spending on ") + jours + t(" jour(s) sur les 14 derniers. Vise 5 jours : on ne maîtrise que ce qu'on voit.", " day(s) out of the last 14. Aim for 5: you can only manage what you see."),
+    dm ? t("Mis de côté : ", "Set aside: ") + sur(deja, dm) + t(" (1 mois de dépenses). Ce petit matelas t'évite de retomber dans la dette au premier imprévu.", " (1 month of spending). This small buffer keeps you from falling back into debt at the first surprise.") : attenteCoussin,
+    t("Il te reste ", "You still owe ") + money(dettesTotal) + t(" à rembourser. Chaque paiement te rend plus libre : garde le cap sur ton plan.", ". Every payment makes you freer: stay on course with your plan."),
+    dm ? t("Mis de côté : ", "Set aside: ") + sur(deja, 3 * dm) + t(" (3 mois de dépenses). Si tes revenus varient, vise 6 mois : c'est ta sécurité pour traverser un mauvais mois.", " (3 months of spending). If your income varies, aim for 6 months: it is your safety for a bad month.") : attenteCoussin,
+    t("Ta base est solide. Tu peux maintenant faire grandir une activité ou investir avec sagesse : c'est le thème des modules « Création de richesse » du Parcours Bâtisseur.", "Your foundation is solid. You can now grow an activity or invest wisely: this is the theme of the “Wealth creation” modules of the Builder Journey."),
+  ];
+  const BOUTON = [
+    "", `<button class="btn-secondary" data-bud-va="finSecProjets">${t("Voir mon coussin", "See my cushion")}</button>`,
+    `<button class="btn-secondary" data-bud-va="finSecDettes">${t("Voir mon plan de dettes", "See my debt plan")}</button>`,
+    `<button class="btn-secondary" data-bud-va="finSecProjets">${t("Voir mon coussin", "See my cushion")}</button>`,
+    `<a class="btn-secondary" href="/ABBA-Parcours/" style="display:inline-block;text-decoration:none;">${t("Ouvrir le Parcours Bâtisseur →", "Open the Builder Journey →")}</a>`,
+  ];
+  const i = courante - 1;
+  const liste = etapes.map((e) => `<div class="pc-etape ${e.fait ? "pc-fait" : e.cours ? "pc-cours" : ""}"><span class="pc-pastille">${e.fait ? "✓" : e.n}</span><span>${esc(COURT[e.n - 1])}</span></div>`).join("");
+  wrap.innerHTML = `<section class="vue-bloc vue-parcours"><h3 class="vue-titre">${t("Où j'en suis", "Where I stand")}<small>${t("Étape ", "Step ")}${courante} ${t("sur 5", "of 5")}</small></h3><div class="vue-corps">
+    <div class="plan-bande"><small>${t("Mon étape", "My step")}</small><b>${esc(TITRES[i])}</b></div>
+    <p style="margin:0 0 10px;">${DETAIL[i]}</p>${BOUTON[i]}
+    <div class="pc-liste">${liste}</div></div></section>`;
+  const sum = document.getElementById("finSituationSum");
+  if (sum) sum.textContent = t("Étape ", "Step ") + courante + "/5 · " + sum.textContent;
+}
+
+/* ============================================================
    AFFICHAGE : cartes de l'onglet Finance
    ============================================================ */
 function carteSemaine() {
@@ -900,6 +951,7 @@ export function rendreFinance() {
   wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages();
   try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
   try { rendreValeur(); } catch (err) { console.error("Valeur nette :", err); }
+  try { rendreParcours(); } catch (err) { console.error("Où j'en suis :", err); }
   try { rendrePlanDettes(); } catch (err) { console.error("Plan de dettes :", err); }
   const rs = document.getElementById("finProjetsSum");
   if (rs) {

@@ -1302,6 +1302,13 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .vue-dispo .vue-titre{background:var(--gold);color:var(--ink);}
 .vue-valeur{border-color:var(--navy);box-shadow:0 8px 20px rgba(26,62,158,.22);margin-top:20px;}
 .vue-valeur .vue-titre{background:var(--navy);}
+.vue-parcours .vue-titre{background:var(--sage);}
+.pc-liste{margin-top:12px;}
+.pc-etape{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px dashed var(--line);font-size:14px;color:var(--ink-soft);}
+.pc-pastille{flex:0 0 22px;height:22px;border-radius:50%;text-align:center;font-size:12px;line-height:22px;background:var(--line);color:var(--ink-soft);}
+.pc-fait .pc-pastille{background:var(--sage);color:#fff;}
+.pc-cours{color:var(--ink);font-weight:700;}
+.pc-cours .pc-pastille{background:var(--gold);color:var(--ink);}
 .vn-svg{display:block;width:100%;height:auto;max-height:150px;margin:8px 0 6px;}
 .vn-svg text{fill:var(--ink-soft);}
 .vn-svg .vn-mois{font-size:10px;font-family:var(--font-mono,monospace);}
