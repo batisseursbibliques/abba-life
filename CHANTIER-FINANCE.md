@@ -4,7 +4,7 @@
 > Ce document contient tout : le but, les règles, l'architecture du code, ce qui est fait, ce qui reste, les détails de chaque étape.
 > **Mets à jour la section 9 (Journal de bord) après chaque étape**, et coche les cases de la section 6. Sans cela, le suivant perd le fil.
 
-Dernière mise à jour : 18 décembre 2026 (étape B faite).
+Dernière mise à jour : 18 décembre 2026 (étapes A, B et C faites).
 
 ---
 
@@ -34,7 +34,7 @@ L'onglet Finance a été en désordre (« pêle-mêle ») puis a été rangé en
 | # | Accordéon | Id | Contenu | Statut |
 |---|-----------|----|---------|--------|
 | 1 | **Vue d'ensemble** (ouvert par défaut) | `finSecVue` | Ma semaine · Le mois · Répartition du mois · Mes charges du mois | existe |
-| 2 | **Ma situation** | `finSecSituation` | Mon argent disponible (`#budSituationWrap`, **fait**) · Ma valeur nette + courbe (étape C : nouveau conteneur `#budValeurWrap` sous le précédent) · Où j'en suis (étape E : `#budParcoursWrap`) | créé (étape A faite ; C et E à venir) |
+| 2 | **Ma situation** | `finSecSituation` | Mon argent disponible (`#budSituationWrap`, **fait**) · Ma valeur nette + courbe (`#budValeurWrap`, **fait**, étape C) · Où j'en suis (étape E : `#budParcoursWrap`) | créé (étape A faite ; C et E à venir) |
 | 3 | **Budget** | `finSecBudget` | Budget du mois · (plus tard) Tendances budget/réel sur 6 mois | existe (+ étape F) |
 | 4 | **Mouvements** | `finSecMouv` | Liste du mois | existe |
 | 5 | **Dettes et prêts** | `finSecDettes` | **Mon plan de sortie de dettes (en haut, `#planDettes`, fait)** · Je dois · On me doit · Ajouter | existe (étape B faite) |
@@ -142,11 +142,14 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 **Mise en page** (même jour, v96) : voir le Journal. Règle retenue : dans un accordéon, un sujet = un `vue-bloc` avec bandeau de titre coloré ; le plus important est surélevé ; le détail se déplie au toucher. Attention : `html[data-espace]` aplatit les `.card` à l'intérieur des accordéons ; pour qu'un bloc reste visible, utiliser `vue-bloc`, pas `.card`. `.settings-hint` a une marge haute de −4px (il chevauche l'élément du dessus) : mettre une marge explicite sous une barre.
 **Limites connues** : pas d'intérêts (option ultérieure : champ « taux » par dette) ; le « déjà payé ce mois-ci » n'est exact que si les mouvements du mois en cours sont chargés ; l'accueil et l'Historique ne sont pas touchés.
 
-### [ ] ÉTAPE C — Ma valeur nette dans le temps (accordéon « Ma situation »)
+### [x] ÉTAPE C — Ma valeur nette dans le temps (accordéon « Ma situation ») — FAITE le 2026-12-18, commit `83af876` (fusion `899c3f2`), cache v97 (à valider sur téléphone)
 - **Valeur nette** = argent disponible + épargne (somme `deja` des projets) + ce qu'on me doit − ce que je dois.
 - Instantané mensuel `B.situation = { "2026-12": { dispo, epargne, creances, dettes, net } }` pris à chaque mise à jour des soldes (et au 1er affichage du mois).
 - Courbe/barres sur 6 mois dans « Ma situation » : « Ta situation s'améliore de +X par mois ».
 - Onglet Historique : le graphique actuel (entrées − dépenses par mois) est **faussé** (compte emprunts/remboursements reçus) : le renommer « Flux du mois » ou le remplacer par la valeur nette ; décision à valider avec l'utilisateur.
+
+**Réalisation** (`budget.js`, section « MA VALEUR NETTE DANS LE TEMPS ») : bloc `vue-valeur` (`rendreValeur`) sous « Mon argent disponible » (lui aussi passé en `vue-bloc`, titre doré) : valeur nette en grand, bande « Ta situation s'améliore de +X par mois » (ou « recule », ou « stable », ou « première mesure »), courbe SVG des 6 derniers mois (`courbeValeur`, ligne pointillée à zéro si négatif), détail disponible + épargnes + on me doit − je dois. Fonctions pures exportées : `calculerValeur`, `pointsValeur`, `tendanceValeur`. Instantanés `B.situation[mois]` pris à chaque mise à jour des soldes (`prendreInstantane`) et au 1er affichage d'un nouveau mois (seulement quand les mouvements sont chargés : `situationPret`) ; le mois en cours est toujours dessiné avec la valeur du moment ; 36 mois gardés au maximum. Rien n'est affiché tant que les soldes ne sont pas saisis. **Décision de l'utilisateur** : le graphique de l'Historique n'est PAS remplacé ; il est renommé « Flux du mois » (+ phrase d'explication) et son calcul est corrigé (`revenus − dépenses` : les emprunts reçus, remboursements reçus et retraits d'épargne ne comptent plus comme des entrées) ; plus tard, quand la courbe aura 3 à 4 mois, on pourra l'ajouter aussi dans l'Historique à côté du flux. Les noms de mois de la courbe sont abrégés à la main (jan, fév, mars, avr, mai, juin, juil, août, sep, oct, nov, déc) pour éviter « jui » deux fois.
+**Limites connues** : la courbe est vide de passé au début (un instantané par mois, à partir du jour où les soldes sont saisis) ; l'instantané du mois en cours n'est pas réécrit à chaque mouvement (la courbe utilise la valeur du moment pour le point du mois courant) ; les projets d'épargne comptent `deja`, donc une épargne saisie sans projet n'est pas dans la valeur nette.
 
 ### [ ] ÉTAPE D — Coussin de sécurité (dans « Mes projets d'épargne »)
 - Projet créé d'office en tête : « Coussin de sécurité », objectif = **1 mois** de dépenses de vie courante (moyenne des 3 derniers mois, sinon budget), puis 3 mois, puis (revenus irréguliers) **6 mois**.
@@ -169,7 +172,7 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 - Quand un gros revenu arrive (`apresRevenu`) : proposer aussi la part « dettes » en plus de dîme et épargne (règle « d'abord Dieu, ensuite l'avenir, puis les dettes »).
 
 ## 7. Décisions ouvertes / à demander à l'utilisateur
-- Étape C : remplacer le graphique de l'Historique ou seulement le renommer ?
+- ~~Étape C : remplacer le graphique de l'Historique ?~~ Réglé : on le garde, renommé « Flux du mois » et corrigé.
 - Étape A : quels comptes par défaut (Espèces, Mobile Money, Banque) ? Y a-t-il aussi de l'argent de l'activité (commerce) à séparer de l'argent personnel ? (le mélange perso/commerce est une cause classique de désordre)
 - Étape B : y a-t-il des intérêts sur certaines dettes ?
 - Domaine de publication : confirmer `batisseursbibliques.org`.
@@ -186,6 +189,7 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 
 | Date | Étape | Fait | Commit / cache | À vérifier sur téléphone |
 |------|-------|------|----------------|--------------------------|
+| 2026-12-18 | C | « Ma valeur nette » dans Ma situation : total, tendance par mois, courbe 6 mois, détail ; « Mon argent disponible » passé en bloc ; Historique : « Évolution financière » renommé « Flux du mois » et corrigé (sans emprunts ni remboursements reçus) | `83af876` (fusion `899c3f2`) / v97 | Finance > Ma situation : saisir les soldes si besoin ; voir « Ma valeur nette » (total, message « première mesure » au début) ; ajouter un projet d'épargne ou une dette et voir le total bouger ; Historique : le graphique s'appelle « Flux du mois » ; clair et sombre ; rien ne dépasse sur le côté |
 | 2026-12-18 | B (mise en page) | Accordéon « Dettes et prêts » rangé en 3 blocs nets, même style que « Vue d'ensemble » (`vue-bloc`) : **Mon plan** surélevé (vert : total en grand, bande « Libre de dettes en… », prochaine dette, résumé sur une ligne, méthode et mensualité cachées derrière « Modifier »), **Je dois** (rouge brique), **On me doit** (bleu) ; chaque personne = petite carte compacte (reste en gras, barre fine ; « Rembourser » / « Échéance » ne s'ouvrent qu'au toucher) ; formulaire « Ajouter » replié derrière un bouton ; ligne « Je dois… · On me doit… » en double supprimée (totaux dans les titres des blocs) ; recouvrement barre/texte corrigé | `d8ba969` (fusion `d2ddad1`) / v96 | Finance > Dettes et prêts : le plan se détache nettement ; « Modifier » ouvre/ferme méthode et mensualité ; « Rembourser » ouvre le champ montant puis « Valider » ; « + Échéance » ouvre la date ; « + Ajouter une dette ou un prêt » ouvre le formulaire ; clair et sombre ; rien ne dépasse sur le côté |
 | 2026-12-18 | B | Plan de sortie de dettes en haut de « Dettes et prêts » : total dû + barre, dette prioritaire, méthode (petite d'abord / échéance / mon ordre), mensualité (reprise du budget du mois), date de fin projetée (+ 5 000 de plus, et mois difficile à moitié) ; lien depuis « Ma semaine » ; budget du mois pré-rempli | `485b38f` (fusion `977dc1c`) / v95 | Finance > Dettes et prêts : voir le plan en haut ; changer la méthode et la mensualité (la date de fin change) ; « Mon ordre » : monter/descendre ; toucher « Remboursement de dette » dans Ma semaine (ça ouvre le plan) ; préparer le budget d'un mois sans budget (ligne dette pré-remplie) |
 | 2026-12-18 | A | Accordéon « Ma situation » ; « Mon argent disponible » (soldes saisis par endroit : espèces, Mobile Money, banque, + ajout) ; total tenu à jour avec les mouvements ; écart constaté au réajustement ; « Solde » renommé « Solde du mois » + ligne « Argent disponible » dans « Le mois » | `4d3fc4c` / v94 | Ouvrir Finance > Ma situation > Saisir mes soldes ; saisir, enregistrer ; ajouter un mouvement et voir le disponible bouger ; mettre à jour et voir l'écart |
