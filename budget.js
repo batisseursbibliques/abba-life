@@ -10,6 +10,7 @@
      comptes     : [ { id, nom, solde } ]   soldes saisis par la personne (espèces, Mobile Money, banque…)
      situationRef: { date, ts, total, ecart }  dernier réajustement des soldes ; ecart = réel − attendu à ce moment-là (null la 1re fois)
      planDettes  : { methode: "petite"|"echeance"|"ordre", ordre: [ids de dettes], mensualite }  plan de sortie de dettes (étape B)
+     situation   : { "2026-12": { dispo, epargne, creances, dettes, net } }  instantané mensuel de la valeur nette (étape C)
    Chaque ligne du budget du mois a un mode (plan.modes : { "Logement": { mode, jour } }) :
      semaine = argent du quotidien, réparti jour par jour ; date = un montant entier payé un jour précis ; besoin = suivi sur le mois entier.
    Le voyant de la semaine ne regarde que les lignes « semaine » ; ce qui reste ou dépasse passe sur la semaine suivante.
@@ -23,7 +24,7 @@ let B = vide();
 let charge = false;      // le budget a-t-il été reçu au moins une fois ?
 const WS_CLE = "abba_budget_ws";
 
-function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], comptes: [], situationRef: null, planDettes: null }; }
+function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], comptes: [], situationRef: null, planDettes: null, situation: {} }; }
 const t = (fr, en) => (X && X.en ? en : fr);
 const D = () => X.data();
 const cur = () => D().settings.currency;
@@ -438,29 +439,29 @@ function moisDepuisRef() {
   for (let k = r.date.slice(0, 7), fin = C.moisDe(X.todayStr()); k <= fin && cles.length < 36; k = C.moisSuivant(k)) cles.push(k);
   return cles;
 }
-let situationCles = "";
+let situationCles = "", situationPret = false;   // situationPret : les mouvements depuis le dernier réajustement sont chargés
 function chargerSituation() {
   const cles = moisDepuisRef(), id = cles.join(","); if (!cles.length || id === situationCles) return;
-  situationCles = id;
-  charger(cles).then(() => rendreSituation());
+  situationCles = id; situationPret = false;
+  charger(cles).then(() => { situationPret = true; rendreSituation(); });
 }
 function rendreSituation() {
   const wrap = document.getElementById("budSituationWrap"); if (!wrap || !X) return;
   const sum = document.getElementById("finSituationSum"), row = document.getElementById("finDispoRow"), val = document.getElementById("finDispo");
   const dispo = disponible(), r = B.situationRef;
   if (dispo === null) {
-    wrap.innerHTML = `<div class="card bud-card"><p class="eyebrow">${t("Mon argent disponible", "My available money")}</p><p>${t("Écris ce que tu as aujourd'hui (espèces, Mobile Money, banque) pour que ton solde soit vrai. Ensuite, l'application le tient à jour à chaque mouvement.", "Write what you have today (cash, mobile money, bank) so your balance is real. Then the app keeps it up to date with every movement.")}</p><button class="btn-primary" data-bud-soldes>${t("Saisir mes soldes", "Enter my balances")}</button></div>`;
+    wrap.innerHTML = `<section class="vue-bloc vue-dispo"><h3 class="vue-titre">${t("Mon argent disponible", "My available money")}</h3><div class="vue-corps"><p>${t("Écris ce que tu as aujourd'hui (espèces, Mobile Money, banque) pour que ton solde soit vrai. Ensuite, l'application le tient à jour à chaque mouvement.", "Write what you have today (cash, mobile money, bank) so your balance is real. Then the app keeps it up to date with every movement.")}</p><button class="btn-primary" data-bud-soldes>${t("Saisir mes soldes", "Enter my balances")}</button></div></section>`;
     if (sum) sum.textContent = t("À renseigner", "To fill in"); if (row) row.style.display = "none"; return;
   }
   chargerSituation();
   const col = dispo < 0 ? "var(--brick)" : "var(--ink)";
   const ecart = r.ecart ? `<p class="settings-hint" style="color:${r.ecart < 0 ? "var(--brick)" : "var(--ink-soft)"};">${r.ecart < 0 ? t("Au dernier réajustement, il te manquait ", "At the last update, you were short by ") + money(-r.ecart) + t(" : une dépense non saisie ?", ": an unrecorded expense?") : t("Au dernier réajustement, tu avais ", "At the last update, you had ") + money(r.ecart) + t(" de plus que prévu : un revenu non saisi ?", " more than expected: an unrecorded income?")}</p>` : "";
-  wrap.innerHTML = `<div class="card bud-card"><p class="eyebrow">${t("Mon argent disponible", "My available money")}</p>
+  wrap.innerHTML = `<section class="vue-bloc vue-dispo"><h3 class="vue-titre">${t("Mon argent disponible", "My available money")}</h3><div class="vue-corps">
     <p class="bud-dispo" style="color:${col};">${money(dispo)}</p>
     <p class="settings-hint">${t("Calculé à partir de tes soldes du ", "Based on your balances of ")}${jourCourt(r.date)}${t(" et de tes mouvements depuis.", " and your movements since.")}</p>
     ${B.comptes.length ? `<p class="eyebrow" style="margin-top:10px;">${t("Mes soldes du ", "My balances on ")}${jourCourt(r.date)}</p>${B.comptes.map((c) => `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num">${X.fmtNum(c.solde)}</span></div>`).join("")}` : ""}
     ${ecart}
-    <button class="link-btn" data-bud-soldes>${t("Mettre à jour mes soldes", "Update my balances")}</button></div>`;
+    <button class="link-btn" data-bud-soldes>${t("Mettre à jour mes soldes", "Update my balances")}</button></div></section>`;
   if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
   if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
 }
@@ -493,6 +494,7 @@ async function ouvrirSoldes() {
     const avant = disponible(), comptes = utiles.map((c) => ({ id: c.id, nom: c.nom, solde: Math.round(num(c.solde)) }));
     const tot = comptes.reduce((a, c) => a + c.solde, 0), ecart = avant === null ? null : tot - avant;
     B.comptes = comptes; B.situationRef = { date: X.todayStr(), ts: Date.now(), total: tot, ecart: ecart || null };
+    prendreInstantane();
     sauver();
     if (!ecart) { fermer(); return; }
     ouvrir(`${entete(t("Soldes enregistrés ✓", "Balances saved ✓"))}
@@ -500,6 +502,74 @@ async function ouvrirSoldes() {
       <p class="settings-hint">${ecart < 0 ? t("Une dépense n'a peut-être pas été saisie. Pense à la noter avec « + Mouvement » ou la dictée.", "An expense may not have been recorded. Add it with “+ Movement” or dictation.") : t("Un revenu n'a peut-être pas été saisi. Pense à le noter avec « + Mouvement » ou la dictée.", "An income may not have been recorded. Add it with “+ Movement” or dictation.")}</p>
       <div class="bud-actions"><button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button></div>`);
   });
+}
+
+/* ============================================================
+   MA VALEUR NETTE DANS LE TEMPS (étape C du chantier Finance, voir CHANTIER-FINANCE.md)
+   Valeur nette = argent disponible + épargne (somme « déjà » des projets) + ce qu'on me doit − ce que je dois.
+   Un instantané par mois (B.situation) est pris à chaque mise à jour des soldes, et au 1er affichage d'un nouveau mois ;
+   le mois en cours est toujours dessiné avec la valeur du moment. La courbe montre les 6 derniers mois.
+   ============================================================ */
+/* Pure : à partir de l'argent disponible, des projets d'épargne et des dettes. */
+export function calculerValeur(dispo, projets, dettes) {
+  const epargne = (projets || []).reduce((a, p) => a + (p.deja || 0), 0);
+  const ouvertes = (dettes || []).filter((d) => !d.abandon && d.montantRestant > 0);
+  const somme = (sens) => ouvertes.filter((d) => (d.sens === "du" ? "du" : "dois") === sens).reduce((a, d) => a + d.montantRestant, 0);
+  const creances = somme("du"), dues = somme("dois");
+  return { dispo: Math.round(dispo), epargne: Math.round(epargne), creances: Math.round(creances), dettes: Math.round(dues), net: Math.round(dispo + epargne + creances - dues) };
+}
+/* Pure : les n derniers mois (du plus ancien au plus récent) ; net = null si le mois n'a pas d'instantané ; le mois en cours prend la valeur du moment. */
+export function pointsValeur(snap, cleCourante, netVivant, n) {
+  const cles = []; for (let k = cleCourante, i = 0; i < (n || 6); i++, k = C.moisPrecedent(k)) cles.unshift(k);
+  return cles.map((k) => ({ cle: k, net: k === cleCourante ? netVivant : (snap && snap[k] && typeof snap[k].net === "number" ? snap[k].net : null) }));
+}
+/* Pure : évolution moyenne par mois entre le premier et le dernier point connus (null s'il n'y a qu'un mois). */
+export function tendanceValeur(points) {
+  const pts = points.filter((p) => p.net !== null); if (pts.length < 2) return null;
+  const a = pts[0], b = pts[pts.length - 1];
+  const [y1, m1] = a.cle.split("-").map(Number), [y2, m2] = b.cle.split("-").map(Number), mois = (y2 - y1) * 12 + (m2 - m1);
+  return mois >= 1 ? (b.net - a.net) / mois : null;
+}
+function valeurNette() { const d = disponible(); return d === null ? null : calculerValeur(d, B.projets, D().dettes); }
+function prendreInstantane() {
+  const v = valeurNette(); if (!v) return;
+  if (!B.situation) B.situation = {};
+  B.situation[C.moisDe(X.todayStr())] = v;
+  Object.keys(B.situation).sort().slice(0, -36).forEach((k) => delete B.situation[k]);
+}
+function courbeValeur(points) {
+  const W = 300, H = 124, pl = 10, pr = 10, pt = 20, pb = 22, n = points.length;
+  const vals = points.filter((p) => p.net !== null).map((p) => p.net);
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), span = hi - lo || 1;
+  const x = (i) => pl + i * (W - pl - pr) / Math.max(1, n - 1), y = (v) => pt + (hi - v) / span * (H - pt - pb);
+  const connus = points.map((p, i) => ({ ...p, i })).filter((p) => p.net !== null);
+  const ligne = connus.length > 1 ? `<polyline points="${connus.map((p) => x(p.i).toFixed(1) + "," + y(p.net).toFixed(1)).join(" ")}" fill="none" stroke="var(--sage)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>` : "";
+  const zero = lo < 0 ? `<line x1="${pl}" x2="${W - pr}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="4 4"/>` : "";
+  const pts = connus.map((p) => `<circle cx="${x(p.i).toFixed(1)}" cy="${y(p.net).toFixed(1)}" r="${p.i === n - 1 ? 5 : 4}" fill="${p.net >= 0 ? "var(--sage)" : "var(--brick)"}"/>`).join("");
+  const dernier = connus[connus.length - 1], xl = dernier ? x(dernier.i) : 0;
+  const val = dernier ? `<text x="${(xl > W - 60 ? xl + 4 : xl).toFixed(1)}" y="${Math.max(12, y(dernier.net) - 9).toFixed(1)}" text-anchor="${xl > W - 60 ? "end" : "middle"}" class="vn-val">${esc(X.fmtNum(dernier.net))}</text>` : "";
+  const noms = points.map((p, i) => `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" class="vn-mois">${esc(X.en ? X.monthNames[Number(p.cle.slice(5)) - 1].slice(0, 3) : ["jan", "fév", "mars", "avr", "mai", "juin", "juil", "août", "sep", "oct", "nov", "déc"][Number(p.cle.slice(5)) - 1])}</text>`).join("");
+  return `<svg class="vn-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${t("Ma valeur nette sur 6 mois", "My net worth over 6 months")}">${zero}${ligne}${pts}${val}${noms}</svg>`;
+}
+function rendreValeur() {
+  const wrap = document.getElementById("budValeurWrap"); if (!wrap || !X) return;
+  const v = valeurNette();
+  if (!v) { wrap.innerHTML = ""; return; }
+  const cleCourante = C.moisDe(X.todayStr());
+  if (situationPret && !(B.situation && B.situation[cleCourante])) { prendreInstantane(); setTimeout(() => sauver(), 0); }
+  const points = pointsValeur(B.situation, cleCourante, v.net, 6), tend = tendanceValeur(points), arr = tend === null ? 0 : arrondi(Math.abs(tend));
+  let bande;
+  if (tend === null) bande = `<div class="plan-bande plan-attention"><p>${t("Première mesure enregistrée. Reviens le mois prochain : la courbe se dessine avec le temps.", "First measure saved. Come back next month: the curve builds up over time.")}</p></div>`;
+  else if (arr === 0) bande = `<div class="plan-bande plan-attention"><p>${t("Ta situation est stable.", "Your situation is stable.")}</p></div>`;
+  else if (tend > 0) bande = `<div class="plan-bande"><small>${t("Ta situation s'améliore de", "Your situation improves by")}</small><b>+${esc(X.fmtNum(arr))} ${esc(cur())}</b><small>${t("par mois", "a month")}</small></div>`;
+  else bande = `<div class="plan-bande plan-alerte"><small>${t("Ta situation recule de", "Your situation drops by")}</small><b>−${esc(X.fmtNum(arr))} ${esc(cur())}</b><small>${t("par mois", "a month")}</small></div>`;
+  const ligne = (lib, val, signe) => `<div class="ledger-row"><span>${lib}</span><span class="num">${signe}${X.fmtNum(val)}</span></div>`;
+  wrap.innerHTML = `<section class="vue-bloc vue-valeur"><h3 class="vue-titre">${t("Ma valeur nette", "My net worth")}</h3><div class="vue-corps">
+    <p class="plan-total" style="color:${v.net < 0 ? "var(--brick)" : "var(--ink)"};">${money(v.net)}<small>${t("ce que je possède moins ce que je dois", "what I own minus what I owe")}</small></p>
+    ${bande}
+    ${courbeValeur(points)}
+    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
+    </div></section>`;
 }
 
 /* ============================================================
@@ -679,6 +749,7 @@ export function rendreFinance() {
   const ouvertReg = document.getElementById("budReglages") && document.getElementById("budReglages").open;
   wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages();
   try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
+  try { rendreValeur(); } catch (err) { console.error("Valeur nette :", err); }
   try { rendrePlanDettes(); } catch (err) { console.error("Plan de dettes :", err); }
   const rs = document.getElementById("finProjetsSum");
   if (rs) {

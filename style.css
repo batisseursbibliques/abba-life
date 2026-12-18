@@ -1297,3 +1297,14 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .dette-form-wrap[hidden],.dette-ech-wrap[hidden],.plan-regl[hidden],#detteAjoutWrap[hidden]{display:none;}
 .dette-ajout-btn{width:100%;margin-top:18px;}
 .dette-ajout-form{display:flex;flex-direction:column;gap:10px;margin-top:12px;}
+
+/* Ma situation : blocs nets + courbe de valeur nette (étape C) */
+.vue-dispo .vue-titre{background:var(--gold);color:var(--ink);}
+.vue-valeur{border-color:var(--navy);box-shadow:0 8px 20px rgba(26,62,158,.22);margin-top:20px;}
+.vue-valeur .vue-titre{background:var(--navy);}
+.vn-svg{display:block;width:100%;height:auto;max-height:150px;margin:8px 0 6px;}
+.vn-svg text{fill:var(--ink-soft);}
+.vn-svg .vn-mois{font-size:10px;font-family:var(--font-mono,monospace);}
+.vn-svg .vn-val{font-size:11px;font-weight:700;fill:var(--ink);}
+.vn-detail{border-top:1px dashed var(--line);padding-top:6px;margin-top:4px;}
+.vue-dispo .vue-corps .settings-hint{margin-top:6px;}
