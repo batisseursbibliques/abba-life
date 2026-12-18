@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -1254,13 +1254,14 @@ function monthTotals(year, month) {
     const d = parseDate(t.date);
     return d.getFullYear() === year && d.getMonth() === month;
   });
-  const entrees = txs.filter(t => t.type === "revenu").reduce((s, t) => s + t.amount, 0);
-  const revenus = txs.filter(t => t.type === "revenu" && !NON_REVENU.includes(t.category)).reduce((s, t) => s + t.amount, 0);
-  const depenses = txs.filter(t => t.type === "depense").reduce((s, t) => s + t.amount, 0);
-  const tithePaid = txs.filter(t => t.type === "depense" && t.category === "Dîme").reduce((s, t) => s + t.amount, 0);
-  const savingsPaid = txs.filter(t => t.type === "depense" && t.category === "Épargne").reduce((s, t) => s + t.amount, 0);
-  const generosityPaid = txs.filter(t => t.type === "depense" && GENEROSITY_CATS.includes(t.category)).reduce((s, t) => s + t.amount, 0);
-  const livingPaid = txs.filter(t => t.type === "depense" && !LIVING_EXCLUDE.includes(t.category)).reduce((s, t) => s + t.amount, 0);
+  const pTxs = txs.filter(estPerso);   // l'argent d'une activité (endroit « Activité ») est compté à part : il reste dans la liste mais pas dans les chiffres
+  const entrees = pTxs.filter(t => t.type === "revenu").reduce((s, t) => s + t.amount, 0);
+  const revenus = pTxs.filter(t => t.type === "revenu" && !NON_REVENU.includes(t.category)).reduce((s, t) => s + t.amount, 0);
+  const depenses = pTxs.filter(t => t.type === "depense").reduce((s, t) => s + t.amount, 0);
+  const tithePaid = pTxs.filter(t => t.type === "depense" && t.category === "Dîme").reduce((s, t) => s + t.amount, 0);
+  const savingsPaid = pTxs.filter(t => t.type === "depense" && t.category === "Épargne").reduce((s, t) => s + t.amount, 0);
+  const generosityPaid = pTxs.filter(t => t.type === "depense" && GENEROSITY_CATS.includes(t.category)).reduce((s, t) => s + t.amount, 0);
+  const livingPaid = pTxs.filter(t => t.type === "depense" && !LIVING_EXCLUDE.includes(t.category)).reduce((s, t) => s + t.amount, 0);
   return { txs, revenus, entrees, depenses, tithePaid, savingsPaid, generosityPaid, livingPaid };
 }
 
@@ -1433,7 +1434,7 @@ function etatPostes(year, month, revenus) {
     const suivant = p.paiement === "suivant";
     const bk = (k) => MONTHS_CACHE[moisKey(Math.floor(k / 12), k % 12)] || {};
     const dueOf = (k) => Math.round(p.type === "fixe" ? p.valeur : (k === idx ? revenus : monthTotals(Math.floor(k / 12), k % 12).revenus) * (p.valeur / 100));
-    const payeIn = (k) => (bk(k).transactions || []).filter((t) => t.poste === p.id).reduce((a, t) => a + (t.amount || 0), 0);
+    const payeIn = (k) => (bk(k).transactions || []).filter((t) => t.poste === p.id && estPerso(t)).reduce((a, t) => a + (t.amount || 0), 0);
     const coteIn = (k) => (bk(k).reserves || {})[p.id] || 0;
     const base = { p, due: dueOf(idx), paye: payeIn(idx), cote: coteIn(idx), courant, suivant, retard: 0, retardReste: 0, curReste: 0, total: 0, statut: "vert", cles: [], phase: "" };
     if (!courant) return base;
@@ -1676,9 +1677,9 @@ async function mouvementDette(d, montant, compte, date) {
     id: newTxId(), type: sens === "dois" ? "depense" : "revenu",
     category: sens === "dois" ? "Remboursement de dette" : "Remboursement reçu",
     date: date || todayStr(), note: sens === "dois" ? `Remboursement — ${d.nom}` : `${d.nom} m'a remboursé`, amount: m,
-    ...(compte ? { compte } : {}),
+    ...(compte ? { compte: comptePourCategorie(sens === "dois" ? "Remboursement de dette" : "Remboursement reçu", compte) } : {}),
   });
-  if (compte) memoriserCompte(compte);
+  if (compte) memoriserCompte(comptePourCategorie("Remboursement de dette", compte));
   majApresDette();
 }
 
@@ -1715,7 +1716,7 @@ function carteDette(d) {
     ${ouverte ? `
     <div class="dette-form-wrap" hidden><div class="dette-track-form">
       <input type="number" class="text-input dette-repay-input" placeholder="${sens === "dois" ? "Montant remboursé" : "Montant reçu"}" min="0" inputmode="numeric">
-      ${comptesListe().length ? `<select class="text-input dette-repay-compte" aria-label="Endroit">${optionsComptes(compteParDefaut())}</select>` : ""}
+      ${comptesListe().length ? `<select class="text-input dette-repay-compte" aria-label="Endroit">${optionsComptes(compteParDefaut(), true)}</select>` : ""}
       <button type="button" class="btn-primary dette-repay-btn">Valider</button>
     </div></div>
     <div class="dette-ech-wrap" hidden><label class="dette-ech-edit">Échéance <input type="date" class="text-input dette-ech-input" value="${d.echeance || ""}"></label></div>
@@ -1967,15 +1968,15 @@ function setupFinanceMonthNav() {
 }
 
 /* ---------- Endroit de l'argent (espèces, Mobile Money, banque) ---------- */
-const optionsComptes = (sel) => comptesListe().map((c) => `<option value="${escapeAttr(c.id)}"${c.id === sel ? " selected" : ""}>${escapeAttr(c.nom)}</option>`).join("");
+const optionsComptes = (sel, persoSeul) => comptesListe(persoSeul).map((c) => `<option value="${escapeAttr(c.id)}"${c.id === sel ? " selected" : ""}>${escapeAttr(c.nom)}</option>`).join("");
 const nomDuCompte = (id) => { const c = comptesListe().find((x) => x.id === id); return c ? c.nom : ""; };
 function majTxCompte() {
   const wrap = document.getElementById("txCompteWrap"), sel = document.getElementById("txCompte");
   if (!wrap) return;
-  const liste = comptesListe();
+  const liste = comptesListe(categoriePersoSeule(document.getElementById("txCategory").value));   // Épargne, dette, dîme : pas d'endroit « Activité »
   wrap.hidden = !liste.length;
   document.getElementById("txCompteLabel").textContent = txType === "depense" ? "Payé avec (d'où sort l'argent)" : "Reçu sur (où entre l'argent)";
-  const garde = sel.value; sel.innerHTML = optionsComptes(liste.some((c) => c.id === garde) ? garde : compteParDefaut());
+  const garde = sel.value; sel.innerHTML = optionsComptes(liste.some((c) => c.id === garde) ? garde : (liste.some((c) => c.id === compteParDefaut()) ? compteParDefaut() : (liste[0] ? liste[0].id : "")));
 }
 
 /* ---------- Modale nouveau mouvement ---------- */
@@ -2005,7 +2006,7 @@ function setupTxModal() {
   });
 
   document.getElementById("txFavoris").addEventListener("click", (e) => { const b = e.target.closest("[data-fav]"); if (b) choisirFavori(b.dataset.fav); });
-  document.getElementById("txCategory").addEventListener("change", () => { majTxProjet(); majTxDette(); });
+  document.getElementById("txCategory").addEventListener("change", () => { majTxProjet(); majTxDette(); majTxCompte(); });
   document.getElementById("txDette").addEventListener("change", majTxDette);
   document.getElementById("txProjet").addEventListener("change", () => { document.getElementById("txProjetNouveau").hidden = document.getElementById("txProjet").value !== "nouveau"; });
   document.getElementById("txForm").addEventListener("submit", async (e) => {
@@ -2023,7 +2024,7 @@ function setupTxModal() {
       note: document.getElementById("txNote").value.trim(),
       amount,
     };
-    if (!document.getElementById("txCompteWrap").hidden && document.getElementById("txCompte").value) { tx.compte = document.getElementById("txCompte").value; memoriserCompte(tx.compte); }
+    if (!document.getElementById("txCompteWrap").hidden && document.getElementById("txCompte").value) { tx.compte = comptePourCategorie(tx.category, document.getElementById("txCompte").value); memoriserCompte(tx.compte); }
     if (sensProjet) {   // la barre du projet avance (épargne) ou recule (retrait)
       const proj = projetsListe().find((p) => "id:" + p.id === choix);
       if (!tx.note && (proj || nomNouveau)) tx.note = (sensProjet === "depot" ? "Épargne · " : "Retrait · ") + (proj ? proj.nom : nomNouveau);
@@ -2259,13 +2260,13 @@ async function dicteeEnregistrer() {
         continue;
       }
       const nomP = d.mode === "projet" ? d.nom : d.mode === "nouveau" ? (d.nom || "").trim() : "";
-      bk.transactions.push({ id: newTxId(), type: "depense", category: "Épargne", date, note: nomP ? "Épargne · " + nomP : "Mis de côté", amount: l.montant, ...(comptesListe().length ? { compte: l.compte || compteParDefaut() } : {}) }); mois.add(mk);
+      bk.transactions.push({ id: newTxId(), type: "depense", category: "Épargne", date, note: nomP ? "Épargne · " + nomP : "Mis de côté", amount: l.montant, ...(comptesListe().length ? { compte: comptePourCategorie("Épargne", l.compte || compteParDefaut()) } : {}) }); mois.add(mk);
       if (d.mode === "projet") opsMd.push({ type: "ajout", id: d.id, montant: l.montant });
       else if (d.mode === "nouveau") opsMd.push({ type: "nouveau", nom: nomP, cible: d.cible || 0, deja: l.montant });
       continue;
     }
     const tx = { id: newTxId(), type: l.type, category: l.categorie, date, note: (l.note || "").trim(), amount: l.montant };
-    if (comptesListe().length) { tx.compte = l.compte || compteParDefaut(); memoriserCompte(tx.compte); }
+    if (comptesListe().length) { tx.compte = comptePourCategorie(tx.category, l.compte || compteParDefaut()); memoriserCompte(tx.compte); }
     if (l.poste && l.poste.id && l.type === "depense") {   // paie une charge fixe : d'abord sur ce qui était mis de côté
       tx.poste = l.poste.id;
       if (!bk.reserves) bk.reserves = {};

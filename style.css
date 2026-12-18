@@ -1083,7 +1083,8 @@ a.dash-tool{text-decoration:none;}
 .bud-mode .text-input{flex:1;min-width:0;padding:6px 8px;font-size:14px;}
 .bud-ech{margin-top:8px;}
 .bud-dispo{font-size:28px;font-weight:700;margin:4px 0 2px;}
-.bud-compte{display:flex;gap:8px;align-items:center;margin-bottom:8px;}
+.bud-compte{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;}
+.bud-compte [data-ct]{flex:1 1 100%;min-width:0;}
 .bud-compte [data-cn]{flex:1.3;min-width:0;}
 .bud-compte [data-cs]{flex:1;min-width:0;}
 .bud-ech-ligne{align-items:flex-start;}
