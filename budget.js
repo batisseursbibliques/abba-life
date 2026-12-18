@@ -556,10 +556,11 @@ function versPlanDettes() {
   d.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 const moisLib = (cle) => (cle ? nomMois(cle) : "");
+let planOuvert = false;   // la zone « Modifier » du plan est-elle ouverte ?
 function rendrePlanDettes() {
   const wrap = document.getElementById("planDettes"); if (!wrap || !X) return;
-  const dues = dettesDues();
-  if (!dues.length) { wrap.innerHTML = `<div class="card bud-card"><p class="eyebrow">${t("Mon plan de sortie de dettes", "My debt-free plan")}</p><p class="settings-hint">${t("Tu n'as aucune dette en cours. Si tu en as une, ajoute-la plus bas : le plan se construira tout seul.", "You have no debt at the moment. If you have one, add it below: the plan will build itself.")}</p></div>`; return; }
+  const dues = dettesDues(), titre = t("Mon plan de sortie de dettes", "My debt-free plan");
+  if (!dues.length) { wrap.innerHTML = `<section class="vue-bloc vue-plan"><h3 class="vue-titre">${titre}</h3><div class="vue-corps"><p class="settings-hint plan-vide">${t("Tu n'as aucune dette en cours. Si tu en as une, ajoute-la plus bas : le plan se construira tout seul.", "You have no debt at the moment. If you have one, add it below: the plan will build itself.")}</p></div></section>`; return; }
   const methode = methodeDette(), ordre = ordonnerDettes(dues, methode, B.planDettes && B.planDettes.ordre);
   const reste = dues.reduce((a, d) => a + d.montantRestant, 0), initial = dues.reduce((a, d) => a + Math.max(d.montantInitial || 0, d.montantRestant), 0);
   const pct = initial > 0 ? Math.max(0, Math.min(100, Math.round((initial - reste) / initial * 100))) : 0;
@@ -568,33 +569,38 @@ function rendrePlanDettes() {
   const base = projeterDettes(restes, mensu, moisCourant, paye);
   const plus = projeterDettes(restes, mensu + 5000, moisCourant, paye), demi = projeterDettes(restes, Math.round(mensu / 2), moisCourant, paye);
   const phrase = (p) => p.fini ? moisLib(p.fini) : "";
-  let proj = "";
-  if (!(mensu > 0)) proj = `<p class="settings-hint">${t("Écris ce que tu peux consacrer à tes dettes chaque mois : l'application te dira quand tu seras libre.", "Write what you can put toward your debts each month: the app will tell you when you will be free.")}</p>`;
-  else if (base.longue) proj = `<p class="settings-hint" style="color:var(--brick);">${t("À ce rythme, c'est très long (plus de 10 ans). Augmente ta mensualité, même un peu : chaque mois compte.", "At this pace it takes very long (over 10 years). Raise your monthly amount, even a little: every month counts.")}</p>`;
+  let bande = "", petit = "";
+  if (!(mensu > 0)) bande = `<div class="plan-bande plan-attention"><p>${t("Écris ce que tu peux payer chaque mois : l'application te dira quand tu seras libre de dettes.", "Write what you can pay each month: the app will tell you when you will be debt-free.")}</p></div>`;
+  else if (base.longue) bande = `<div class="plan-bande plan-alerte"><p>${t("À ce rythme, c'est très long (plus de 10 ans). Augmente ta mensualité, même un peu : chaque mois compte.", "At this pace it takes very long (over 10 years). Raise your monthly amount, even a little: every month counts.")}</p></div>`;
   else {
-    proj = `<p class="bud-libre">${t("À ce rythme, tu es libre de dettes en ", "At this pace, you are debt-free in ")}<b>${esc(phrase(base))}</b>.</p>`;
-    if (plus.fini && plus.mois < base.mois) proj += `<p class="settings-hint">${t("Avec 5 000 de plus par mois, ce serait ", "With 5,000 more a month, it would be ")}<b>${esc(phrase(plus))}</b>.</p>`;
-    if (mensu >= 2) proj += `<p class="settings-hint">${demi.longue ? t("Dans un mois difficile, avec seulement la moitié (", "In a hard month, with only half (") + money(Math.round(mensu / 2)) + t("), ce serait très long : garde ta mensualité autant que possible.", "), it would take very long: keep your amount as much as you can.") : t("Si un mois est difficile et que tu ne paies que la moitié (", "If a month is hard and you only pay half (") + money(Math.round(mensu / 2)) + t("), ce serait ", "), it would be ") + `<b>${esc(phrase(demi))}</b>.`}</p>`;
+    bande = `<div class="plan-bande"><small>${t("Libre de dettes en", "Debt-free in")}</small><b>${esc(phrase(base))}</b></div>`;
+    if (plus.fini && plus.mois < base.mois) petit += `<p class="plan-petit">${t("Avec 5 000 de plus par mois : ", "With 5,000 more a month: ")}<b>${esc(phrase(plus))}</b></p>`;
+    if (mensu >= 2) petit += `<p class="plan-petit">${demi.longue ? t("Un mois difficile, à la moitié (", "A hard month, at half (") + money(Math.round(mensu / 2)) + t(") : très long, garde ta mensualité autant que possible.", "): very long, keep your amount as much as you can.") : t("Un mois difficile, à la moitié (", "A hard month, at half (") + money(Math.round(mensu / 2)) + t(") : ", "): ") + `<b>${esc(phrase(demi))}</b>`}</p>`;
   }
-  const premiere = ordre[0];
+  const premiere = ordre[0], ouvert = planOuvert || !(mensu > 0);
   const liste = methode === "ordre" ? `<div class="bud-ordre">${ordre.map((d, i) => `<div class="ledger-row"><span>${i + 1}. ${esc(d.nom)}<small>${money(d.montantRestant)}</small></span><span class="bud-ordre-btns"><button type="button" class="link-btn" data-plan-monte="${esc(d.id)}" aria-label="${t("Monter", "Move up")}"${i === 0 ? " disabled" : ""}>▲</button><button type="button" class="link-btn" data-plan-descend="${esc(d.id)}" aria-label="${t("Descendre", "Move down")}"${i === ordre.length - 1 ? " disabled" : ""}>▼</button></span></div>`).join("")}</div>` : "";
-  wrap.innerHTML = `<div class="card bud-card"><p class="eyebrow">${t("Mon plan de sortie de dettes", "My debt-free plan")}</p>
-    <p class="bud-dispo">${money(reste)}</p>
-    <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:var(--sage);"></span></div>
-    <p class="settings-hint">${X.fmtNum(Math.max(0, initial - reste))} ${t("remboursés sur", "repaid of")} ${X.fmtNum(initial)} (${pct} %)</p>
-    <p class="bud-prochaine">${t("Ta prochaine dette à solder : ", "Your next debt to clear: ")}<b>${esc(premiere.nom)}</b>${t(", reste ", ", ")}${money(premiere.montantRestant)}${t("", " left")}.</p>
-    <label class="field"><span>${t("Comment veux-tu les rembourser ?", "How do you want to repay them?")}</span><select id="planMethode" class="text-input">${Object.entries(METHODES()).map(([k, v]) => `<option value="${k}"${k === methode ? " selected" : ""}>${v}</option>`).join("")}</select></label>
-    ${liste}
-    <label class="field"><span>${t("Ce que je peux payer par mois pour mes dettes", "What I can pay each month toward my debts")} (${esc(cur())})</span><input id="planMensu" class="text-input" type="number" inputmode="numeric" min="0" value="${mensu ? esc(Math.round(mensu)) : ""}" placeholder="${t("Ex. 20000", "E.g. 20000")}"></label>
-    ${depuisBudget ? `<p class="settings-hint">${t("Ce montant vient de la ligne « Remboursement de dette » de ton budget du mois. Tu peux le changer ici.", "This amount comes from the “Debt repayment” line of your monthly budget. You can change it here.")}</p>` : ""}
-    ${proj}</div>`;
+  wrap.innerHTML = `<section class="vue-bloc vue-plan"><h3 class="vue-titre">${titre}</h3><div class="vue-corps">
+    <p class="plan-total">${money(reste)}<small>${t("à rembourser", "left to repay")}</small></p>
+    <div class="budget-bar-track bud-jauge plan-barre"><span class="budget-bar-fill" style="width:${pct}%;background:var(--sage);"></span></div>
+    <p class="plan-hint">${X.fmtNum(Math.max(0, initial - reste))} ${t("remboursés sur", "repaid of")} ${X.fmtNum(initial)} (${pct} %)</p>
+    ${bande}${petit}
+    <div class="plan-prochaine"><span>${t("Prochaine à solder", "Next to clear")}</span><b>${esc(premiere.nom)}</b><span class="num">${money(premiere.montantRestant)}</span></div>
+    <div class="plan-resume"><span>${mensu > 0 ? t("Je paie ", "I pay ") + money(mensu) + t(" par mois · ", " a month · ") : ""}${METHODES()[methode]}</span><button type="button" class="link-btn" id="planModifier">${ouvert && mensu > 0 ? t("Fermer", "Close") : t("Modifier", "Edit")}</button></div>
+    <div class="plan-regl"${ouvert ? "" : " hidden"}>
+      <label class="field"><span>${t("Comment veux-tu les rembourser ?", "How do you want to repay them?")}</span><select id="planMethode" class="text-input">${Object.entries(METHODES()).map(([k, v]) => `<option value="${k}"${k === methode ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+      ${liste}
+      <label class="field"><span>${t("Ce que je peux payer par mois pour mes dettes", "What I can pay each month toward my debts")} (${esc(cur())})</span><input id="planMensu" class="text-input" type="number" inputmode="numeric" min="0" value="${mensu ? esc(Math.round(mensu)) : ""}" placeholder="${t("Ex. 20000", "E.g. 20000")}"></label>
+      ${depuisBudget ? `<p class="settings-hint plan-note">${t("Ce montant vient de la ligne « Remboursement de dette » de ton budget du mois. Tu peux le changer ici.", "This amount comes from the “Debt repayment” line of your monthly budget. You can change it here.")}</p>` : ""}
+    </div></div></section>`;
+  const mod = wrap.querySelector("#planModifier");
+  if (mod) mod.addEventListener("click", () => { planOuvert = !(planOuvert || !(mensu > 0)) ; if (mensu > 0) { wrap.querySelector(".plan-regl").hidden = !planOuvert; mod.textContent = planOuvert ? t("Fermer", "Close") : t("Modifier", "Edit"); } });
   const me = wrap.querySelector("#planMethode");
-  if (me) me.addEventListener("change", () => { B.planDettes = { ...(B.planDettes || {}), methode: me.value, ordre: (B.planDettes && B.planDettes.ordre) || ordre.map((d) => d.id) }; if (me.value === "ordre") B.planDettes.ordre = ordre.map((d) => d.id); sauver(); });
+  if (me) me.addEventListener("change", () => { planOuvert = true; B.planDettes = { ...(B.planDettes || {}), methode: me.value, ordre: (B.planDettes && B.planDettes.ordre) || ordre.map((d) => d.id) }; if (me.value === "ordre") B.planDettes.ordre = ordre.map((d) => d.id); sauver(); });
   const mi = wrap.querySelector("#planMensu");
-  if (mi) mi.addEventListener("change", () => { const v = num(mi.value); B.planDettes = { methode, ordre: ordre.map((d) => d.id), ...(B.planDettes || {}), mensualite: v ? Math.round(v) : 0 }; sauver(); });
+  if (mi) mi.addEventListener("change", () => { planOuvert = true; const v = num(mi.value); B.planDettes = { methode, ordre: ordre.map((d) => d.id), ...(B.planDettes || {}), mensualite: v ? Math.round(v) : 0 }; sauver(); });
   const bouger = (id, delta) => {
     const ids = ordre.map((d) => d.id), i = ids.indexOf(id), j = i + delta; if (i < 0 || j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]]; B.planDettes = { ...(B.planDettes || {}), methode: "ordre", ordre: ids }; sauver();
+    [ids[i], ids[j]] = [ids[j], ids[i]]; planOuvert = true; B.planDettes = { ...(B.planDettes || {}), methode: "ordre", ordre: ids }; sauver();
   };
   wrap.querySelectorAll("[data-plan-monte]").forEach((b) => b.addEventListener("click", () => bouger(b.dataset.planMonte, -1)));
   wrap.querySelectorAll("[data-plan-descend]").forEach((b) => b.addEventListener("click", () => bouger(b.dataset.planDescend, 1)));

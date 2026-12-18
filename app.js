@@ -1695,18 +1695,24 @@ function carteDette(d) {
   const ech = echeanceInfo(d);
   const row = document.createElement("div");
   row.className = "dette-track";
+  // Présentation compacte : le nom, le reste en gras, une barre fine. Le montant et l'échéance ne s'ouvrent que sur demande.
   row.innerHTML = `
-    <div class="dette-track-head"><p class="dette-track-title ${ouverte ? "" : "soldee"}">${escapeAttr(d.nom)}${etat}</p><button type="button" class="poste-del" title="Supprimer">🗑</button></div>
+    <div class="dette-track-head"><p class="dette-track-title ${ouverte ? "" : "soldee"}">${escapeAttr(d.nom)}${etat}</p>${ouverte ? `<span class="dette-reste">${fmtNum(d.montantRestant)} ${cur}</span>` : ""}</div>
     <div class="dette-progress-track"><div class="dette-progress-fill ${sens === "du" ? "creance" : ""}" style="width:${pct}%;"></div></div>
-    <p class="dette-track-nums">${sens === "dois" ? "Reste à rembourser" : "Reste à recevoir"} ${fmtNum(d.montantRestant)} / ${fmtNum(d.montantInitial)} ${cur} (${pct}% ${sens === "dois" ? "remboursé" : "reçu"})</p>
+    <p class="dette-track-nums">${fmtNum(d.montantInitial)} ${cur} ${sens === "dois" ? "au départ" : "prêtés"} · ${pct} % ${sens === "dois" ? "remboursé" : "reçu"}</p>
     ${ech ? `<p class="dette-ech ${ech.cls}">${ech.txt}</p>` : ""}
-    ${ouverte ? `
-    <label class="dette-ech-edit">Échéance <input type="date" class="text-input dette-ech-input" value="${d.echeance || ""}"></label>
-    <div class="dette-track-form">
-      <input type="number" class="text-input dette-repay-input" placeholder="${sens === "dois" ? "Montant remboursé" : "Montant reçu"}" min="0" inputmode="numeric">
-      <button type="button" class="btn-secondary dette-repay-btn">${sens === "dois" ? "Rembourser" : "Reçu"}</button>
+    <div class="dette-actions">
+      ${ouverte ? `<button type="button" class="btn-secondary dette-open-repay">${sens === "dois" ? "Rembourser" : "J'ai reçu"}</button>
+      <button type="button" class="link-btn dette-open-ech">${d.echeance ? "Changer l'échéance" : "+ Échéance"}</button>
+      ${sens === "du" ? `<button type="button" class="link-btn dette-grace-btn">Faire grâce du reste</button>` : ""}` : ""}
+      <button type="button" class="poste-del" title="Supprimer" aria-label="Supprimer">🗑</button>
     </div>
-    ${sens === "du" ? `<button type="button" class="link-btn dette-grace-btn">Je lui fais grâce du reste</button>` : ""}` : ""}
+    ${ouverte ? `
+    <div class="dette-form-wrap" hidden><div class="dette-track-form">
+      <input type="number" class="text-input dette-repay-input" placeholder="${sens === "dois" ? "Montant remboursé" : "Montant reçu"}" min="0" inputmode="numeric">
+      <button type="button" class="btn-primary dette-repay-btn">Valider</button>
+    </div></div>
+    <div class="dette-ech-wrap" hidden><label class="dette-ech-edit">Échéance <input type="date" class="text-input dette-ech-input" value="${d.echeance || ""}"></label></div>` : ""}
   `;
   row.querySelector(".poste-del").addEventListener("click", () => {
     if (!confirm(`Supprimer « ${d.nom} » de la liste ? Les mouvements déjà enregistrés restent dans tes finances.`)) return;
@@ -1714,6 +1720,12 @@ function carteDette(d) {
     majApresDette();
   });
   if (ouverte) {
+    const formWrap = row.querySelector(".dette-form-wrap"), echWrap = row.querySelector(".dette-ech-wrap");
+    row.querySelector(".dette-open-repay").addEventListener("click", () => {
+      formWrap.hidden = !formWrap.hidden; echWrap.hidden = true;
+      if (!formWrap.hidden) row.querySelector(".dette-repay-input").focus();
+    });
+    row.querySelector(".dette-open-ech").addEventListener("click", () => { echWrap.hidden = !echWrap.hidden; formWrap.hidden = true; });
     row.querySelector(".dette-repay-btn").addEventListener("click", () => {
       const input = row.querySelector(".dette-repay-input");
       const montant = Number(input.value);
@@ -1751,7 +1763,8 @@ function renderDettesTracking() {
   document.getElementById("dettesVide").style.display = A.length ? "none" : "";
   document.getElementById("creancesVide").style.display = B.length ? "none" : "";
   const t = totauxDettes();
-  document.getElementById("dettesBilan").textContent = `Je dois ${fmtNum(t.dois)} ${cur} · On me doit ${fmtNum(t.du)} ${cur}`;
+  const tot = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v ? `${fmtNum(v)} ${cur}` : ""; };
+  tot("dettesDoisTot", t.dois); tot("dettesDuTot", t.du);
 }
 function renderAccResumes() {
   const s = DATA.settings, t = totauxDettes(), cur = s.currency;
@@ -1762,6 +1775,12 @@ function renderAccResumes() {
   set("accDettesSum", (t.dois || t.du) ? (EN_ ? `I owe ${fmtNum(t.dois)} · Owed to me ${fmtNum(t.du)}` : `Je dois ${fmtNum(t.dois)} · On me doit ${fmtNum(t.du)}`) : (EN_ ? "None" : "Aucune"));
 }
 function setupDettes() {
+  const ajoutBtn = document.getElementById("detteAjoutBtn"), ajoutWrap = document.getElementById("detteAjoutWrap");
+  ajoutBtn.addEventListener("click", () => {
+    ajoutWrap.hidden = !ajoutWrap.hidden;
+    ajoutBtn.textContent = ajoutWrap.hidden ? "+ Ajouter une dette ou un prêt" : "Fermer";
+    if (!ajoutWrap.hidden) document.getElementById("detteNom").focus();
+  });
   document.getElementById("addDetteForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const sens = document.getElementById("detteSens").value === "du" ? "du" : "dois";
@@ -1771,6 +1790,7 @@ function setupDettes() {
     if (!nom || !montant || montant <= 0) return;
     creerOuAugmenter(sens, nom, montant, echeance);
     document.getElementById("addDetteForm").reset();
+    ajoutWrap.hidden = true; ajoutBtn.textContent = "+ Ajouter une dette ou un prêt";
     majApresDette();
   });
 }

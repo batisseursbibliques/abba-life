@@ -1253,3 +1253,47 @@ html[data-theme="dark"] .vue-mois{background:rgba(201,162,39,.08);}
 .bud-ordre-btns .link-btn:disabled{opacity:.3;}
 .bud-ech-lien{cursor:pointer;}
 .bud-ech-lien small{color:var(--navy);}
+
+/* Dettes et prêts : trois blocs nets (plan surélevé, je dois, on me doit) */
+.vue-plan{border-color:var(--sage);box-shadow:0 8px 20px rgba(76,122,94,.30);}
+.vue-plan .vue-titre{background:var(--sage);}
+.vue-dois .vue-titre{background:var(--brick);}
+.vue-du .vue-titre{background:var(--navy);}
+.vue-dois,.vue-du{margin-top:20px;}
+.vue-dois .vue-corps,.vue-du .vue-corps{padding-top:4px;}
+.plan-total{margin:2px 0 8px;font-size:30px;font-weight:700;line-height:1.1;}
+.plan-total small{display:block;font-size:12.5px;font-weight:400;color:var(--ink-soft);margin-top:2px;}
+.plan-barre{margin:0 0 8px;}
+.plan-hint{margin:0 0 12px;font-size:12.5px;color:var(--ink-soft);}
+.plan-bande{background:var(--sage-soft);border-radius:12px;padding:12px 14px;margin:0 0 8px;text-align:center;}
+.plan-bande small{display:block;font-size:12.5px;color:var(--ink-soft);}
+.plan-bande b{display:block;font-size:22px;line-height:1.2;color:var(--sage);}
+.plan-bande p{margin:0;font-size:14px;text-align:left;}
+.plan-attention{background:var(--paper);}
+.plan-alerte{background:var(--brick-soft);color:var(--brick);}
+.plan-petit{margin:0 0 4px;font-size:12.5px;color:var(--ink-soft);}
+.plan-prochaine{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:12px 0 0;padding:10px 0;border-top:1px dashed var(--line);}
+.plan-prochaine span:first-child{font-size:12px;color:var(--ink-soft);}
+.plan-prochaine b{flex:1;min-width:0;}
+.plan-resume{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px dashed var(--line);padding-top:6px;font-size:13px;color:var(--ink-soft);}
+.plan-regl{margin-top:8px;display:flex;flex-direction:column;gap:6px;}
+.plan-regl .settings-hint,.plan-note{margin:0;}
+.plan-vide{margin:4px 0 0;}
+html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,html[data-espace] .vue-du .vue-corps{background:transparent;}
+/* une personne = une petite carte compacte */
+.vue-dois .dette-track,.vue-du .dette-track{padding:10px 0;border-bottom:1px solid var(--line);}
+.vue-dois .dette-track:last-child,.vue-du .dette-track:last-child{border-bottom:none;}
+.dette-track-head{gap:10px;}
+.dette-track-title{margin:0;}
+.dette-reste{font-weight:700;font-size:16px;white-space:nowrap;}
+.vue-dois .dette-reste{color:var(--brick);}
+.vue-du .dette-reste{color:var(--navy);}
+.dette-track .dette-progress-track{height:6px;margin:6px 0 4px;}
+.dette-track .dette-track-nums{margin:0 0 4px;font-size:12px;}
+.dette-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:4px;}
+.dette-actions .btn-secondary{padding:7px 14px;font-size:13px;}
+.dette-actions .poste-del{margin-left:auto;}
+.dette-form-wrap,.dette-ech-wrap{margin-top:8px;}
+.dette-form-wrap[hidden],.dette-ech-wrap[hidden],.plan-regl[hidden],#detteAjoutWrap[hidden]{display:none;}
+.dette-ajout-btn{width:100%;margin-top:18px;}
+.dette-ajout-form{display:flex;flex-direction:column;gap:10px;margin-top:12px;}
