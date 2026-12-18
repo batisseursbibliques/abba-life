@@ -9,6 +9,7 @@
      projets     : [ { id, nom, cible, date, deja } ]
      comptes     : [ { id, nom, solde } ]   soldes saisis par la personne (espèces, Mobile Money, banque…)
      situationRef: { date, ts, total, ecart }  dernier réajustement des soldes ; ecart = réel − attendu à ce moment-là (null la 1re fois)
+     planDettes  : { methode: "petite"|"echeance"|"ordre", ordre: [ids de dettes], mensualite }  plan de sortie de dettes (étape B)
    Chaque ligne du budget du mois a un mode (plan.modes : { "Logement": { mode, jour } }) :
      semaine = argent du quotidien, réparti jour par jour ; date = un montant entier payé un jour précis ; besoin = suivi sur le mois entier.
    Le voyant de la semaine ne regarde que les lignes « semaine » ; ce qui reste ou dépasse passe sur la semaine suivante.
@@ -22,7 +23,7 @@ let B = vide();
 let charge = false;      // le budget a-t-il été reçu au moins une fois ?
 const WS_CLE = "abba_budget_ws";
 
-function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], comptes: [], situationRef: null }; }
+function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], comptes: [], situationRef: null, planDettes: null }; }
 const t = (fr, en) => (X && X.en ? en : fr);
 const D = () => X.data();
 const cur = () => D().settings.currency;
@@ -42,6 +43,7 @@ const moisDeLaSemaine = (s0) => { const r = new Set(); for (let i = 0; i < 7; i+
 export function initBudget(ctx) {
   X = ctx;
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-dettes]")) { e.preventDefault(); versPlanDettes(); } });
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-bud-open]");
     if (!b) return;
@@ -154,9 +156,10 @@ function echeancesSemaine(s0) {
 /* Une ligne « à une date » : le nom, puis la date sur la ligne dessous ; si une partie est déjà payée, le reste s'affiche en gros. */
 function ligneEcheance(x) {
   const fait = x.paye >= x.montant, partiel = !fait && x.paye > 0;
-  const quand = fait ? t("payé ✓", "paid ✓") : t("avant le ", "by ") + jourCourt(x.date);
+  const lienPlan = x.cat === "Remboursement de dette" && !fait;
+  const quand = fait ? t("payé ✓", "paid ✓") : t("avant le ", "by ") + jourCourt(x.date) + (lienPlan ? t(" · voir mon plan →", " · see my plan →") : "");
   const droite = partiel ? `<span class="num bud-reste-gros">${t("reste ", "left ")}${X.fmtNum(x.montant - x.paye)}<small>${X.fmtNum(x.paye)} ${t("payés sur", "paid of")} ${X.fmtNum(x.montant)}</small></span>` : `<span class="num">${X.fmtNum(x.montant)}</span>`;
-  return `<div class="ledger-row bud-ech-ligne"><span class="bud-ech-nom">${esc(catNom(x.cat))}<small>${quand}</small></span>${droite}</div>`;
+  return `<div class="ledger-row bud-ech-ligne${lienPlan ? " bud-ech-lien" : ""}"${lienPlan ? ` data-bud-dettes="1" role="button" tabindex="0"` : ""}><span class="bud-ech-nom">${esc(catNom(x.cat))}<small>${quand}</small></span>${droite}</div>`;
 }
 /* Dépenses du quotidien seulement (lignes « chaque semaine ») : c'est ce que regarde le voyant. */
 function depensesQuot(du, au) {
@@ -306,8 +309,9 @@ function etapePlan(cle) {
   const dettes = (D().dettes || []).filter((d) => X.detteOuverte(d) && X.sensDe(d) === "dois").reduce((a, d) => a + d.montantRestant, 0);
   const postes = (s.postes || []).map((p) => `${esc(p.nom)} (${p.type === "fixe" ? money(p.valeur) : p.valeur + " %"})`).join(", ");
   const cats = lignesVie();
-  const valeur = (c) => plan ? (plan.lignes[c] || "") : (planPrev && planPrev.lignes[c]) || (dernier[c] ? arrondi(dernier[c]) : "");
-  const indice = (c) => plan ? "" : (planPrev && planPrev.lignes[c] ? t("comme le mois dernier", "same as last month") : (dernier[c] ? t("d'après ton mois dernier", "based on last month") : ""));
+  const preDette = (c) => (c === "Remboursement de dette" && !plan) ? preRemplirDette(cle) : null;
+  const valeur = (c) => plan ? (plan.lignes[c] || "") : (preDette(c) ? preDette(c).montant : (planPrev && planPrev.lignes[c]) || (dernier[c] ? arrondi(dernier[c]) : ""));
+  const indice = (c) => plan ? "" : (preDette(c) ? preDette(c).indice : (planPrev && planPrev.lignes[c] ? t("comme le mois dernier", "same as last month") : (dernier[c] ? t("d'après ton mois dernier", "based on last month") : "")));
   const m = ouvrir(`${entete(t("Budget de ", "Budget for ") + esc(nomMois(cle)))}
     <p class="settings-hint">${t("Écris ce que tu comptes recevoir, et ce que tu prévois pour chaque besoin. Pour chaque besoin, dis quand il se paie : chaque semaine, à une date, ou au besoin. L'application en fera ton budget de chaque semaine.", "Write what you expect to receive and what you plan for each need. For each need, say when it is paid: every week, on a date, or as needed. The app will turn it into your weekly budget.")}</p>
     <label class="field"><span>${t("Revenu que j'attends ce mois-ci", "Income I expect this month")} (${esc(cur())})</span><input id="budRev" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(revenuInit)}" placeholder="${t("Ex. 150000", "E.g. 150000")}"></label>
@@ -499,6 +503,104 @@ async function ouvrirSoldes() {
 }
 
 /* ============================================================
+   PLAN DE SORTIE DE DETTES (étape B du chantier Finance, voir CHANTIER-FINANCE.md)
+   Placé en haut de l'accordéon « Dettes et prêts » (#planDettes). Ne regarde que les dettes « Je dois » encore ouvertes.
+   B.planDettes = { methode: "petite" | "echeance" | "ordre", ordre: [ids], mensualite }.
+   Sans intérêt pour l'instant : on simule mois par mois, la mensualité sert la dette prioritaire, le surplus passe à la suivante.
+   ============================================================ */
+const METHODES = () => ({ petite: t("La plus petite d'abord", "Smallest first"), echeance: t("L'échéance la plus proche", "Nearest due date"), ordre: t("Mon ordre", "My order") });
+const dettesDues = () => (D().dettes || []).filter((d) => X.detteOuverte(d) && X.sensDe(d) === "dois");
+const methodeDette = () => (B.planDettes && METHODES()[B.planDettes.methode] ? B.planDettes.methode : "petite");
+/* Les dettes dans l'ordre où on les rembourse. Pure : ne dépend que de la liste, de la méthode et de l'ordre choisi. */
+export function ordonnerDettes(liste, methode, ordre) {
+  const l = liste.slice(), pos = (d) => { const i = (ordre || []).indexOf(d.id); return i < 0 ? 1e9 : i; };
+  const parReste = (a, b) => a.montantRestant - b.montantRestant;
+  if (methode === "echeance") return l.sort((a, b) => String(a.echeance || "9999-99-99").localeCompare(String(b.echeance || "9999-99-99")) || parReste(a, b));
+  if (methode === "ordre") return l.sort((a, b) => (pos(a) - pos(b)) || parReste(a, b));
+  return l.sort(parReste);
+}
+/* Simulation. restes : montants restants dans l'ordre de remboursement ; mensu : somme payée par mois ;
+   moisDepart : mois en cours (« AAAA-MM ») ; dejaCeMois : déjà payé ce mois-ci pour les dettes (compte sur la mensualité du mois en cours).
+   Rend { fini: « AAAA-MM » du dernier paiement (ou null si plus de 10 ans / pas de mensualité), mois: nombre de mois, longue: bool, fins: [mois où chaque dette est soldée] }. */
+export function projeterDettes(restes, mensu, moisDepart, dejaCeMois) {
+  const r = restes.map((v) => Math.max(0, v)), fins = r.map(() => null);
+  if (!r.some((v) => v > 0)) return { fini: moisDepart, mois: 0, longue: false, fins: r.map(() => moisDepart) };
+  if (!(mensu > 0)) return { fini: null, mois: 0, longue: false, fins: fins };
+  let cle = moisDepart;
+  for (let n = 1; n <= 120; n++) {
+    let pot = n === 1 ? Math.max(0, mensu - (dejaCeMois || 0)) : mensu;
+    for (let i = 0; i < r.length && pot > 0; i++) {
+      if (r[i] <= 0) continue;
+      const v = Math.min(pot, r[i]); r[i] -= v; pot -= v;
+      if (r[i] <= 0 && fins[i] === null) fins[i] = cle;
+    }
+    if (!r.some((v) => v > 0)) return { fini: cle, mois: n, longue: false, fins };
+    cle = C.moisSuivant(cle);
+  }
+  return { fini: null, mois: 120, longue: true, fins };
+}
+const payeDetteCeMois = () => totalCat(C.moisDe(X.todayStr()), "Remboursement de dette");
+function mensualiteDefaut() { const p = planPour(C.moisDe(X.todayStr())); return (p && p.lignes && p.lignes["Remboursement de dette"]) || 0; }
+const mensualiteDette = () => (B.planDettes && B.planDettes.mensualite > 0 ? B.planDettes.mensualite : mensualiteDefaut());
+/* Pour le formulaire du budget du mois : la mensualité du plan, sinon la somme des échéances de ce mois-là. */
+function preRemplirDette(cle) {
+  const tot = dettesDues().reduce((a, d) => a + d.montantRestant, 0); if (!tot) return null;
+  if (B.planDettes && B.planDettes.mensualite > 0) return { montant: Math.round(Math.min(B.planDettes.mensualite, tot)), indice: t("d'après ton plan de sortie de dettes", "from your debt plan") };
+  const ech = dettesDues().filter((d) => d.echeance && d.echeance.slice(0, 7) === cle).reduce((a, d) => a + d.montantRestant, 0);
+  return ech ? { montant: Math.round(ech), indice: t("somme de tes échéances de ce mois", "total of this month's due dates") } : null;
+}
+function versPlanDettes() {
+  fermer();
+  const d = document.getElementById("finSecDettes"); if (!d) return;
+  d.open = true;
+  d.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+const moisLib = (cle) => (cle ? nomMois(cle) : "");
+function rendrePlanDettes() {
+  const wrap = document.getElementById("planDettes"); if (!wrap || !X) return;
+  const dues = dettesDues();
+  if (!dues.length) { wrap.innerHTML = `<div class="card bud-card"><p class="eyebrow">${t("Mon plan de sortie de dettes", "My debt-free plan")}</p><p class="settings-hint">${t("Tu n'as aucune dette en cours. Si tu en as une, ajoute-la plus bas : le plan se construira tout seul.", "You have no debt at the moment. If you have one, add it below: the plan will build itself.")}</p></div>`; return; }
+  const methode = methodeDette(), ordre = ordonnerDettes(dues, methode, B.planDettes && B.planDettes.ordre);
+  const reste = dues.reduce((a, d) => a + d.montantRestant, 0), initial = dues.reduce((a, d) => a + Math.max(d.montantInitial || 0, d.montantRestant), 0);
+  const pct = initial > 0 ? Math.max(0, Math.min(100, Math.round((initial - reste) / initial * 100))) : 0;
+  const mensu = mensualiteDette(), depuisBudget = !(B.planDettes && B.planDettes.mensualite > 0) && mensu > 0;
+  const moisCourant = C.moisDe(X.todayStr()), paye = payeDetteCeMois(), restes = ordre.map((d) => d.montantRestant);
+  const base = projeterDettes(restes, mensu, moisCourant, paye);
+  const plus = projeterDettes(restes, mensu + 5000, moisCourant, paye), demi = projeterDettes(restes, Math.round(mensu / 2), moisCourant, paye);
+  const phrase = (p) => p.fini ? moisLib(p.fini) : "";
+  let proj = "";
+  if (!(mensu > 0)) proj = `<p class="settings-hint">${t("Écris ce que tu peux consacrer à tes dettes chaque mois : l'application te dira quand tu seras libre.", "Write what you can put toward your debts each month: the app will tell you when you will be free.")}</p>`;
+  else if (base.longue) proj = `<p class="settings-hint" style="color:var(--brick);">${t("À ce rythme, c'est très long (plus de 10 ans). Augmente ta mensualité, même un peu : chaque mois compte.", "At this pace it takes very long (over 10 years). Raise your monthly amount, even a little: every month counts.")}</p>`;
+  else {
+    proj = `<p class="bud-libre">${t("À ce rythme, tu es libre de dettes en ", "At this pace, you are debt-free in ")}<b>${esc(phrase(base))}</b>.</p>`;
+    if (plus.fini && plus.mois < base.mois) proj += `<p class="settings-hint">${t("Avec 5 000 de plus par mois, ce serait ", "With 5,000 more a month, it would be ")}<b>${esc(phrase(plus))}</b>.</p>`;
+    if (mensu >= 2) proj += `<p class="settings-hint">${demi.longue ? t("Dans un mois difficile, avec seulement la moitié (", "In a hard month, with only half (") + money(Math.round(mensu / 2)) + t("), ce serait très long : garde ta mensualité autant que possible.", "), it would take very long: keep your amount as much as you can.") : t("Si un mois est difficile et que tu ne paies que la moitié (", "If a month is hard and you only pay half (") + money(Math.round(mensu / 2)) + t("), ce serait ", "), it would be ") + `<b>${esc(phrase(demi))}</b>.`}</p>`;
+  }
+  const premiere = ordre[0];
+  const liste = methode === "ordre" ? `<div class="bud-ordre">${ordre.map((d, i) => `<div class="ledger-row"><span>${i + 1}. ${esc(d.nom)}<small>${money(d.montantRestant)}</small></span><span class="bud-ordre-btns"><button type="button" class="link-btn" data-plan-monte="${esc(d.id)}" aria-label="${t("Monter", "Move up")}"${i === 0 ? " disabled" : ""}>▲</button><button type="button" class="link-btn" data-plan-descend="${esc(d.id)}" aria-label="${t("Descendre", "Move down")}"${i === ordre.length - 1 ? " disabled" : ""}>▼</button></span></div>`).join("")}</div>` : "";
+  wrap.innerHTML = `<div class="card bud-card"><p class="eyebrow">${t("Mon plan de sortie de dettes", "My debt-free plan")}</p>
+    <p class="bud-dispo">${money(reste)}</p>
+    <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:var(--sage);"></span></div>
+    <p class="settings-hint">${X.fmtNum(Math.max(0, initial - reste))} ${t("remboursés sur", "repaid of")} ${X.fmtNum(initial)} (${pct} %)</p>
+    <p class="bud-prochaine">${t("Ta prochaine dette à solder : ", "Your next debt to clear: ")}<b>${esc(premiere.nom)}</b>${t(", reste ", ", ")}${money(premiere.montantRestant)}${t("", " left")}.</p>
+    <label class="field"><span>${t("Comment veux-tu les rembourser ?", "How do you want to repay them?")}</span><select id="planMethode" class="text-input">${Object.entries(METHODES()).map(([k, v]) => `<option value="${k}"${k === methode ? " selected" : ""}>${v}</option>`).join("")}</select></label>
+    ${liste}
+    <label class="field"><span>${t("Ce que je peux payer par mois pour mes dettes", "What I can pay each month toward my debts")} (${esc(cur())})</span><input id="planMensu" class="text-input" type="number" inputmode="numeric" min="0" value="${mensu ? esc(Math.round(mensu)) : ""}" placeholder="${t("Ex. 20000", "E.g. 20000")}"></label>
+    ${depuisBudget ? `<p class="settings-hint">${t("Ce montant vient de la ligne « Remboursement de dette » de ton budget du mois. Tu peux le changer ici.", "This amount comes from the “Debt repayment” line of your monthly budget. You can change it here.")}</p>` : ""}
+    ${proj}</div>`;
+  const me = wrap.querySelector("#planMethode");
+  if (me) me.addEventListener("change", () => { B.planDettes = { ...(B.planDettes || {}), methode: me.value, ordre: (B.planDettes && B.planDettes.ordre) || ordre.map((d) => d.id) }; if (me.value === "ordre") B.planDettes.ordre = ordre.map((d) => d.id); sauver(); });
+  const mi = wrap.querySelector("#planMensu");
+  if (mi) mi.addEventListener("change", () => { const v = num(mi.value); B.planDettes = { methode, ordre: ordre.map((d) => d.id), ...(B.planDettes || {}), mensualite: v ? Math.round(v) : 0 }; sauver(); });
+  const bouger = (id, delta) => {
+    const ids = ordre.map((d) => d.id), i = ids.indexOf(id), j = i + delta; if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]]; B.planDettes = { ...(B.planDettes || {}), methode: "ordre", ordre: ids }; sauver();
+  };
+  wrap.querySelectorAll("[data-plan-monte]").forEach((b) => b.addEventListener("click", () => bouger(b.dataset.planMonte, -1)));
+  wrap.querySelectorAll("[data-plan-descend]").forEach((b) => b.addEventListener("click", () => bouger(b.dataset.planDescend, 1)));
+}
+
+/* ============================================================
    AFFICHAGE : cartes de l'onglet Finance
    ============================================================ */
 function carteSemaine() {
@@ -571,6 +673,7 @@ export function rendreFinance() {
   const ouvertReg = document.getElementById("budReglages") && document.getElementById("budReglages").open;
   wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages();
   try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
+  try { rendrePlanDettes(); } catch (err) { console.error("Plan de dettes :", err); }
   const rs = document.getElementById("finProjetsSum");
   if (rs) {
     const n = B.projets.length, tot = B.projets.reduce((a, p) => a + (p.deja || 0), 0);
