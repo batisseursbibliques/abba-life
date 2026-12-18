@@ -196,7 +196,8 @@
                   <div class="ledger-row"><span>Revenus du mois</span><span class="num" id="finRevenus">0</span></div>
                   <div class="ledger-row" id="finAutresRow" style="display:none;"><span>Emprunts et remboursements reçus</span><span class="num" id="finAutres">0</span></div>
                   <div class="ledger-row"><span>Dépenses du mois</span><span class="num" id="finDepenses">0</span></div>
-                  <div class="ledger-row total"><span>Solde</span><span class="num" id="finSolde">0</span></div>
+                  <div class="ledger-row total"><span>Solde du mois</span><span class="num" id="finSolde">0</span></div>
+<div class="ledger-row" id="finDispoRow" style="display:none;"><span>Argent disponible</span><span class="num" id="finDispo">0</span></div>
                 </div>
                 <div class="card ledger-card">
                   <div class="ledger-row"><span>Dîme due <span id="finTithePct"></span></span><span class="num" id="finTitheDue">0</span></div>
@@ -222,7 +223,13 @@
 
       </details>
 
-      <details class="card acc fin-sec" id="finSecBudget">
+      <details class="card acc fin-sec" id="finSecSituation">
+<summary><span class="acc-title">Ma situation</span><span class="acc-hint" id="finSituationSum"></span></summary>
+<div class="acc-body">
+<div id="budSituationWrap"></div>
+</div>
+</details>
+<details class="card acc fin-sec" id="finSecBudget">
         <summary><span class="acc-title">Budget</span><span class="acc-hint">Le budget du mois</span></summary>
         <div class="acc-body">
           <div id="budMoisWrap"></div>

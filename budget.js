@@ -7,6 +7,8 @@
      semaines    : { "2027-01-04": { plafond, report, creeLe } }   (clé = premier jour de la semaine)
      bilans      : { "2026-12": { bien, derapage, corriger } }
      projets     : [ { id, nom, cible, date, deja } ]
+     comptes     : [ { id, nom, solde } ]   soldes saisis par la personne (espèces, Mobile Money, banque…)
+     situationRef: { date, ts, total, ecart }  dernier réajustement des soldes ; ecart = réel − attendu à ce moment-là (null la 1re fois)
    Chaque ligne du budget du mois a un mode (plan.modes : { "Logement": { mode, jour } }) :
      semaine = argent du quotidien, réparti jour par jour ; date = un montant entier payé un jour précis ; besoin = suivi sur le mois entier.
    Le voyant de la semaine ne regarde que les lignes « semaine » ; ce qui reste ou dépasse passe sur la semaine suivante.
@@ -20,7 +22,7 @@ let B = vide();
 let charge = false;      // le budget a-t-il été reçu au moins une fois ?
 const WS_CLE = "abba_budget_ws";
 
-function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [] }; }
+function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], comptes: [], situationRef: null }; }
 const t = (fr, en) => (X && X.en ? en : fr);
 const D = () => X.data();
 const cur = () => D().settings.currency;
@@ -39,6 +41,7 @@ const moisDeLaSemaine = (s0) => { const r = new Set(); for (let i = 0; i < 7; i+
 /* ---------- Initialisation et données ---------- */
 export function initBudget(ctx) {
   X = ctx;
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("[data-bud-open]");
     if (!b) return;
@@ -49,7 +52,7 @@ export function initBudget(ctx) {
 }
 export function setBudget(doc, uid) {
   B = { ...vide(), ...(doc || {}) };
-  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = [];
+  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = [];
   if (!Number.isInteger(B.weekStart)) B.weekStart = 1;
   charge = true;
   migrerSemaineCourante(uid);
@@ -409,6 +412,93 @@ export async function ouvrirSemaine(s0) {
 }
 
 /* ============================================================
+   MA SITUATION — « Mon argent disponible » (étape A du chantier Finance, voir CHANTIER-FINANCE.md)
+   La personne écrit ce qu'elle a vraiment (espèces, Mobile Money, banque). L'app tient ce total à jour avec les mouvements
+   saisis ensuite. Règle : un mouvement compte s'il est daté après le jour du réajustement, ou du même jour mais saisi après
+   (l'heure de saisie est dans l'identifiant « tx_<ms>_… »). Un mouvement daté avant est supposé déjà compris dans les soldes.
+   ============================================================ */
+const COMPTES_DEFAUT = () => [t("Espèces", "Cash"), "Mobile Money", t("Banque", "Bank")];
+const idCompte = () => "cpt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
+const tsDe = (x) => { const m = /^tx_(\d{10,})_/.exec(x.id || ""); return m ? Number(m[1]) : 0; };
+function disponible() {
+  const r = B.situationRef; if (!r) return null;
+  let tot = r.total;
+  D().transactions.forEach((x) => {
+    if (!(x.date > r.date || (x.date === r.date && tsDe(x) > (r.ts || 0)))) return;
+    tot += x.type === "revenu" ? x.amount : x.type === "depense" ? -x.amount : 0;
+  });
+  return Math.round(tot);
+}
+function moisDepuisRef() {
+  const r = B.situationRef, cles = []; if (!r) return cles;
+  for (let k = r.date.slice(0, 7), fin = C.moisDe(X.todayStr()); k <= fin && cles.length < 36; k = C.moisSuivant(k)) cles.push(k);
+  return cles;
+}
+let situationCles = "";
+function chargerSituation() {
+  const cles = moisDepuisRef(), id = cles.join(","); if (!cles.length || id === situationCles) return;
+  situationCles = id;
+  charger(cles).then(() => rendreSituation());
+}
+function rendreSituation() {
+  const wrap = document.getElementById("budSituationWrap"); if (!wrap || !X) return;
+  const sum = document.getElementById("finSituationSum"), row = document.getElementById("finDispoRow"), val = document.getElementById("finDispo");
+  const dispo = disponible(), r = B.situationRef;
+  if (dispo === null) {
+    wrap.innerHTML = `<div class="card bud-card"><p class="eyebrow">${t("Mon argent disponible", "My available money")}</p><p>${t("Écris ce que tu as aujourd'hui (espèces, Mobile Money, banque) pour que ton solde soit vrai. Ensuite, l'application le tient à jour à chaque mouvement.", "Write what you have today (cash, mobile money, bank) so your balance is real. Then the app keeps it up to date with every movement.")}</p><button class="btn-primary" data-bud-soldes>${t("Saisir mes soldes", "Enter my balances")}</button></div>`;
+    if (sum) sum.textContent = t("À renseigner", "To fill in"); if (row) row.style.display = "none"; return;
+  }
+  chargerSituation();
+  const col = dispo < 0 ? "var(--brick)" : "var(--ink)";
+  const ecart = r.ecart ? `<p class="settings-hint" style="color:${r.ecart < 0 ? "var(--brick)" : "var(--ink-soft)"};">${r.ecart < 0 ? t("Au dernier réajustement, il te manquait ", "At the last update, you were short by ") + money(-r.ecart) + t(" : une dépense non saisie ?", ": an unrecorded expense?") : t("Au dernier réajustement, tu avais ", "At the last update, you had ") + money(r.ecart) + t(" de plus que prévu : un revenu non saisi ?", " more than expected: an unrecorded income?")}</p>` : "";
+  wrap.innerHTML = `<div class="card bud-card"><p class="eyebrow">${t("Mon argent disponible", "My available money")}</p>
+    <p class="bud-dispo" style="color:${col};">${money(dispo)}</p>
+    <p class="settings-hint">${t("Calculé à partir de tes soldes du ", "Based on your balances of ")}${jourCourt(r.date)}${t(" et de tes mouvements depuis.", " and your movements since.")}</p>
+    ${B.comptes.length ? `<p class="eyebrow" style="margin-top:10px;">${t("Mes soldes du ", "My balances on ")}${jourCourt(r.date)}</p>${B.comptes.map((c) => `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num">${X.fmtNum(c.solde)}</span></div>`).join("")}` : ""}
+    ${ecart}
+    <button class="link-btn" data-bud-soldes>${t("Mettre à jour mes soldes", "Update my balances")}</button></div>`;
+  if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
+  if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
+}
+async function ouvrirSoldes() {
+  await charger(moisDepuisRef());
+  let liste = (B.comptes.length ? B.comptes : COMPTES_DEFAUT().map((nom) => ({ id: idCompte(), nom, solde: "" }))).map((c) => ({ ...c }));
+  const m = ouvrir(`${entete(t("Mes soldes", "My balances"))}
+    <p class="settings-hint">${t("Écris ce que tu as vraiment, là, maintenant, dans chaque endroit. Mets 0 s'il n'y a rien.", "Write what you really have, right now, in each place. Put 0 if empty.")}</p>
+    <div id="cptListe"></div>
+    <button class="btn-secondary" id="cptAjout" type="button">${t("+ Ajouter un endroit", "+ Add a place")}</button>
+    <p class="bud-reste" id="cptTotal"></p>
+    <div class="bud-actions"><button class="btn-primary" id="cptOk">${t("Enregistrer mes soldes", "Save my balances")}</button><button class="btn-secondary" data-bud-x>${t("Plus tard", "Later")}</button></div>
+    <p class="auth-error" id="budErr"></p>`);
+  const lire = () => { liste = [...m.querySelectorAll("[data-cp]")].map((r) => ({ id: r.dataset.cp, nom: r.querySelector("[data-cn]").value.trim(), solde: r.querySelector("[data-cs]").value })); };
+  const total = () => { m.querySelector("#cptTotal").textContent = t("Total : ", "Total: ") + money(Math.round(liste.reduce((a, c) => a + num(c.solde), 0))); };
+  const dessiner = () => {
+    m.querySelector("#cptListe").innerHTML = liste.map((c) => `<div class="bud-compte" data-cp="${esc(c.id)}"><input class="text-input" data-cn maxlength="30" value="${esc(c.nom)}" placeholder="${t("Ex. Espèces", "E.g. Cash")}" aria-label="${t("Nom", "Name")}"><input class="text-input" data-cs type="number" inputmode="numeric" min="0" value="${esc(c.solde)}" placeholder="0" aria-label="${t("Montant", "Amount")}"><button type="button" class="link-btn" data-cx aria-label="${t("Retirer", "Remove")}">✕</button></div>`).join("");
+    total();
+  };
+  dessiner();
+  m.addEventListener("input", () => { lire(); total(); });
+  m.addEventListener("click", (e) => {
+    if (e.target.closest("[data-cx]")) { lire(); const id = e.target.closest("[data-cp]").dataset.cp; liste = liste.filter((c) => c.id !== id); dessiner(); }
+    else if (e.target.closest("#cptAjout")) { lire(); liste.push({ id: idCompte(), nom: "", solde: "" }); dessiner(); }
+  });
+  m.querySelector("#cptOk").addEventListener("click", () => {
+    lire();
+    const utiles = liste.filter((c) => c.nom);
+    if (!utiles.length || utiles.every((c) => String(c.solde).trim() === "")) { m.querySelector("#budErr").textContent = t("Écris au moins un solde (0 s'il n'y a rien).", "Write at least one balance (0 if empty)."); return; }
+    const avant = disponible(), comptes = utiles.map((c) => ({ id: c.id, nom: c.nom, solde: Math.round(num(c.solde)) }));
+    const tot = comptes.reduce((a, c) => a + c.solde, 0), ecart = avant === null ? null : tot - avant;
+    B.comptes = comptes; B.situationRef = { date: X.todayStr(), ts: Date.now(), total: tot, ecart: ecart || null };
+    sauver();
+    if (!ecart) { fermer(); return; }
+    ouvrir(`${entete(t("Soldes enregistrés ✓", "Balances saved ✓"))}
+      <p>${ecart < 0 ? t("Tu as ", "You have ") + "<b>" + money(-ecart) + "</b>" + t(" de moins que ce que l'application attendait.", " less than the app expected.") : t("Tu as ", "You have ") + "<b>" + money(ecart) + "</b>" + t(" de plus que ce que l'application attendait.", " more than the app expected.")}</p>
+      <p class="settings-hint">${ecart < 0 ? t("Une dépense n'a peut-être pas été saisie. Pense à la noter avec « + Mouvement » ou la dictée.", "An expense may not have been recorded. Add it with “+ Movement” or dictation.") : t("Un revenu n'a peut-être pas été saisi. Pense à le noter avec « + Mouvement » ou la dictée.", "An income may not have been recorded. Add it with “+ Movement” or dictation.")}</p>
+      <div class="bud-actions"><button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button></div>`);
+  });
+}
+
+/* ============================================================
    AFFICHAGE : cartes de l'onglet Finance
    ============================================================ */
 function carteSemaine() {
@@ -480,6 +570,7 @@ export function rendreFinance() {
   if (!wsem || !wm || !wp || !wr || !X || !charge) return;
   const ouvertReg = document.getElementById("budReglages") && document.getElementById("budReglages").open;
   wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages();
+  try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
   const rs = document.getElementById("finProjetsSum");
   if (rs) {
     const n = B.projets.length, tot = B.projets.reduce((a, p) => a + (p.deja || 0), 0);
