@@ -1198,3 +1198,6 @@ html[data-espace] .fin-sec .acc-body details.card.acc{background:transparent;box
 .poste-edit{background:none;border:none;cursor:pointer;font-size:15px;padding:2px 4px;}
 .poste-edit-form{flex:1 0 100%;display:flex;flex-direction:column;gap:8px;margin-top:8px;}
 .poste-edit-form[hidden],.poste-confirm[hidden],.poste-convenu[hidden]{display:none;}
+
+/* Les barres de progression : le remplissage doit être un bloc, sinon sa largeur est ignorée et la barre reste vide */
+.budget-bar-fill{display:block;height:100%;min-width:0;}
