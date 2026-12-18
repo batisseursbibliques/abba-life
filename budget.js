@@ -50,6 +50,7 @@ export function initBudget(ctx) {
   X = ctx;
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-paie]")) { e.preventDefault(); ouvrirJePaie(); } });
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("[data-vir-annuler]");
     if (!a) return;
@@ -575,7 +576,7 @@ function rendreSituation() {
     <p class="eyebrow" style="margin-top:10px;">${t("Où est mon argent", "Where my money is")}</p>${lignes}
     <p class="settings-hint" style="margin:8px 0 0;">${t("Chaque dépense et chaque entrée met à jour l'endroit que tu choisis dans « + Mouvement » ou la dictée. Rien à retaper.", "Every expense and income updates the place you choose in “+ Movement” or dictation. Nothing to retype.")}</p>
     ${listeVir}
-    <div class="bud-liens" style="margin-top:12px;">${B.comptes.filter((c) => c.type !== "activite").length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
+    <div class="bud-liens" style="margin-top:12px;">${B.comptes.filter((c) => c.type !== "activite").length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}${peutMePayer() ? `<button class="link-btn" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
   if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
   if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
 }
@@ -651,6 +652,41 @@ function ouvrirVirement() {
     if (!mt) { m.querySelector("#budErr").textContent = t("Écris le montant.", "Write the amount."); return; }
     B.virements.push({ id: "vir_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), date: X.todayStr(), ts: Date.now(), de, vers, montant: mt });
     sauver(); fermer(); X.rerender();
+  });
+}
+
+/* ============================================================
+   « JE ME PAIE » (étape J2 du chantier Finance, voir CHANTIER-FINANCE.md)
+   Seul pont entre l'argent de l'activité et l'argent personnel : l'argent sort d'un endroit « Activité » (sortie de l'activité,
+   hors bénéfice) et entre dans un endroit personnel comme un REVENU personnel normal (catégorie « Je me paie »).
+   Les deux mouvements portent le même champ « paie » : supprimer l'un supprime l'autre (voir deleteTx dans app.js).
+   ============================================================ */
+export const CAT_PAIE = "Je me paie";
+const peutMePayer = () => B.comptes.some((c) => c.type === "activite") && B.comptes.some((c) => c.type !== "activite");
+function ouvrirJePaie() {
+  if (!peutMePayer()) return;
+  const act = B.comptes.filter((c) => c.type === "activite"), pers = B.comptes.filter((c) => c.type !== "activite"), sol = soldesParCompte();
+  const opts = (l) => l.map((c) => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join("");
+  const m = ouvrir(`${entete(t("Je me paie", "Pay myself"))}
+    <p class="settings-hint">${t("Tu prends de l'argent de ton activité pour toi. Ça compte comme un revenu personnel : il pourra être mis de côté pour la dîme et l'épargne.", "You take money from your business for yourself. It counts as personal income: it can be set aside for tithe and savings.")}</p>
+    <label class="field"><span>${t("Pris dans (l'activité)", "Taken from (the business)")}</span><select id="paDe">${opts(act)}</select></label>
+    <label class="field"><span>${t("Reçu sur (ton argent)", "Received on (your money)")}</span><select id="paVers">${opts(pers)}</select></label>
+    <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="paMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="paDate" type="date" value="${X.todayStr()}"></label>
+    <p class="settings-hint" id="paInfo"></p><p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="paOk">${t("Je me paie", "Pay myself")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  const info = () => { const id = m.querySelector("#paDe").value, mt = Math.round(num(m.querySelector("#paMt").value)), v = sol[id] || 0; m.querySelector("#paInfo").textContent = t("Dans ", "In ") + nomCompte(id) + " : " + money(v) + (mt > v ? t(" — tu prends plus que ce que l'application voit dans cette caisse.", " — you are taking more than the app sees in this till.") : ""); };
+  m.querySelector("#paDe").addEventListener("change", info); m.querySelector("#paMt").addEventListener("input", info); info();
+  m.querySelector("#paOk").addEventListener("click", async () => {
+    const de = m.querySelector("#paDe").value, vers = m.querySelector("#paVers").value, mt = Math.round(num(m.querySelector("#paMt").value)), date = m.querySelector("#paDate").value || X.todayStr();
+    if (!mt) { m.querySelector("#budErr").textContent = t("Écris le montant.", "Write the amount."); return; }
+    const ts = Date.now(), gid = "paie_" + ts + "_" + Math.random().toString(36).slice(2, 5), alea = () => Math.random().toString(36).slice(2, 7);
+    const sortie = { id: "tx_" + ts + "_" + alea(), type: "depense", category: CAT_PAIE, date, note: t("Je me paie → ", "Pay myself → ") + nomCompte(vers), amount: mt, compte: de, paie: gid };
+    const entree = { id: "tx_" + (ts + 1) + "_" + alea(), type: "revenu", category: CAT_PAIE, date, note: t("Je me paie (depuis ", "Pay myself (from ") + nomCompte(de) + ")", amount: mt, compte: vers, paie: gid };
+    m.querySelector("#paOk").disabled = true;
+    await X.ajouterMouvement(sortie); await X.ajouterMouvement(entree);
+    memoriserCompte(vers); fermer();
+    apresRevenu(entree);   // propose dîme / épargne / dettes, comme pour n'importe quel revenu
   });
 }
 
