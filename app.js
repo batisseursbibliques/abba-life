@@ -397,7 +397,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initBudget({
     en: EN_, data: () => DATA, uid: () => (CURRENT_USER ? CURRENT_USER.uid : null),
     fmtNum, todayStr, monthNames: MONTHS_FR, expenseCats: EXPENSE_CATEGORIES, livingExclude: LIVING_EXCLUDE, nonRevenu: NON_REVENU, generosityCats: GENEROSITY_CATS,
-    ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab,
+    ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab, rembourserDette: (d, m, compte, date) => mouvementDette(d, m, compte, date),
     rerender: () => { renderFinancePanel(); renderDashboard(); },
     viewKey: () => `${financeViewYear}-${String(financeViewMonth + 1).padStart(2, "0")}`,
     detteOuverte, sensDe, pret: () => SETTINGS_RECUES,
@@ -1663,7 +1663,7 @@ function majApresDette() {
 }
 
 // Bouton « Rembourser » (dettes) ou « Reçu » (créances) : mouvement + barre, comme la dictée
-async function mouvementDette(d, montant, compte) {
+async function mouvementDette(d, montant, compte, date) {
   const sens = sensDe(d), cur = DATA.settings.currency;
   let m = Math.round(montant);
   if (!m || m <= 0) return;
@@ -1675,7 +1675,7 @@ async function mouvementDette(d, montant, compte) {
   await enregistrerTx({
     id: newTxId(), type: sens === "dois" ? "depense" : "revenu",
     category: sens === "dois" ? "Remboursement de dette" : "Remboursement reçu",
-    date: todayStr(), note: sens === "dois" ? `Remboursement — ${d.nom}` : `${d.nom} m'a remboursé`, amount: m,
+    date: date || todayStr(), note: sens === "dois" ? `Remboursement — ${d.nom}` : `${d.nom} m'a remboursé`, amount: m,
     ...(compte ? { compte } : {}),
   });
   if (compte) memoriserCompte(compte);

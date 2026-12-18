@@ -313,10 +313,17 @@ async function etapeBilan(cle, suite) {
 /* ============================================================
    FENÊTRE : budget du mois
    ============================================================ */
+/* Revenu prudent (étape H) : le plus bas des revenus reçus parmi les mois entiers précédents (6 au plus, ceux où quelque chose a été reçu).
+   parMois : montants reçus, un par mois. Il en faut au moins 3 ; sinon null. Pure. */
+export function revenuPrudent(parMois) {
+  const l = (parMois || []).filter((v) => v > 0).slice(0, 6);
+  return l.length >= 3 ? { montant: Math.round(Math.min(...l)), nb: l.length, haut: Math.round(Math.max(...l)) } : null;
+}
+const moisAvant = (cle, n) => { const r = []; let c = cle; for (let i = 0; i < n; i++) { c = C.moisPrecedent(c); r.push(c); } return r; };
 export async function ouvrirMois(cle, opts) {
   opts = opts || {};
   const prev = C.moisPrecedent(cle);
-  await charger([prev, cle]);
+  await charger([cle, ...moisAvant(cle, 6)]);
   if (!opts.sansBilan && aActivite(prev)) { etapeBilan(prev, () => etapePlan(cle)); return; }
   etapePlan(cle);
 }
@@ -341,9 +348,18 @@ function etapePlan(cle) {
   const preDette = (c) => (c === "Remboursement de dette" && !plan) ? preRemplirDette(cle) : null;
   const valeur = (c) => plan ? (plan.lignes[c] || "") : (preDette(c) ? preDette(c).montant : (planPrev && planPrev.lignes[c]) || (dernier[c] ? arrondi(dernier[c]) : ""));
   const indice = (c) => plan ? "" : (preDette(c) ? preDette(c).indice : (planPrev && planPrev.lignes[c] ? t("comme le mois dernier", "same as last month") : (dernier[c] ? t("d'après ton mois dernier", "based on last month") : "")));
+  const prud = revenuPrudent(moisAvant(cle, 6).map(revenusRecus));
+  let attendu = revenuInit, baseRev = plan && plan.base === "prudent" ? "prudent" : "attendu";
+  if (plan && plan.attendu) attendu = plan.attendu;
+  const blocPrudent = prud ? `<div class="bud-prudent" id="budPrudent">
+      <p class="settings-hint">${t("Revenu prudent", "Cautious income")} : <b>${money(prud.montant)}</b> — ${t("le plus bas de tes " + prud.nb + " derniers mois reçus (le plus haut : " + money(prud.haut) + "). Quand les revenus varient, partir du plus bas évite les mauvaises surprises : ce qui arrive en plus est une bonne nouvelle.", "the lowest of your last " + prud.nb + " months received (the highest: " + money(prud.haut) + "). When income varies, starting from the lowest avoids bad surprises: anything extra is good news.")}</p>
+      <label class="bud-check"><input type="radio" name="budBase" value="attendu"${baseRev === "attendu" ? " checked" : ""}> ${t("Je pars de ce que j'attends", "I start from what I expect")}</label>
+      <label class="bud-check"><input type="radio" name="budBase" value="prudent"${baseRev === "prudent" ? " checked" : ""}> ${t("Je pars de mon revenu prudent", "I start from my cautious income")}</label>
+    </div>` : `<p class="settings-hint">${t("Quand tu auras noté tes revenus pendant 3 mois, l'application te proposera un revenu prudent pour bâtir ton budget.", "Once you have recorded your income for 3 months, the app will offer a cautious income to build your budget on.")}</p>`;
   const m = ouvrir(`${entete(t("Budget de ", "Budget for ") + esc(nomMois(cle)))}
     <p class="settings-hint">${t("Écris ce que tu comptes recevoir, et ce que tu prévois pour chaque besoin. Pour chaque besoin, dis quand il se paie : chaque semaine, à une date, ou au besoin. L'application en fera ton budget de chaque semaine.", "Write what you expect to receive and what you plan for each need. For each need, say when it is paid: every week, on a date, or as needed. The app will turn it into your weekly budget.")}</p>
     <label class="field"><span>${t("Revenu que j'attends ce mois-ci", "Income I expect this month")} (${esc(cur())})</span><input id="budRev" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(revenuInit)}" placeholder="${t("Ex. 150000", "E.g. 150000")}"></label>
+    ${blocPrudent}
     <div class="bud-envel" id="budEnvel"></div>
     <p class="eyebrow" style="margin-top:12px;">${t("Ma vie courante, besoin par besoin", "My living costs, need by need")}</p>
     ${postes ? `<p class="settings-hint">${t("N'oublie pas tes postes fixes", "Don't forget your fixed items")} : ${postes}.</p>` : ""}
@@ -365,11 +381,24 @@ function etapePlan(cle) {
     if (ph) ph.textContent = t("Tes projets d'épargne demandent environ ", "Your savings projects need about ") + money(Math.round(mensualiteProjets(cle))) + t(" ce mois-ci (épargne prévue : ", " this month (planned savings: ") + money(p(s.savings)) + ").";
   };
   m.addEventListener("change", (e) => { const i = e.target.dataset && e.target.dataset.mode; if (i == null) return; const j = m.querySelector(`[data-jour="${i}"]`); if (j) j.hidden = e.target.value !== "date"; });
-  m.addEventListener("input", maj); maj();
+  m.addEventListener("input", (e) => {
+    if (e.target === rev && prud) {   // la personne écrit son propre chiffre : c'est son revenu attendu
+      baseRev = "attendu"; attendu = rev.value;
+      const r0 = m.querySelector('input[name="budBase"][value="attendu"]'); if (r0) r0.checked = true;
+    }
+    maj();
+  });
+  m.addEventListener("change", (e) => {
+    if (!e.target.name || e.target.name !== "budBase") return;
+    if (e.target.value === "prudent") { if (baseRev !== "prudent") attendu = rev.value; baseRev = "prudent"; rev.value = prud.montant; }
+    else { baseRev = "attendu"; rev.value = attendu; }
+    maj();
+  });
+  maj();
   m.querySelector("#budValider").addEventListener("click", () => {
     const r = num(rev.value); if (!r) { m.querySelector("#budErr").textContent = t("Écris d'abord le revenu que tu attends.", "First write the income you expect."); return; }
     const lignes = {}, modes = {}; champs.forEach((c, i) => { const v = num(c.value); if (!v) return; lignes[cats[i]] = Math.round(v); const md = m.querySelector(`[data-mode="${i}"]`).value; modes[cats[i]] = md === "date" ? { mode: md, jour: Number(m.querySelector(`[data-jour="${i}"]`).value) || 1 } : { mode: md }; });
-    B.mois[cle] = { revenu: Math.round(r), lignes, modes, creeLe: (plan && plan.creeLe) || X.todayStr() };
+    B.mois[cle] = { revenu: Math.round(r), lignes, modes, creeLe: (plan && plan.creeLe) || X.todayStr(), ...(prud ? { base: baseRev, attendu: Math.round(num(attendu)) || undefined } : {}) };
     sauver(); etapeFin(cle);
   });
 }
@@ -1121,6 +1150,15 @@ function ajouterSomme(id) {
 /* ============================================================
    « D'ABORD DIEU, ENSUITE L'AVENIR » : à chaque revenu reçu, on propose la dîme et l'épargne avant le reste
    ============================================================ */
+/* Part « dettes » d'un revenu reçu (étape H). Elle suit la mensualité du plan : chaque revenu en fournit une part proportionnelle
+   (mensualité ÷ revenu du mois), sans dépasser ce qui reste à payer ce mois-ci ni le total dû. Pure.
+   e : { montant (du revenu), mensualite, dejaCeMois, baseMois (revenu attendu ou reçu du mois), totalDu } */
+export function partDettesRevenu(e) {
+  if (!(e.mensualite > 0) || !(e.totalDu > 0) || !(e.montant > 0)) return 0;
+  const reste = Math.max(0, e.mensualite - (e.dejaCeMois || 0));
+  const part = e.montant * e.mensualite / Math.max(e.baseMois || 0, e.montant);
+  return Math.round(Math.max(0, Math.min(part, reste, e.totalDu)));
+}
 export function apresRevenu(tx) {
   if (!X || tx.type !== "revenu" || X.nonRevenu.includes(tx.category)) return;
   const s = D().settings, cle = tx.date.slice(0, 7), recu = revenusRecus(cle);
@@ -1130,16 +1168,29 @@ export function apresRevenu(tx) {
     const montant = Math.min(pour, reste);
     return montant > 0 ? { cat, nom, pc, montant } : null;
   }).filter(Boolean);
+  const dues = ordonnerDettes(dettesDues(), methodeDette(), B.planDettes && B.planDettes.ordre);
+  const mDette = partDettesRevenu({ montant: tx.amount, mensualite: mensualiteDette(), dejaCeMois: totalCat(cle, "Remboursement de dette"), baseMois: (B.mois[cle] && B.mois[cle].revenu) || recu, totalDu: dues.reduce((a, d) => a + d.montantRestant, 0) });
+  if (mDette > 0) lignes.push({ dette: true, nom: t("Mes dettes", "My debts"), detail: dues[0].nom, montant: mDette });
   if (!lignes.length) return;
   const m = ouvrir(`${entete(t("D'abord Dieu, ensuite l'avenir", "God first, then the future"))}
     <p>${t("Tu viens de recevoir ", "You just received ")}<b>${money(tx.amount)}</b>.${t(" Avant les autres dépenses, mets de côté :", " Before other spending, set aside:")}</p>
-    ${lignes.map((l, i) => `<div class="bud-ligne"><label class="bud-check"><input type="checkbox" data-pc="${i}" checked> ${esc(l.nom)} (${l.pc} %)</label><input class="text-input" type="number" inputmode="numeric" min="0" data-pm="${i}" value="${l.montant}"></div>`).join("")}
+    ${lignes.map((l, i) => `<div class="bud-ligne"><label class="bud-check"><input type="checkbox" data-pc="${i}" checked> ${esc(l.nom)}${l.dette ? ` <small>→ ${esc(l.detail)}</small>` : ` (${l.pc} %)`}</label><input class="text-input" type="number" inputmode="numeric" min="0" data-pm="${i}" value="${l.montant}"></div>`).join("")}
+    ${mDette > 0 ? `<p class="settings-hint">${t("Dîme et épargne d'abord, puis tes dettes : la somme proposée suit la mensualité de ton plan, et elle va à ta prochaine dette à solder.", "Tithe and savings first, then your debts: the proposed amount follows your plan's monthly payment and goes to the next debt to clear.")}</p>` : ""}
     <p class="settings-hint">${t("Si tu l'as fait (ou si tu le fais maintenant), enregistre-le : ton suivi sera à jour.", "If you have done it (or are doing it now), record it: your tracking will be up to date.")}</p>
     <div class="bud-actions"><button class="btn-primary" id="apOk">${t("C'est fait : l'enregistrer", "Done: record it")}</button><button class="btn-secondary" data-bud-x>${t("Pas maintenant", "Not now")}</button></div>`);
   m.querySelector("#apOk").addEventListener("click", async () => {
     for (let i = 0; i < lignes.length; i++) {
       if (!m.querySelector(`[data-pc="${i}"]`).checked) continue;
       const v = num(m.querySelector(`[data-pm="${i}"]`).value); if (!v) continue;
+      if (lignes[i].dette) {   // la somme va à la ou aux prochaines dettes à solder (la barre avance)
+        let pot = Math.round(v);
+        for (const d of ordonnerDettes(dettesDues(), methodeDette(), B.planDettes && B.planDettes.ordre)) {
+          if (pot <= 0) break;
+          const part = Math.min(pot, d.montantRestant); if (part <= 0) continue;
+          await X.rembourserDette(d, part, tx.compte, tx.date); pot -= part;
+        }
+        continue;
+      }
       await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: "depense", category: lignes[i].cat, date: tx.date, note: t("Mis de côté sur un revenu", "Set aside from income"), amount: Math.round(v), ...(tx.compte ? { compte: tx.compte } : {}) });
     }
     fermer();
