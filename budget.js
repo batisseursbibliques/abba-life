@@ -8,7 +8,8 @@
      bilans      : { "2026-12": { bien, derapage, corriger } }
      projets     : [ { id, nom, cible, date, deja } ]
      favoris     : [ { id, nom, categorie, montant } ]   dépenses fréquentes (boutons rapides dans + Mouvement)
-     comptes     : [ { id, nom, solde } ]   soldes saisis par la personne (espèces, Mobile Money, banque…) au dernier réajustement ; chaque mouvement porte un champ « compte » (sans champ : Espèces)
+     comptes     : [ { id, nom, solde, type? } ]   (type : "activite" = argent d'une petite activité, compté à part ; absent = personnel)
+                     soldes saisis par la personne (espèces, Mobile Money, banque…) au dernier réajustement ; chaque mouvement porte un champ « compte » (sans champ : Espèces)
      virements   : [ { id, date, ts, de, vers, montant } ]   argent déplacé d'un endroit à l'autre depuis le dernier réajustement (le total ne change pas)
      situationRef: { date, ts, total, ecart }  dernier réajustement des soldes ; ecart = réel − attendu à ce moment-là (null la 1re fois)
      planDettes  : { methode: "petite"|"echeance"|"ordre", ordre: [ids de dettes], mensualite }  plan de sortie de dettes (étape B)
@@ -140,16 +141,16 @@ const MODES_LIB = () => ({ semaine: t("Chaque semaine", "Every week"), date: t("
 /* ---------- Calculs ---------- */
 function depensesVie(du, au) {
   const par = {}; let tot = 0;
-  D().transactions.forEach((x) => {
+  txPerso().forEach((x) => {
     if (x.type !== "depense" || x.date < du || x.date > au || X.livingExclude.includes(x.category)) return;
     par[x.category] = (par[x.category] || 0) + x.amount; tot += x.amount;
   });
   return { tot, par };
 }
 function revenusRecus(cle) {
-  return D().transactions.filter((x) => x.type === "revenu" && !X.nonRevenu.includes(x.category) && x.date.slice(0, 7) === cle).reduce((s, x) => s + x.amount, 0);
+  return txPerso().filter((x) => x.type === "revenu" && !X.nonRevenu.includes(x.category) && x.date.slice(0, 7) === cle).reduce((s, x) => s + x.amount, 0);
 }
-function totalCat(cle, cat) { return D().transactions.filter((x) => x.type === "depense" && x.date.slice(0, 7) === cle && (Array.isArray(cat) ? cat.includes(x.category) : x.category === cat)).reduce((s, x) => s + x.amount, 0); }
+function totalCat(cle, cat) { return txPerso().filter((x) => x.type === "depense" && x.date.slice(0, 7) === cle && (Array.isArray(cat) ? cat.includes(x.category) : x.category === cat)).reduce((s, x) => s + x.amount, 0); }
 const totalLignes = (plan) => Object.values((plan && plan.lignes) || {}).reduce((s, v) => s + v, 0);
 function planPour(cle) {
   if (B.mois[cle]) return B.mois[cle];
@@ -192,7 +193,7 @@ function ligneEcheance(x) {
 /* Dépenses du quotidien seulement (lignes « chaque semaine ») : c'est ce que regarde le voyant. */
 function depensesQuot(du, au) {
   const par = {}; let tot = 0;
-  D().transactions.forEach((x) => {
+  txPerso().forEach((x) => {
     if (x.type !== "depense" || x.date < du || x.date > au || X.livingExclude.includes(x.category)) return;
     if (modeCle(x.category, x.date.slice(0, 7)) !== "semaine") return;
     par[x.category] = (par[x.category] || 0) + x.amount; tot += x.amount;
@@ -287,7 +288,7 @@ function tableauBilan(cle) {
   h += `<p class="settings-hint">${t("Revenus reçus", "Income received")} : ${money(recu)}${plan && plan.revenu ? " · " + t("attendus", "expected") + " : " + money(plan.revenu) : ""}</p>`;
   return h;
 }
-function aActivite(cle) { return !!B.mois[cle] || D().transactions.some((x) => x.date.slice(0, 7) === cle); }
+function aActivite(cle) { return !!B.mois[cle] || txPerso().some((x) => x.date.slice(0, 7) === cle); }
 
 async function etapeBilan(cle, suite) {
   await charger([cle]);
@@ -484,12 +485,37 @@ const idCompte = () => "cpt_" + Date.now() + "_" + Math.random().toString(36).sl
 const tsDe = (x) => { const m = /^tx_(\d{10,})_/.exec(x.id || ""); return m ? Number(m[1]) : 0; };
 function disponible() {
   const r = B.situationRef; if (!r) return null;
+  if (aEndroitActivite()) {   // il y a de l'argent d'activité : le disponible ne compte que les endroits personnels
+    const sol = soldesParCompte();
+    return Math.round(B.comptes.filter((c) => c.type !== "activite").reduce((a, c) => a + (sol[c.id] || 0), 0));
+  }
   let tot = r.total;
   D().transactions.forEach((x) => {
     if (!(x.date > r.date || (x.date === r.date && tsDe(x) > (r.ts || 0)))) return;
     tot += x.type === "revenu" ? x.amount : x.type === "depense" ? -x.amount : 0;
   });
   return Math.round(tot);
+}
+/* ---------- Personnel / Activité (étape J1 du chantier Finance) ----------
+   Un endroit est « Personnel » (défaut, pas de champ) ou « Activité » (type: "activite").
+   Un mouvement est d'activité si son endroit l'est ; sans champ « compte » il est dans Espèces (comme compteDe).
+   Rien d'activité n'entre dans le budget personnel, la dîme, le coussin, la valeur nette, etc. : tout passe par estPerso. */
+const CATS_PERSO_SEULES = ["Épargne", "Remboursement de dette", "Dîme", "Prêt accordé", "Emprunt reçu", "Remboursement reçu"];
+export const categoriePersoSeule = (cat) => CATS_PERSO_SEULES.includes(cat);
+export const aEndroitActivite = () => B.comptes.some((c) => c.type === "activite");
+export function estActivite(x) {
+  if (!aEndroitActivite()) return false;
+  const c = B.comptes.find((k) => k.id === compteDe(x));
+  return !!c && c.type === "activite";
+}
+export const estPerso = (x) => !estActivite(x);
+const txPerso = () => (aEndroitActivite() ? D().transactions.filter(estPerso) : D().transactions);
+const idPersoDefaut = () => { const e = B.comptes.find((x) => x.id === idEspeces()); if (e && e.type !== "activite") return e.id; const p = B.comptes.find((x) => x.type !== "activite"); return p ? p.id : ""; };
+/* Épargne, dette, dîme : jamais payées depuis un endroit d'activité (le choix est ramené à un endroit personnel). */
+export function comptePourCategorie(cat, compte) {
+  if (!compte || !categoriePersoSeule(cat)) return compte;
+  const c = B.comptes.find((k) => k.id === compte);
+  return c && c.type === "activite" ? idPersoDefaut() : compte;
 }
 /* Chaque mouvement porte l'endroit d'où l'argent sort ou où il entre (champ « compte »). Sans champ, ou si l'endroit a été supprimé : Espèces. */
 const idEspeces = () => { const c = B.comptes.find((x) => /esp|cash/i.test(x.nom || "")) || B.comptes[0]; return c ? c.id : ""; };
@@ -512,12 +538,13 @@ export function soldesParCompte() {
   return sol;
 }
 const DERNIER_COMPTE = "abba_dernier_compte";
-export const comptesListe = () => (B.situationRef ? B.comptes.map((c) => ({ id: c.id, nom: c.nom })) : []);
+export const comptesListe = (persoSeul) => (B.situationRef ? B.comptes.filter((c) => !persoSeul || c.type !== "activite").map((c) => ({ id: c.id, nom: c.nom, type: c.type === "activite" ? "activite" : "perso" })) : []);
 export function compteParDefaut() {
   let m = ""; try { m = localStorage.getItem(DERNIER_COMPTE) || ""; } catch (e) { /* ignoré */ }
   return B.comptes.some((c) => c.id === m) ? m : idEspeces();
 }
 export function memoriserCompte(id) { try { localStorage.setItem(DERNIER_COMPTE, id); } catch (e) { /* ignoré */ } }
+const estActiviteId = (id) => { const c = B.comptes.find((x) => x.id === id); return !!c && c.type === "activite"; };
 const nomCompte = (id) => { const c = B.comptes.find((x) => x.id === id); return c ? c.nom : ""; };
 function moisDepuisRef() {
   const r = B.situationRef, cles = []; if (!r) return cles;
@@ -540,15 +567,15 @@ function rendreSituation() {
   }
   chargerSituation();
   const col = dispo < 0 ? "var(--brick)" : "var(--ink)", sol = soldesParCompte();
-  const lignes = B.comptes.map((c) => { const v = sol[c.id] || 0; return `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num"${v < 0 ? ' style="color:var(--brick);"' : ""}>${X.fmtNum(v)}</span></div>`; }).join("");
-  const virs = (B.virements || []).filter((v) => apresRef(v.date, v.ts) && nomCompte(v.de) && nomCompte(v.vers)).slice(-3).reverse();
+  const lignes = B.comptes.filter((c) => c.type !== "activite").map((c) => { const v = sol[c.id] || 0; return `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num"${v < 0 ? ' style="color:var(--brick);"' : ""}>${X.fmtNum(v)}</span></div>`; }).join("");
+  const virs = (B.virements || []).filter((v) => apresRef(v.date, v.ts) && nomCompte(v.de) && nomCompte(v.vers) && !estActiviteId(v.de) && !estActiviteId(v.vers)).slice(-3).reverse();
   const listeVir = virs.length ? `<p class="eyebrow" style="margin-top:12px;">${t("Mes derniers virements", "My latest transfers")}</p>${virs.map((v) => `<div class="ledger-row"><span>${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))} · ${jourCourt(v.date)}</span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")}` : "";
   wrap.innerHTML = `<section class="vue-bloc vue-dispo"><h3 class="vue-titre">${t("Mon argent disponible", "My available money")}</h3><div class="vue-corps">
     <p class="bud-dispo" style="color:${col};">${money(dispo)}</p>
     <p class="eyebrow" style="margin-top:10px;">${t("Où est mon argent", "Where my money is")}</p>${lignes}
     <p class="settings-hint" style="margin:8px 0 0;">${t("Chaque dépense et chaque entrée met à jour l'endroit que tu choisis dans « + Mouvement » ou la dictée. Rien à retaper.", "Every expense and income updates the place you choose in “+ Movement” or dictation. Nothing to retype.")}</p>
     ${listeVir}
-    <div class="bud-liens" style="margin-top:12px;">${B.comptes.length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
+    <div class="bud-liens" style="margin-top:12px;">${B.comptes.filter((c) => c.type !== "activite").length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
   if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
   if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
 }
@@ -561,16 +588,21 @@ async function ouvrirSoldes() {
     <div id="cptListe"></div>
     <button class="btn-secondary" id="cptAjout" type="button">${t("+ Ajouter un endroit", "+ Add a place")}</button>
     <p class="bud-reste" id="cptTotal"></p>
+    <button class="link-btn" id="cptActLien" type="button" hidden>${t("J'ai une petite activité (commerce, atelier…)", "I run a small business (shop, workshop…)")}</button>
+    <p class="settings-hint" id="cptActAide" hidden>${t("Pour chaque endroit, choisis « Personnel » (ton argent à toi) ou « Activité » (l'argent de ton commerce). L'argent de l'activité est compté à part : il n'entre ni dans ton argent disponible, ni dans ta valeur nette, ni dans ton budget. Attention : si tu changes un endroit qui a déjà des mouvements, tous ses mouvements changent de camp, y compris les anciens.", "For each place, choose “Personal” (your own money) or “Business” (your business money). Business money is counted apart: it is not in your available money, your net worth or your budget. Careful: if you change a place that already has movements, all its movements change side, including the old ones.")}</p>
     <div class="bud-actions"><button class="btn-primary" id="cptOk">${t("Enregistrer mes soldes", "Save my balances")}</button><button class="btn-secondary" data-bud-x>${t("Plus tard", "Later")}</button></div>
     <p class="auth-error" id="budErr"></p>`);
-  const lire = () => { liste = [...m.querySelectorAll("[data-cp]")].map((r) => ({ id: r.dataset.cp, nom: r.querySelector("[data-cn]").value.trim(), solde: r.querySelector("[data-cs]").value })); };
-  const total = () => { m.querySelector("#cptTotal").textContent = t("Total : ", "Total: ") + money(Math.round(liste.reduce((a, c) => a + num(c.solde), 0))); };
+  let montrerType = liste.some((c) => c.type === "activite");   // la bascule Personnel/Activité n'apparaît que pour qui a une activité
+  const lire = () => { liste = [...m.querySelectorAll("[data-cp]")].map((r) => { const ct = r.querySelector("[data-ct]"), ancien = liste.find((c) => c.id === r.dataset.cp); return { id: r.dataset.cp, nom: r.querySelector("[data-cn]").value.trim(), solde: r.querySelector("[data-cs]").value, type: ct ? ct.value : (ancien && ancien.type) || "" }; }); };
+  const total = () => { m.querySelector("#cptTotal").textContent = (montrerType ? t("Total personnel : ", "Personal total: ") : t("Total : ", "Total: ")) + money(Math.round(liste.filter((c) => c.type !== "activite").reduce((a, c) => a + num(c.solde), 0))); };
   const dessiner = () => {
-    m.querySelector("#cptListe").innerHTML = liste.map((c) => `<div class="bud-compte" data-cp="${esc(c.id)}"><input class="text-input" data-cn maxlength="30" value="${esc(c.nom)}" placeholder="${t("Ex. Espèces", "E.g. Cash")}" aria-label="${t("Nom", "Name")}"><input class="text-input" data-cs type="number" inputmode="numeric" min="0" value="${esc(c.solde)}" placeholder="0" aria-label="${t("Montant", "Amount")}"><button type="button" class="link-btn" data-cx aria-label="${t("Retirer", "Remove")}">✕</button></div>`).join("");
+    m.querySelector("#cptListe").innerHTML = liste.map((c) => `<div class="bud-compte" data-cp="${esc(c.id)}"><input class="text-input" data-cn maxlength="30" value="${esc(c.nom)}" placeholder="${t("Ex. Espèces", "E.g. Cash")}" aria-label="${t("Nom", "Name")}"><input class="text-input" data-cs type="number" inputmode="numeric" min="0" value="${esc(c.solde)}" placeholder="0" aria-label="${t("Montant", "Amount")}"><button type="button" class="link-btn" data-cx aria-label="${t("Retirer", "Remove")}">✕</button>${montrerType ? `<select class="text-input" data-ct aria-label="${t("Type d'endroit", "Type of place")}"><option value=""${c.type === "activite" ? "" : " selected"}>${t("Personnel", "Personal")}</option><option value="activite"${c.type === "activite" ? " selected" : ""}>${t("Activité", "Business")}</option></select>` : ""}</div>`).join("");
+    m.querySelector("#cptActLien").hidden = montrerType; m.querySelector("#cptActAide").hidden = !montrerType;
     total();
   };
   dessiner();
   m.addEventListener("input", () => { lire(); total(); });
+  m.querySelector("#cptActLien").addEventListener("click", () => { lire(); montrerType = true; dessiner(); });
   m.addEventListener("click", (e) => {
     if (e.target.closest("[data-cx]")) { lire(); const id = e.target.closest("[data-cp]").dataset.cp; liste = liste.filter((c) => c.id !== id); dessiner(); }
     else if (e.target.closest("#cptAjout")) { lire(); liste.push({ id: idCompte(), nom: "", solde: "" }); dessiner(); }
@@ -579,9 +611,13 @@ async function ouvrirSoldes() {
     lire();
     const utiles = liste.filter((c) => c.nom);
     if (!utiles.length || utiles.every((c) => String(c.solde).trim() === "")) { m.querySelector("#budErr").textContent = t("Écris au moins un solde (0 s'il n'y a rien).", "Write at least one balance (0 if empty)."); return; }
-    const avant = disponible(), avantComptes = calcules, comptes = utiles.map((c) => ({ id: c.id, nom: c.nom, solde: Math.round(num(c.solde)) }));
-    const tot = comptes.reduce((a, c) => a + c.solde, 0), ecart = avant === null ? null : tot - avant;
-    const diffs = comptes.filter((c) => avantComptes[c.id] != null && c.solde !== avantComptes[c.id]).map((c) => ({ nom: c.nom, d: c.solde - avantComptes[c.id] }));
+    const avant = disponible(), avantComptes = calcules, comptes = utiles.map((c) => ({ id: c.id, nom: c.nom, solde: Math.round(num(c.solde)), ...(c.type === "activite" ? { type: "activite" } : {}) }));
+    const tot = comptes.reduce((a, c) => a + c.solde, 0);   // tous les endroits (sert au calcul quand il n'y a pas d'activité)
+    const persoNeuf = comptes.filter((c) => c.type !== "activite");
+    const ecart = avant === null ? null : (aEndroitActivite() || persoNeuf.length < comptes.length)
+      ? persoNeuf.reduce((a, c) => a + c.solde - (avantComptes[c.id] || 0), 0)   // avec de l'activité : l'écart ne regarde que le personnel
+      : tot - avant;
+    const diffs = persoNeuf.filter((c) => avantComptes[c.id] != null && c.solde !== avantComptes[c.id]).map((c) => ({ nom: c.nom, d: c.solde - avantComptes[c.id] }));
     B.comptes = comptes; B.virements = []; B.situationRef = { date: X.todayStr(), ts: Date.now(), total: tot, ecart: ecart || null };
     prendreInstantane();
     sauver();
@@ -596,13 +632,14 @@ async function ouvrirSoldes() {
 
 /* Déplacer de l'argent d'un endroit à l'autre (retrait, dépôt, envoi Mobile Money) : le total ne change pas. */
 function ouvrirVirement() {
-  if (B.comptes.length < 2) return;
-  const opts = (sel) => B.comptes.map((c) => `<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(c.nom)}</option>`).join("");
+  const pers = B.comptes.filter((c) => c.type !== "activite");
+  if (pers.length < 2) return;
+  const opts = (sel) => pers.map((c) => `<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(c.nom)}</option>`).join("");
   const sol = soldesParCompte();
   const m = ouvrir(`${entete(t("Déplacer de l'argent", "Move money"))}
     <p class="settings-hint">${t("Pour un retrait, un dépôt ou un transfert Mobile Money : ton total ne change pas, seul l'endroit change.", "For a withdrawal, a deposit or a Mobile Money transfer: your total does not change, only the place does.")}</p>
-    <label class="field"><span>${t("Depuis", "From")}</span><select id="virDe">${opts(B.comptes[1].id)}</select></label>
-    <label class="field"><span>${t("Vers", "To")}</span><select id="virVers">${opts(B.comptes[0].id)}</select></label>
+    <label class="field"><span>${t("Depuis", "From")}</span><select id="virDe">${opts(pers[1].id)}</select></label>
+    <label class="field"><span>${t("Vers", "To")}</span><select id="virVers">${opts(pers[0].id)}</select></label>
     <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="virMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
     <p class="settings-hint" id="virInfo"></p><p class="bud-err" id="budErr"></p>
     <div class="bud-actions"><button class="btn-primary" id="virOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
@@ -900,7 +937,7 @@ export function etapesParcours(e) {
 function rendreParcours() {
   const wrap = document.getElementById("budParcoursWrap"); if (!wrap || !X) return;
   const auj = X.todayStr(), depuis = C.plus(auj, -13);
-  const jours = new Set(D().transactions.filter((x) => x.type === "depense" && x.date >= depuis && x.date <= auj).map((x) => x.date)).size;
+  const jours = new Set(txPerso().filter((x) => x.type === "depense" && x.date >= depuis && x.date <= auj).map((x) => x.date)).size;
   const cou = coussinProjet(), dm = (cou && cou.depenseMois) || 0, deja = (cou && cou.deja) || 0;
   const dettesTotal = (D().dettes || []).filter((d) => X.detteOuverte(d) && X.sensDe(d) === "dois").reduce((a, d) => a + d.montantRestant, 0);
   const { etapes, courante } = etapesParcours({ joursSaisis: jours, coussin: cou, dettesTotal });
@@ -966,7 +1003,7 @@ function rendreTendances() {
   const cles = clesTendances(), courant = C.moisDe(X.todayStr());
   const mois = cles.map((cle) => {
     const du = cle + "-01", au = cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0"), plan = B.mois[cle];
-    const tx = D().transactions.filter((x) => x.date >= du && x.date <= au);
+    const tx = txPerso().filter((x) => x.date >= du && x.date <= au);
     const revenus = tx.filter((x) => x.type === "revenu" && !X.nonRevenu.includes(x.category)).reduce((a, x) => a + x.amount, 0);
     const epargne = tx.filter((x) => x.type === "depense" && x.category === "Épargne").reduce((a, x) => a + x.amount, 0);
     return { cle, budget: plan ? plan.lignes : null, depense: depensesVie(du, au).par, complet: cle < courant, revenus, epargne };
@@ -1070,7 +1107,7 @@ function carteFavoris() {
 }
 /* Rappel d'oubli : plus aucune dépense notée depuis 3 jours (un oubli fausse tout le budget). Rien pour qui n'a encore rien noté. */
 function oubliSaisie() {
-  const auj = X.todayStr(), dates = D().transactions.filter((x) => x.type === "depense" && x.date <= auj).map((x) => x.date).sort();
+  const auj = X.todayStr(), dates = txPerso().filter((x) => x.type === "depense" && x.date <= auj).map((x) => x.date).sort();
   if (!dates.length) return "";
   const jours = C.ecartJours(dates[dates.length - 1], auj);
   if (jours < 3) return "";
@@ -1177,7 +1214,7 @@ export function partDettesRevenu(e) {
   return Math.round(Math.max(0, Math.min(part, reste, e.totalDu)));
 }
 export function apresRevenu(tx) {
-  if (!X || tx.type !== "revenu" || X.nonRevenu.includes(tx.category)) return;
+  if (!X || tx.type !== "revenu" || X.nonRevenu.includes(tx.category) || !estPerso(tx)) return;   // l'argent de l'activité ne déclenche ni dîme ni épargne (étape J1)
   const s = D().settings, cle = tx.date.slice(0, 7), recu = revenusRecus(cle);
   const lignes = [["Dîme", t("Dîme", "Tithe"), s.tithe], ["Épargne", t("Épargne", "Savings"), s.savings]].map(([cat, nom, pc]) => {
     if (!pc) return null;
