@@ -1082,6 +1082,13 @@ a.dash-tool{text-decoration:none;}
 .bud-mode{display:flex;gap:8px;}
 .bud-mode .text-input{flex:1;min-width:0;padding:6px 8px;font-size:14px;}
 .bud-ech{margin-top:8px;}
+.bud-ech-ligne{align-items:flex-start;}
+.bud-ech-nom{display:flex;flex-direction:column;gap:2px;}
+.bud-ech-nom small{font-size:13px;color:var(--ink-soft);}
+.bud-ech-ligne .num{display:flex;flex-direction:column;align-items:flex-end;text-align:right;}
+.bud-reste-gros{font-weight:700;font-size:18px;color:var(--brick);}
+.bud-reste-gros small{font-size:12px;font-weight:400;color:var(--ink-soft);}
+.tx-dette-nom{margin-top:6px;}
 .bud-ligne{display:flex;align-items:center;justify-content:space-between;gap:10px;}
 .bud-ligne>span{flex:1;display:flex;flex-direction:column;}
 .bud-ligne small{font-size:11px;color:var(--ink-soft);}

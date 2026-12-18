@@ -649,6 +649,16 @@
         </div>
       </div>
 
+      <div id="txDetteWrap" hidden>
+        <label class="field">
+          <span id="txDetteLabel">Dette concernée</span>
+          <select id="txDette"></select>
+          <input type="text" id="txDetteNom" class="tx-dette-nom" list="txDetteNoms" maxlength="60" placeholder="Nom de la personne" autocomplete="off" hidden>
+          <datalist id="txDetteNoms"></datalist>
+        </label>
+        <p class="small" id="txDetteHint" style="margin:-4px 0 10px;"></p>
+      </div>
+
       <label class="field">
         <span>Date</span>
         <input type="date" id="txDate" required>

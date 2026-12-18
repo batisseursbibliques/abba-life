@@ -143,10 +143,17 @@ function echeancesSemaine(s0) {
     lignesVie().forEach((c) => {
       if (modeDe(c, plan) !== "date" || !plan.lignes[c]) return;
       const j = Math.min(jourDe(c, plan), C.joursDuMois(mk)), date = mk + "-" + String(j).padStart(2, "0");
-      if (date >= s0 && date <= fin) r.push({ cat: c, montant: plan.lignes[c], date, paye: totalCat(mk, c) >= plan.lignes[c] });
+      if (date >= s0 && date <= fin) r.push({ cat: c, montant: plan.lignes[c], date, paye: totalCat(mk, c) });
     });
   });
   return r.sort((a, b) => a.date.localeCompare(b.date));
+}
+/* Une ligne « à une date » : le nom, puis la date sur la ligne dessous ; si une partie est déjà payée, le reste s'affiche en gros. */
+function ligneEcheance(x) {
+  const fait = x.paye >= x.montant, partiel = !fait && x.paye > 0;
+  const quand = fait ? t("payé ✓", "paid ✓") : t("avant le ", "by ") + jourCourt(x.date);
+  const droite = partiel ? `<span class="num bud-reste-gros">${t("reste ", "left ")}${X.fmtNum(x.montant - x.paye)}<small>${X.fmtNum(x.paye)} ${t("payés sur", "paid of")} ${X.fmtNum(x.montant)}</small></span>` : `<span class="num">${X.fmtNum(x.montant)}</span>`;
+  return `<div class="ledger-row bud-ech-ligne"><span class="bud-ech-nom">${esc(catNom(x.cat))}<small>${quand}</small></span>${droite}</div>`;
 }
 /* Dépenses du quotidien seulement (lignes « chaque semaine ») : c'est ce que regarde le voyant. */
 function depensesQuot(du, au) {
@@ -377,7 +384,7 @@ export async function ouvrirSemaine(s0) {
     ${cats.length ? `<p class="eyebrow">${t("Mon quotidien cette semaine", "My day-to-day this week")} (${esc(cur())})</p><div class="bud-lignes">${cats.map((c, i) => `<label class="bud-ligne"><span>${esc(catNom(c))}</span><input class="text-input" type="number" inputmode="numeric" min="0" data-sl="${i}" value="${esc(base[c])}" placeholder="0"></label>`).join("")}</div><div class="ledger-row total"><span>${t("Total du quotidien", "Day-to-day total")}</span><span class="num" id="budTot"></span></div>`
       : `<label class="field"><span>${t("Mon budget de vie courante pour cette semaine", "My living-costs budget for this week")} (${esc(cur())})</span><input id="budPlaf" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(valeur)}" placeholder="${t("Ex. 35000", "E.g. 35000")}"></label>`}
     <p class="settings-hint" id="budJour"></p>
-    ${ech.length ? `<p class="eyebrow">${t("Paiements prévus cette semaine (hors quotidien)", "Planned payments this week (not day-to-day)")}</p>${ech.map((x) => `<div class="ledger-row"><span>${esc(catNom(x.cat))} · ${x.paye ? t("payé ✓", "paid ✓") : t("avant le ", "by ") + jourCourt(x.date)}</span><span class="num">${X.fmtNum(x.montant)}</span></div>`).join("")}<p class="settings-hint">${t("Pour les changer, modifie ton budget du mois.", "To change them, edit your monthly budget.")}</p>` : ""}
+    ${ech.length ? `<p class="eyebrow">${t("Paiements prévus cette semaine (hors quotidien)", "Planned payments this week (not day-to-day)")}</p>${ech.map(ligneEcheance).join("")}<p class="settings-hint">${t("Pour les changer, modifie ton budget du mois.", "To change them, edit your monthly budget.")}</p>` : ""}
     ${echeances.length ? `<p class="settings-hint">⚠ ${t("Échéances de dettes cette semaine", "Debts due this week")} : ${echeances.map((d) => `${esc(d.nom)} ${money(d.montantRestant)} (${jourCourt(d.echeance)})`).join(", ")}</p>` : ""}
     <label class="field"><span>${t("Ma semaine commence le", "My week starts on")}</span><select id="budWs" class="text-input">${JOURS().map((j, i) => `<option value="${i}"${i === B.weekStart ? " selected" : ""}>${j}</option>`).join("")}</select></label>
     <div class="bud-actions"><button class="btn-primary" id="budSemOk">${t("Valider ma semaine", "Save my week")}</button>${planOk ? "" : `<button class="btn-secondary" id="budVersMois">${t("Préparer mon mois", "Prepare my month")}</button>`}<button class="btn-secondary" data-bud-x>${t("Plus tard", "Later")}</button></div>
@@ -412,7 +419,7 @@ function carteSemaine() {
   const pct = e.budget > 0 ? Math.min(100, Math.round(e.depense / e.budget * 100)) : 100, col = COULEUR[e.statut];
   const dest = e.aujourdhui > e.objectifJour && e.objectifJour >= 0 ? "var(--brick)" : "var(--ink)";
   const ech = echeancesSemaine(e.s0), al = alertes(C.moisDe(X.todayStr()));
-  const apart = (ech.length ? `<div class="bud-ech"><p class="eyebrow">${t("Cette semaine, à payer", "This week, to pay")}</p>${ech.map((x) => `<div class="ledger-row"><span>${esc(catNom(x.cat))} · ${x.paye ? t("payé ✓", "paid ✓") : t("avant le ", "by ") + jourCourt(x.date)}</span><span class="num">${X.fmtNum(x.montant)}</span></div>`).join("")}</div>` : "")
+  const apart = (ech.length ? `<div class="bud-ech"><p class="eyebrow">${t("Cette semaine, à payer", "This week, to pay")}</p>${ech.map(ligneEcheance).join("")}</div>` : "")
     + (al.length ? al.map((x) => `<p class="settings-hint" style="color:var(--brick);">⚠ ${money(x.plus)} ${t("de plus que prévu en ", "more than planned for ")}${esc(catNom(x.cat).toLowerCase())}.</p>`).join("") + `<p class="settings-hint">${t("Si c'était voulu, mets ton budget à jour d'un toucher.", "If it was intended, update your budget with one tap.")}</p><button class="link-btn" data-bud-open="mois" data-cle="${C.moisDe(X.todayStr())}" data-bud-sans="1">${t("Mettre à jour mon budget", "Update my budget")}</button>` : "");
   return `<div class="card bud-card"><p class="vue-dates">${jourCourt(e.s0)} → ${jourCourt(e.fin)}</p>
     <div class="bud-voyant"><span class="bud-dot" style="background:${col};"></span><b>${e.reste >= 0 ? t("Il me reste ", "I have ") + money(e.reste) + t("", " left") : t("Dépassé de ", "Over by ") + money(-e.reste)}</b></div>

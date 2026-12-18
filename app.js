@@ -1951,7 +1951,8 @@ function setupTxModal() {
     });
   });
 
-  document.getElementById("txCategory").addEventListener("change", majTxProjet);
+  document.getElementById("txCategory").addEventListener("change", () => { majTxProjet(); majTxDette(); });
+  document.getElementById("txDette").addEventListener("change", majTxDette);
   document.getElementById("txProjet").addEventListener("change", () => { document.getElementById("txProjetNouveau").hidden = document.getElementById("txProjet").value !== "nouveau"; });
   document.getElementById("txForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1974,6 +1975,26 @@ function setupTxModal() {
       if (proj) appliquerProjets([{ type: "ajout", id: proj.id, montant: (sensProjet === "depot" ? 1 : -1) * Math.round(amount) }]);
       else if (sensProjet === "depot" && choix === "nouveau") appliquerProjets([{ type: "nouveau", nom: nomNouveau, cible: Math.round(Number(document.getElementById("txProjetCible").value) || 0), deja: Math.round(amount) }]);
     }
+    const actDette = txDetteAction();   // remboursement, emprunt, prêt : la barre de la dette avance, comme avec la dictée
+    let dettesTouchees = false;
+    if (actDette === "remboursement" || actDette === "recu") {
+      const d = (DATA.dettes || []).find((x) => x.id === document.getElementById("txDette").value);
+      if (d) {
+        let m = Math.round(amount);
+        if (m > d.montantRestant && !confirm(`Le montant dépasse le reste (${fmtNum(d.montantRestant)} ${DATA.settings.currency}). Enregistrer seulement ${fmtNum(d.montantRestant)} ${DATA.settings.currency} ?`)) return;
+        m = Math.min(m, d.montantRestant);
+        d.montantRestant -= m; tx.amount = m; dettesTouchees = true;
+        if (!tx.note) tx.note = actDette === "remboursement" ? `Remboursement à ${d.nom}` : `${d.nom} m'a remboursé`;
+      }
+    } else if (actDette === "emprunt" || actDette === "pret") {
+      const nom = document.getElementById("txDetteNom").value.trim();
+      if (nom) {
+        const d = creerOuAugmenter(actDette === "emprunt" ? "dois" : "du", nom, Math.round(amount));
+        dettesTouchees = true;
+        if (!tx.note) tx.note = actDette === "emprunt" ? `Emprunt à ${d.nom}` : `Prêt à ${d.nom}`;
+      }
+    }
+    if (dettesTouchees) saveDettesData();
     const mk = monthKeyOf(tx.date);
     await ensureMonthLoaded(mk); // au cas où on ajoute une transaction pour un mois pas encore en cache
     if (!MONTHS_CACHE[mk]) MONTHS_CACHE[mk] = emptyMonthBucket();
@@ -2237,6 +2258,28 @@ function fillCategorySelect() {
   const cats = txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES;
   sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join("");
   majTxProjet();
+  majTxDette();
+}
+/* Dette, prêt, remboursement saisi à la main : on choisit la personne et sa barre avance, comme avec la dictée */
+function txDetteAction() { return DETTE_CAT_ACTION[document.getElementById("txCategory").value] || ""; }
+function majTxDette() {
+  const act = txDetteAction(), wrap = document.getElementById("txDetteWrap"), sel = document.getElementById("txDette"), nom = document.getElementById("txDetteNom");
+  wrap.hidden = !act;
+  if (!act) return;
+  const rembourse = act === "remboursement" || act === "recu", sens = (act === "remboursement" || act === "emprunt") ? "dois" : "du";
+  document.getElementById("txDetteLabel").textContent = act === "remboursement" ? "À qui je rembourse" : act === "recu" ? "Qui me rembourse" : act === "emprunt" ? "Auprès de qui j'ai emprunté" : "À qui j'ai prêté";
+  sel.hidden = !rembourse; nom.hidden = rembourse;
+  const hint = document.getElementById("txDetteHint");
+  if (rembourse) {
+    const garde = sel.value, ouvertes = (DATA.dettes || []).filter((d) => sensDe(d) === sens && detteOuverte(d));
+    sel.innerHTML = `<option value="">${ouvertes.length ? "Choisir la personne…" : (sens === "dois" ? "Aucune dette ouverte" : "Personne ne me doit")}</option>` + ouvertes.map((d) => `<option value="${escapeAttr(d.id)}">${escapeAttr(d.nom)} · reste ${fmtNum(d.montantRestant)} ${DATA.settings.currency}</option>`).join("");
+    if ([...sel.options].some((o) => o.value === garde)) sel.value = garde;
+    const d = ouvertes.find((x) => x.id === sel.value);
+    hint.textContent = d ? `↳ La barre de ${d.nom} avancera.` : (ouvertes.length ? "Sans choix, seul le mouvement est enregistré : aucune barre n'avance." : "");
+  } else {
+    document.getElementById("txDetteNoms").innerHTML = [...new Set((DATA.dettes || []).filter((d) => sensDe(d) === sens).map((d) => d.nom))].map((n) => `<option value="${escapeAttr(n)}">`).join("");
+    hint.textContent = "Écris le nom : la dette ou le prêt de cette personne sera créé, ou augmenté s'il existe déjà.";
+  }
 }
 /* Épargne ou retrait d'épargne saisi à la main : on peut choisir le projet touché */
 function txProjetActif() {
