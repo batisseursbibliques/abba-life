@@ -36,7 +36,7 @@ const money = (n) => X.fmtNum(n) + " " + cur();
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => { const n = parseFloat(String(v).replace(/\s/g, "").replace(",", ".")); return isFinite(n) && n > 0 ? n : 0; };
 const arrondi = (n) => (n >= 2000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10);
-const CAT_EN = { "Logement": "Housing", "Nourriture": "Food", "Transport": "Transport", "Santé": "Health", "Éducation des enfants": "Children's education", "Soins aux parents": "Care for parents", "Loisirs / Personnel": "Leisure / Personal", "Autre dépense": "Other spending", "Remboursement de dette": "Debt repayment" };
+const CAT_EN = { "Logement": "Housing", "Nourriture": "Food", "Transport": "Transport", "Communication": "Communication", "Santé": "Health", "Éducation des enfants": "Children's education", "Soins aux parents": "Care for parents", "Loisirs / Personnel": "Leisure / Personal", "Autre dépense": "Other spending", "Remboursement de dette": "Debt repayment" };
 const catNom = (c) => t(c, CAT_EN[c] || c);
 const lignesVie = () => X.expenseCats.filter((c) => !X.livingExclude.includes(c));
 const JOURS = () => (X.en ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"]);
@@ -126,7 +126,7 @@ function sauver() {
 }
 
 /* ---------- Modes des lignes ---------- */
-const MODES_DEFAUT = { "Nourriture": "semaine", "Transport": "semaine", "Loisirs / Personnel": "semaine", "Logement": "date", "Éducation des enfants": "date", "Remboursement de dette": "date", "Santé": "besoin", "Soins aux parents": "besoin", "Autre dépense": "besoin" };
+const MODES_DEFAUT = { "Nourriture": "semaine", "Transport": "semaine", "Communication": "semaine", "Loisirs / Personnel": "semaine", "Logement": "date", "Éducation des enfants": "date", "Remboursement de dette": "date", "Santé": "besoin", "Soins aux parents": "besoin", "Autre dépense": "besoin" };
 const modeDefaut = (c) => MODES_DEFAUT[c] || "besoin";
 function jourDefaut(c) {
   if (c === "Logement") { const p = ((D().settings && D().settings.postes) || []).find((x) => /loyer|logement/i.test(x.nom || "") && parseInt(x.jour, 10) > 0); if (p) return Math.min(31, parseInt(p.jour, 10)); }

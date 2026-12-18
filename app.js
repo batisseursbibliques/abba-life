@@ -235,7 +235,7 @@ function deepClone(x) { return JSON.parse(JSON.stringify(x)); }
 
 const EXPENSE_CATEGORIES = [
   "Dîme", "Offrandes / Missions",
-  "Logement", "Nourriture", "Transport", "Santé",
+  "Logement", "Nourriture", "Transport", "Communication", "Santé",
   "Éducation des enfants", "Soins aux parents",
   "Aide aux pauvres / Générosité",
   "Épargne", "Loisirs / Personnel", "Autre dépense",
@@ -1324,7 +1324,8 @@ function renderBudgetBars(year, month) {
 const CATS_NON_CHARGE = ["Dîme", "Offrandes / Missions", "Épargne", "Prêt accordé", "Remboursement de dette"];
 function guessCatPoste(nom) {
   const n = cleNom(nom);
-  if (/loyer|logement|electricite|courant|eau|sbee|soneb|internet|wifi|canal|gaz/.test(n)) return "Logement";
+  if (/internet|wifi|forfait|telephone|unite|communication|mtn|moov|celtiis/.test(n)) return "Communication";
+  if (/loyer|logement|electricite|courant|eau|sbee|soneb|canal|gaz/.test(n)) return "Logement";
   if (/scolar|ecole|frais|cantine|universite|etude/.test(n)) return "Éducation des enfants";
   if (/sante|medic|pharmac|assurance/.test(n)) return "Santé";
   if (/transport|taxi|moto|carburant|essence/.test(n)) return "Transport";
