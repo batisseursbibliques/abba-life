@@ -1316,3 +1316,8 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .vue-projets .vue-titre{background:var(--ink-soft);}
 .vue-projets .bud-projet+.bud-projet{border-top:1px dashed var(--line);padding-top:10px;margin-top:10px;}
 .vue-coussin .btn-primary,.vue-coussin .btn-secondary{width:100%;margin-top:6px;}
+
+/* Projets d'épargne : la barre ne doit plus chevaucher le trait pointillé ni le texte (correctif v99) */
+.bud-projet .bud-projet-tete{margin-bottom:8px;}
+.bud-projet .budget-bar-track{margin:6px 0 10px;}
+.bud-projet .settings-hint{margin:0 0 6px;}
