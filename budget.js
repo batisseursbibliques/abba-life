@@ -366,12 +366,13 @@ function carteReglages() {
     <label class="bud-check"><input type="checkbox" id="budInv"${B.invitations !== false ? " checked" : ""}> ${t("Me proposer de préparer mon budget (début de semaine, fin de mois)", "Remind me to prepare my budget (start of week, end of month)")}</label></div></details>`;
 }
 export function rendreFinance() {
-  const w = document.getElementById("budPlanWrap");
-  if (!w || !X || !charge) return;
+  const wsem = document.getElementById("budSemaineWrap"), wm = document.getElementById("budMoisWrap"), wp = document.getElementById("budProjetsWrap"), wr = document.getElementById("budReglagesWrap");
+  if (!wsem || !wm || !wp || !wr || !X || !charge) return;
   const ouvertProj = document.getElementById("budProjets") && document.getElementById("budProjets").open, ouvertReg = document.getElementById("budReglages") && document.getElementById("budReglages").open;
-  w.innerHTML = carteSemaine() + carteMois() + carteProjets() + carteReglages();
+  wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages();
   if (ouvertProj) document.getElementById("budProjets").open = true;
   if (ouvertReg) document.getElementById("budReglages").open = true;
+  const w = document.getElementById("panel-finance");
   w.querySelectorAll("[data-bud-bilan]").forEach((b) => b.addEventListener("click", () => etapeBilan(b.dataset.budBilan, null)));
   const aj = document.getElementById("budProjAjout"); if (aj) aj.addEventListener("click", ouvrirProjet);
   w.querySelectorAll("[data-bud-proj-add]").forEach((b) => b.addEventListener("click", () => ajouterSomme(b.dataset.budProjAdd)));
@@ -398,8 +399,7 @@ export function rendreAccueil() {
   const pct = e.budget > 0 ? Math.min(100, Math.round(e.depense / e.budget * 100)) : 100, col = COULEUR[e.statut];
   c.innerHTML = `<p class="eyebrow">${t("Ma semaine", "My week")}</p><div class="bud-voyant"><span class="bud-dot" style="background:${col};"></span><b>${e.reste >= 0 ? t("Il me reste ", "I have ") + money(e.reste) + t("", " left") : t("Dépassé de ", "Over by ") + money(-e.reste)}</b></div>
     <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:${col};"></span></div>
-    <p class="bud-jour">${t("Aujourd'hui", "Today")} : <b>${money(e.aujourdhui)}</b> ${t("sur environ", "of about")} ${money(Math.round(e.objectifJour))}</p>
-    <button class="link-btn" data-goto="finance">${t("Ouvrir mon budget →", "Open my budget →")}</button>`;
+    <p class="bud-jour">${t("Aujourd'hui", "Today")} : <b>${money(e.aujourdhui)}</b> ${t("sur environ", "of about")} ${money(Math.round(e.objectifJour))}</p>`;
   c.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => X.goToTab(b.dataset.goto)));
 }
 export function banniere() {

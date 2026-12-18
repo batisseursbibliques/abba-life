@@ -1209,12 +1209,31 @@ function renderDashboard() {
 
   // finance du mois courant (mois réel, pas celui navigué)
   const now = new Date();
-  const { revenus, entrees, depenses, tithePaid } = monthTotals(now.getFullYear(), now.getMonth());
-  document.getElementById("dashRevenus").textContent = fmtNum(revenus) + " " + DATA.settings.currency;
-  document.getElementById("dashDepenses").textContent = fmtNum(depenses) + " " + DATA.settings.currency;
+  const mt = monthTotals(now.getFullYear(), now.getMonth());
+  const { revenus, entrees, depenses, tithePaid } = mt;
+  renderBarreAccueil(mt);
   document.getElementById("dashSolde").textContent = fmtNum(entrees - depenses) + " " + DATA.settings.currency;
   const titheDue = revenus * (DATA.settings.tithe / 100);
   document.getElementById("dashTithe").textContent = `${fmtNum(tithePaid)} / ${fmtNum(titheDue)} ${DATA.settings.currency}`;
+}
+
+/* Accueil : une barre unique coupée en 4 parts (dîme, épargne, générosité, vie courante).
+   La largeur de chaque part = son pourcentage ; la partie pleine = ce qui est déjà fait sur ce qui est dû. */
+function renderBarreAccueil(m) {
+  const bar = document.getElementById("finBarre"), leg = document.getElementById("finLegende");
+  if (!bar || !leg) return;
+  const s = DATA.settings;
+  const bs = [
+    { label: "Dîme", pct: s.tithe, paid: m.tithePaid, color: "var(--gold)" },
+    { label: "Épargne", pct: s.savings, paid: m.savingsPaid, color: "var(--navy)" },
+    { label: "Générosité", pct: s.generosity, paid: m.generosityPaid, color: "var(--sage)" },
+    { label: "Vie courante", pct: s.living, paid: m.livingPaid, color: "var(--ink-soft)" },
+  ].map(b => ({ ...b, target: m.revenus * (b.pct / 100) }));
+  bar.innerHTML = bs.map(b => {
+    const ratio = b.target > 0 ? Math.min(b.paid / b.target, 1) : (b.paid > 0 ? 1 : 0);
+    return `<span class="fin-part" style="flex:${Math.max(b.pct, 1)};--c:${b.color};"><span class="fin-part-fill" style="width:${Math.round(ratio * 100)}%;"></span></span>`;
+  }).join("");
+  leg.innerHTML = bs.map(b => `<span class="fin-leg"><i style="background:${b.color};"></i><span>${b.label}</span><b>${fmtNum(b.paid)} / ${fmtNum(b.target)}</b></span>`).join("");
 }
 
 /* ============================================================
@@ -1268,7 +1287,7 @@ function renderBudgetBars(year, month) {
     { label: "Dîme", pct: s.tithe, paid: tithePaid, color: "var(--gold)" },
     { label: "Épargne", pct: s.savings, paid: savingsPaid, color: "var(--navy)" },
     { label: "Générosité", pct: s.generosity, paid: generosityPaid, color: "var(--sage)" },
-    { label: "Vie courante", pct: s.living, paid: livingPaid, color: "var(--brick)" },
+    { label: "Vie courante", pct: s.living, paid: livingPaid, color: "var(--ink-soft)" },
   ];
   const wrap = document.getElementById("budgetBars");
   wrap.innerHTML = "";
