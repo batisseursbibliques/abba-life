@@ -114,6 +114,7 @@ Autres endroits touchés : onglet **Aujourd'hui** (accueil, carte `budAccueil`),
 Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D → E → F → G → H.** Chaque étape est publiée séparément (section 3) et validée sur téléphone.
 
 ### [x] ÉTAPE A — Mon argent disponible (accordéon « Ma situation ») — FAITE le 2026-12-18, commit `4d3fc4c`, cache v94 (à valider sur téléphone)
+> ⚠ Cette description date d'**avant** la refonte « endroits » (ligne « A bis » du Journal). Pour l'état actuel, voir le Journal et le code : `soldesParCompte`, `B.virements`, champ `compte` de chaque mouvement. Pas besoin de la réécrire.
 **Problème** : « Solde » du mois = entrées − sorties du mois seulement ; il affiche −39 000 alors que l'argent réel en poche est inconnu → inquiète à tort et ne reflète pas la réalité.
 **À construire** :
 - Créer l'accordéon **« Ma situation »** (`finSecSituation`) juste après « Vue d'ensemble », avec résumé (`acc-hint`) : « Disponible : X ».
@@ -180,10 +181,20 @@ Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D �
 - Dans le formulaire du budget du mois : afficher à côté du revenu attendu un **revenu prudent** (le plus bas des 3 à 6 derniers mois reçus) et laisser choisir lequel sert de base.
 - Quand un gros revenu arrive (`apresRevenu`) : proposer aussi la part « dettes » en plus de dîme et épargne (règle « d'abord Dieu, ensuite l'avenir, puis les dettes »).
 
+### [ ] ÉTAPE I — Taux d'intérêt facultatif sur les dettes (proposée par l'utilisateur, à confirmer avant de construire)
+- Champ **facultatif** sur chaque dette : taux + unité (« par mois » / « par an »). Vide = comme aujourd'hui (le montant dû inclut déjà tout).
+- Le plan de dettes (`projeterDettes`, `ordonnerDettes`, fonctions pures dans `budget.js`) tient compte des intérêts mois par mois : date de fin réaliste, **total des intérêts estimés**, avertissement si la mensualité ne couvre même pas les intérêts du mois, nouvelle méthode « le taux le plus élevé d'abord ».
+- Le montant restant réel d'une dette **n'est jamais modifié automatiquement** par les intérêts (c'est une projection) ; la personne enregistre ce qu'elle paie vraiment.
+- Fichiers : `app.js` (formulaire et carte de dette), `budget.js` (calculs + tests).
+
+### [ ] ÉTAPE J — Argent personnel / argent de l'activité (idée de l'utilisateur, pour quelqu'un qui démarre une petite activité ; à concevoir ensemble avant de construire)
+Proposition de conception (à valider) : (1) chaque « endroit » (compte) devient **Personnel** ou **Activité** (par défaut Personnel, rien ne change pour ceux qui n'ont pas d'activité) ; (2) les mouvements d'un endroit « Activité » **ne comptent pas** dans le budget personnel, le voyant de la semaine, la dîme, le taux d'épargne, les tendances : un filtre central `estPerso(mouvement)` doit être appliqué partout où les mouvements sont additionnés (`monthTotals`, `depensesVie`, `depensesQuot`, tendances…) ; (3) un virement Activité → Personnel s'appelle **« Je me paie »** et compte comme un revenu personnel ; (4) nouvel accordéon **« Mon activité »** (sujet nouveau) : entrées, sorties, bénéfice du mois, ce que je me suis payé, ce qui reste dans la caisse. C'est le plus gros chantier restant (il touche les calculs) : à faire **après G, H et I**, avec des tests.
+**Décision de l'utilisateur à prendre** : la dîme se calcule-t-elle sur ce qu'on se paie, ou sur le bénéfice de l'activité ?
+
 ## 7. Décisions ouvertes / à demander à l'utilisateur
 - ~~Étape C : remplacer le graphique de l'Historique ?~~ Réglé : on le garde, renommé « Flux du mois » et corrigé.
-- Étape A : quels comptes par défaut (Espèces, Mobile Money, Banque) ? Y a-t-il aussi de l'argent de l'activité (commerce) à séparer de l'argent personnel ? (le mélange perso/commerce est une cause classique de désordre)
-- Étape B : y a-t-il des intérêts sur certaines dettes ?
+- Étape A : comptes par défaut réglés (Espèces, Mobile Money, Banque). Séparer perso/activité : voir étape J (idée de l'utilisateur, il n'a pas lui-même d'activité aujourd'hui mais veut l'offrir aux petits entrepreneurs).
+- Étape B : intérêts sur les dettes → l'utilisateur veut un taux **facultatif** par dette : voir étape I.
 - Domaine de publication : confirmer `batisseursbibliques.org`.
 
 ## 8. Vérifications avant chaque publication
