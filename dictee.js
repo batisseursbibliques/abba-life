@@ -299,7 +299,7 @@ export function trouverProjet(texte, projets) {   // → { mode: "aucun" | "exis
   }).filter((x) => x.m >= 1 && x.score >= 0.5).sort((a, b) => b.score - a.score);
   if (!sc.length) return { mode: "aucun", candidats: [] };
   const proches = sc.filter((x) => x.score >= sc[0].score - 0.2);
-  if (proches.length === 1) return { mode: "existant", id: proches[0].id, nom: proches[0].nom, candidats: [] };
+  if (proches.length === 1) return { mode: "existant", id: proches[0].id, nom: proches[0].nom, candidats: [], score: proches[0].score, m: proches[0].m };
   return { mode: "choisir", candidats: proches.map((x) => x.id) };
 }
 const GENERIQUE_PROJET = new Set(["epargne", "moi", "plus tard", "tard", "avenir", "l'avenir", "later", "me", "the future", "future"]);
@@ -341,6 +341,42 @@ function detecterEpargne(lang, seg, contexte, nbDansPhrase, brut, cat, projets) 
 }
 export const CAT_RETRAIT = "Retrait d'épargne";
 
+/* ============================================================
+   MIS DE CÔTÉ / CHARGES FIXES
+   « j'ai mis de côté 5 000 »            → la dictée demande POUR QUOI (épargne, projet, ou charge fixe), jamais de devinette obligée
+   « j'ai payé le loyer 20 000 »         → vraie dépense, rattachée à la charge fixe « Loyer »
+   Mis de côté pour une charge fixe = une intention : aucun mouvement, le solde ne change pas.
+   ============================================================ */
+const DE_COTE = {
+  fr: /\b(de cote|a cote|reserve|reserver|reservee|reserves)\b/,
+  en: /\b(set aside|put aside|put away|setting aside|putting aside|reserved)\b/,
+};
+const PAYE = {
+  fr: /\b(paye|payee|payes|payer|regle|reglee|regler|acquitte|acquittee|verse|donne)\b/,
+  en: /\b(paid|pay|settled)\b/,
+};
+function detecterMisDeCote(lang, seg, contexte, nb, brut, projets, postes) {
+  const lg = lang === "en" ? "en" : "fr";
+  const cherche = (liste) => { let r = trouverProjet(seg, liste || []); if (r.mode === "aucun" && nb === 1) r = trouverProjet(contexte, liste || []); return r; };
+  const pm = cherche(postes), pj = cherche(projets);
+  const aP = pm.mode === "existant", aJ = pj.mode === "existant";
+  let choix = null;   // "poste" | "projet" | "ambigu"
+  if (aP && aJ) choix = pm.m !== pj.m ? (pm.m > pj.m ? "poste" : "projet") : pm.score !== pj.score ? (pm.score > pj.score ? "poste" : "projet") : "ambigu";
+  else if (aP) choix = "poste"; else if (aJ) choix = "projet";
+  else if (pm.mode === "choisir" || pj.mode === "choisir") choix = "ambigu";
+  const deCote = DE_COTE[lg].test(seg), paye = PAYE[lg].test(seg);
+  if (paye && !deCote && choix === "poste") {
+    const p = (postes || []).find((x) => x.id === pm.id);
+    return { kind: "paye", id: pm.id, nom: pm.nom, categorie: p && p.categorie };
+  }
+  if (!(deCote || (choix === "poste" && DEPOT[lg].test(seg) && !paye))) return null;
+  let dest = { mode: "choisir", candidats: [] };
+  if (choix === "poste") dest = { mode: "poste", id: pm.id, nom: pm.nom };
+  else if (choix === "projet") dest = { mode: "projet", id: pj.id, nom: pj.nom };
+  else if (!choix) dest.nomSuggere = nomProjetApres(brut, lg);
+  return { kind: "misdecote", dest };
+}
+
 /* ---- Analyse ---- */
 const FR = {
   nombres: motsEnChiffres, REV, DEP, CATS_DEP, CATS_REV, MOYENS, dateDe, detecter: detecterDette,
@@ -348,7 +384,7 @@ const FR = {
   coupure: /(,|\bet puis\b|\bpuis\b|\bensuite\b|\bj'ai\b|\bj ai\b|\bjai\b|\bet\b)/g,
   vide: new Set(["j'ai", "jai", "ai", "je", "sont", "est", "ete", "de", "des", "du", "la", "le", "les", "un", "une", "pour", "et", "puis", "ensuite", "aussi", "franc", "francs", "fcfa", "cfa", "hier", "aujourd'hui", "aujourdhui", "avant-hier", "avanthier", "par", "en", "a", "mon", "ma", "mes", "l'", "d'", "sur", "avec", "au", "aux", "dans", "ce", "cette", "mobile", "money"]),
 };
-export function analyser(texteBrut, { aujourdhui = new Date(), lang = "fr", projets = [] } = {}) {
+export function analyser(texteBrut, { aujourdhui = new Date(), lang = "fr", projets = [], postes = [] } = {}) {
   const L = lang === "en" ? EN : FR;
   const u = L.nombres(norm(texteBrut).replace(/\s+/g, " ").trim());   // minuscules, accents gardés (pour la note)
   const t = unacc(u);                                                         // même texte sans accents (pour les mots-clés)
@@ -414,6 +450,14 @@ export function analyser(texteBrut, { aujourdhui = new Date(), lang = "fr", proj
       const nomLisible = dette.nom.replace(/(^|[\s-])([a-z])/g, (mm, p, c) => p + c.toUpperCase());
       note = ({ emprunt: "Emprunt chez ", recu: "Remboursement reçu de ", pret: "Prêt à ", remboursement: "Remboursement à " })[dette.action] + nomLisible;
       return { type, montant: sg.montant, categorie: cat, date: L.dateDe(contexte + " " + seg, aujourdhui), note: [note, moyen && `(${moyen})`].filter(Boolean).join(" "), doute, dette: { action: dette.action, nom: nomLisible } };
+    }
+    // « mis de côté » : on demande pour quoi ; « payé le loyer » : dépense rattachée à la charge fixe
+    const md = RETRAIT[lang === "en" ? "en" : "fr"].test(seg) ? null : detecterMisDeCote(lang, seg, contexte, sg.nbDansPhrase, sg.brut, projets, postes);
+    if (md && md.kind === "paye") {
+      return { type: "depense", montant: sg.montant, categorie: md.categorie || cat, date: L.dateDe(contexte + " " + seg, aujourdhui), note: [md.nom, moyen && `(${moyen})`].filter(Boolean).join(" "), doute: false, poste: { id: md.id, nom: md.nom } };
+    }
+    if (md && md.kind === "misdecote") {
+      return { type: "misdecote", montant: sg.montant, categorie: "Mis de côté", date: L.dateDe(contexte + " " + seg, aujourdhui), note: "", doute: false, dest: md.dest };
     }
     // épargne et projets : le dépôt fait avancer la barre d'un projet, le retrait la fait reculer
     const ep = detecterEpargne(lang, seg, contexte, sg.nbDansPhrase, sg.brut, cat, projets);

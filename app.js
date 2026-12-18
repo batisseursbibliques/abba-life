@@ -1186,6 +1186,7 @@ function timeToMinutes(hhmm) {
 function renderDashboard() {
   renderReminderBanner();
   rendreAccueil();
+  renderChargesAlerte();
   const pct = dayPercent(todayStr());
   document.getElementById("sealPct").textContent = `${pct}%`;
   const ring = document.getElementById("sealProgressRing");
@@ -1309,19 +1310,37 @@ function renderBudgetBars(year, month) {
 /* ============================================================
    POSTES FIXES (Réglages) — loyer, scolarité, etc. dans "Vie courante"
    ============================================================ */
+const CATS_NON_CHARGE = ["Dîme", "Offrandes / Missions", "Épargne", "Prêt accordé", "Remboursement de dette"];
+function guessCatPoste(nom) {
+  const n = cleNom(nom);
+  if (/loyer|logement|electricite|courant|eau|sbee|soneb|internet|wifi|canal|gaz/.test(n)) return "Logement";
+  if (/scolar|ecole|frais|cantine|universite|etude/.test(n)) return "Éducation des enfants";
+  if (/sante|medic|pharmac|assurance/.test(n)) return "Santé";
+  if (/transport|taxi|moto|carburant|essence/.test(n)) return "Transport";
+  return "Autre dépense";
+}
+const posteCat = (p) => p.categorie || guessCatPoste(p.nom);
+const postesDictee = () => (DATA.settings.postes || []).map((p) => ({ id: p.id, nom: p.nom, categorie: posteCat(p) }));
 function setupPostesSettings() {
+  const selCat = document.getElementById("posteCat");
+  selCat.innerHTML = `<option value="">Catégorie : automatique</option>` + EXPENSE_CATEGORIES.filter((c) => !CATS_NON_CHARGE.includes(c)).map((c) => `<option value="${escapeAttr(c)}">${escapeAttr(c)}</option>`).join("");
   document.getElementById("addPosteForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const nom = document.getElementById("posteNom").value.trim();
     const type = document.getElementById("posteType").value;
     const valeur = Number(document.getElementById("posteValeur").value);
     if (!nom || !valeur || valeur <= 0) return;
+    const jour = Math.round(Number(document.getElementById("posteJour").value) || 0);
+    const categorie = selCat.value;
     if (!DATA.settings.postes) DATA.settings.postes = [];
-    DATA.settings.postes.push({ id: "poste_" + Date.now(), nom, type, valeur });
+    const p = { id: "poste_" + Date.now(), nom, type, valeur };
+    if (jour >= 1 && jour <= 31) p.jour = jour;
+    if (categorie) p.categorie = categorie;
+    DATA.settings.postes.push(p);
     saveSettingsData();
     document.getElementById("addPosteForm").reset();
     renderPostesSettingsList();
-    renderFinancePanel();
+    renderFinancePanel(); renderDashboard();
   });
 }
 function renderPostesSettingsList() {
@@ -1334,15 +1353,15 @@ function renderPostesSettingsList() {
     row.className = "poste-row";
     const valLabel = p.type === "fixe" ? `${fmtNum(p.valeur)} ${DATA.settings.currency}/mois` : `${p.valeur}% des revenus`;
     row.innerHTML = `
-      <div class="poste-row-body"><strong>${escapeAttr(p.nom)}</strong> — ${valLabel}</div>
+      <div class="poste-row-body"><strong>${escapeAttr(p.nom)}</strong> — ${valLabel}${p.jour ? " · " + (EN_ ? "by the " : "avant le ") + p.jour : ""}</div>
       <button type="button" class="poste-del" title="Supprimer">🗑</button>
     `;
     row.querySelector(".poste-del").addEventListener("click", () => {
-      if (!confirm(`Supprimer le poste "${p.nom}" ?`)) return;
+      if (!confirm(`Supprimer la charge "${p.nom}" ?`)) return;
       DATA.settings.postes = DATA.settings.postes.filter(x => x.id !== p.id);
       saveSettingsData();
       renderPostesSettingsList();
-      renderFinancePanel();
+      renderFinancePanel(); renderDashboard();
     });
     wrap.appendChild(row);
   });
@@ -1353,6 +1372,34 @@ function renderPostesSettingsList() {
    ============================================================ */
 function daysInMonth(year, month) { return new Date(year, month + 1, 0).getDate(); }
 
+/* État de chaque charge fixe pour un mois : dû, payé (vrais mouvements liés à la charge), mis de côté (intention, sans mouvement) */
+function etatPostes(year, month, revenus) {
+  const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const bucket = MONTHS_CACHE[monthKey] || {};
+  const reserves = bucket.reserves || {}, txs = bucket.transactions || [];
+  const now = new Date(), nowIdx = now.getFullYear() * 12 + now.getMonth(), idx = year * 12 + month;
+  const dim = daysInMonth(year, month), today = now.getDate();
+  return (DATA.settings.postes || []).map((p) => {
+    const due = Math.round(p.type === "fixe" ? p.valeur : revenus * (p.valeur / 100));
+    const paye = txs.filter((t) => t.poste === p.id).reduce((a, t) => a + (t.amount || 0), 0);
+    const cote = reserves[p.id] || 0;
+    const limite = Math.min(dim, Math.max(1, Number(p.jour) || dim));
+    const couvert = paye + cote, reste = Math.max(0, due - couvert);
+    const jl = limite - today;
+    let statut = "vert";
+    if (due > 0 && paye < due && reste > 0) {
+      if (idx < nowIdx) statut = "rouge";
+      else if (idx === nowIdx) {
+        const attendu = due * Math.min(1, today / limite);
+        if (jl < 0 || couvert < attendu * 0.5) statut = "rouge";
+        else if (couvert < attendu) statut = "orange";
+        if (jl <= 1) statut = "rouge"; else if (jl <= 3 && statut === "vert") statut = "orange";
+      }
+    }
+    return { p, due, paye, cote, limite, couvert, reste, statut, jl, courant: idx === nowIdx };
+  });
+}
+
 function renderPostesTracking(year, month, revenus) {
   const card = document.getElementById("postesTrackingCard");
   const wrap = document.getElementById("postesTracking");
@@ -1360,50 +1407,85 @@ function renderPostesTracking(year, month, revenus) {
   if (postes.length === 0) { card.style.display = "none"; return; }
   card.style.display = "";
   wrap.innerHTML = "";
+  const cur = DATA.settings.currency, monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
 
-  const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
-  const bucket = MONTHS_CACHE[monthKey];
-  const reserves = (bucket && bucket.reserves) || {};
-
-  const now = new Date();
-  const isCurrentMonth = year === now.getFullYear() && month === now.getMonth();
-  const ratio = isCurrentMonth ? now.getDate() / daysInMonth(year, month) : 1;
-
-  postes.forEach(p => {
-    const due = p.type === "fixe" ? p.valeur : revenus * (p.valeur / 100);
-    const misDeCote = reserves[p.id] || 0;
-    const attendu = due * ratio;
-
-    let statut = "vert";
-    if (misDeCote < attendu * 0.5) statut = "rouge";
-    else if (misDeCote < attendu) statut = "orange";
-
+  etatPostes(year, month, revenus).forEach((e) => {
+    const { p, due, paye, cote, limite, reste, statut, courant } = e;
+    const pctP = due ? Math.min(100, Math.round(paye / due * 100)) : 0;
+    const pctC = due ? Math.min(100 - pctP, Math.round(cote / due * 100)) : 0;
+    const apayer = Math.max(0, due - paye);
+    let phrase;
+    if (due <= 0) phrase = "";
+    else if (paye >= due) phrase = "✅ Payé en entier.";
+    else if (reste <= 0) phrase = `✅ Tout est prêt : il reste ${fmtNum(apayer)} ${cur} à payer, déjà mis de côté.`;
+    else if (courant && e.jl < 0) phrase = `Échéance du ${limite} dépassée : il reste ${fmtNum(reste)} ${cur} à mettre de côté ou à payer.`;
+    else phrase = `Il reste ${fmtNum(reste)} ${cur} à mettre de côté` + (courant ? ` avant le ${limite}.` : ".");
     const row = document.createElement("div");
     row.className = "poste-track";
     row.innerHTML = `
       <div class="poste-track-head">
         <span class="poste-dot ${statut}"></span>
         <span class="poste-track-title">${escapeAttr(p.nom)}</span>
+        <span class="poste-track-date">${p.jour ? "avant le " + p.jour : "fin du mois"}</span>
       </div>
-      <p class="poste-track-nums">Dû ce mois-ci : ${fmtNum(due)} ${DATA.settings.currency} — Mis de côté : ${fmtNum(misDeCote)} ${DATA.settings.currency}</p>
-      <div class="poste-track-form">
-        <input type="number" class="text-input poste-add-input" placeholder="Montant mis de côté" min="0">
-        <button type="button" class="btn-secondary poste-add-btn">Ajouter</button>
+      <div class="poste-bar" role="img" aria-label="Payé et mis de côté"><span class="pb-paye" style="width:${pctP}%"></span><span class="pb-cote" style="width:${pctC}%"></span></div>
+      <p class="poste-track-nums">Dû ${fmtNum(due)} · payé ${fmtNum(paye)} · de côté ${fmtNum(cote)} ${cur}</p>
+      <p class="poste-track-phrase ${statut}">${phrase}</p>
+      ${courant && paye < due ? `<div class="poste-track-form">
+        <input type="number" inputmode="numeric" class="text-input poste-add-input" placeholder="Montant" min="0">
+        <button type="button" class="btn-secondary poste-cote-btn">Mettre de côté</button>
+        <button type="button" class="btn-primary poste-paye-btn">J'ai payé</button>
       </div>
+      <div class="poste-track-liens">
+        <button type="button" class="link-btn poste-tout-btn">Payer tout le reste (${fmtNum(apayer)})</button>
+        ${cote > 0 ? `<label class="poste-reserve"><input type="checkbox" class="poste-prend" checked> En prenant sur ma réserve</label>` : ""}
+      </div>` : ""}
     `;
-    row.querySelector(".poste-add-btn").addEventListener("click", async () => {
+    if (courant && paye < due) {
       const input = row.querySelector(".poste-add-input");
-      const amount = Number(input.value);
-      if (!amount || amount <= 0) return;
-      await ensureMonthLoaded(monthKey);
-      if (!MONTHS_CACHE[monthKey]) MONTHS_CACHE[monthKey] = emptyMonthBucket();
-      if (!MONTHS_CACHE[monthKey].reserves) MONTHS_CACHE[monthKey].reserves = {};
-      MONTHS_CACHE[monthKey].reserves[p.id] = (MONTHS_CACHE[monthKey].reserves[p.id] || 0) + amount;
-      saveMonthData(monthKey);
-      renderPostesTracking(financeViewYear, financeViewMonth, revenus);
-    });
+      const lire = () => Math.round(Number(input.value) || 0);
+      const rafraichir = () => { renderFinancePanel(); renderDashboard(); renderHistorique(); };
+      row.querySelector(".poste-cote-btn").addEventListener("click", async () => {
+        const amount = lire(); if (amount <= 0) return;
+        await ensureMonthLoaded(monthKey);
+        if (!MONTHS_CACHE[monthKey]) MONTHS_CACHE[monthKey] = emptyMonthBucket();
+        if (!MONTHS_CACHE[monthKey].reserves) MONTHS_CACHE[monthKey].reserves = {};
+        MONTHS_CACHE[monthKey].reserves[p.id] = (MONTHS_CACHE[monthKey].reserves[p.id] || 0) + amount;
+        saveMonthData(monthKey);
+        rafraichir();
+      });
+      const payer = async (amount) => {
+        if (amount <= 0) return;
+        await ensureMonthLoaded(monthKey);
+        if (!MONTHS_CACHE[monthKey]) MONTHS_CACHE[monthKey] = emptyMonthBucket();
+        const b = MONTHS_CACHE[monthKey];
+        const prend = row.querySelector(".poste-prend");
+        if (prend && prend.checked) {   // l'argent mis de côté sert à payer : il sort de la réserve
+          if (!b.reserves) b.reserves = {};
+          b.reserves[p.id] = Math.max(0, (b.reserves[p.id] || 0) - amount);
+        }
+        await enregistrerTx({ id: newTxId(), type: "depense", category: posteCat(p), date: todayStr(), note: p.nom, amount, poste: p.id });
+        rafraichir();
+      };
+      row.querySelector(".poste-paye-btn").addEventListener("click", () => payer(lire()));
+      row.querySelector(".poste-tout-btn").addEventListener("click", () => payer(apayer));
+    }
     wrap.appendChild(row);
   });
+}
+
+/* Accueil : une seule ligne d'alerte, pour la charge fixe la plus urgente */
+function renderChargesAlerte() {
+  const el = document.getElementById("chargesAlerte"); if (!el) return;
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const { revenus } = monthTotals(y, m);
+  const mal = etatPostes(y, m, revenus).filter((e) => e.statut !== "vert" && e.reste > 0)
+    .sort((a, b) => (a.statut === "rouge" ? 0 : 1) - (b.statut === "rouge" ? 0 : 1));
+  if (!mal.length) { el.hidden = true; return; }
+  const e = mal[0], cur = DATA.settings.currency;
+  el.className = "fin-alerte " + e.statut;
+  el.textContent = `${e.statut === "rouge" ? "⚠" : "•"} ${e.p.nom} : ` + (e.jl < 0 ? `échéance du ${e.limite} dépassée, il reste ${fmtNum(e.reste)} ${cur}` : `il reste ${fmtNum(e.reste)} ${cur} à mettre de côté avant le ${e.limite}`) + (mal.length > 1 ? ` (+${mal.length - 1} autre${mal.length > 2 ? "s" : ""})` : "");
+  el.hidden = false;
 }
 
 /* ============================================================
@@ -1807,7 +1889,7 @@ function dicteeFermer() { dEl("dicteeOverlay").classList.remove("open"); }
 function dicteeAnalyser() {
   const texte = dEl("dicteeTexte").value.trim(), etat = dEl("dicteeEtat");
   if (!texte) { etat.textContent = "Dicte ou écris d'abord ce que tu as dépensé et reçu."; return; }
-  dicteeLignes = analyser(texte, { aujourdhui: new Date(), lang: EN_ ? "en" : "fr", projets: projetsListe() }).map((l, i) => ({ ...l, id: i, garde: true }));
+  dicteeLignes = analyser(texte, { aujourdhui: new Date(), lang: EN_ ? "en" : "fr", projets: projetsListe(), postes: postesDictee() }).map((l, i) => ({ ...l, id: i, garde: true }));
   if (!dicteeLignes.length) { etat.textContent = "Je n'ai trouvé aucun montant. Dis les sommes en chiffres ou en lettres (par exemple « 2 000 pour le transport »)."; dEl("dicteeResultat").innerHTML = ""; return; }
   etat.textContent = "";
   dicteeRendre();
@@ -1847,6 +1929,38 @@ function dicteeProjetBloc(l) {
   const nouveau = p.mode === "nouveau" ? `<input type="text" data-f="projetNom" value="${escapeAttr(p.nom || "")}" placeholder="Nom du projet" aria-label="Nom du projet" maxlength="60"><input type="number" inputmode="numeric" min="0" data-f="projetCible" value="${p.cible || ""}" placeholder="Objectif à atteindre (facultatif)" aria-label="Objectif du projet">` : "";
   return `<div class="dictee-projet"><select data-f="projet" aria-label="Projet d'épargne">${opts.join("")}</select>${nouveau}<p class="small dictee-projet-hint">${dicteeProjetHint(l)}</p></div>`;
 }
+/* « Mis de côté » : la dictée demande pour quoi (épargne, projet, ou charge fixe) */
+function dicteeMdLigne(l) {
+  const d = l.dest, cur = DATA.settings.currency;
+  const postes = DATA.settings.postes || [], projets = projetsListe();
+  const val = d.mode === "poste" ? "p:" + d.id : d.mode === "projet" ? "j:" + d.id : d.mode === "epargne" ? "epargne" : d.mode === "nouveau" ? "nouveau" : "?";
+  const sel = (v) => (val === v ? " selected" : "");
+  const opts = [];
+  if (d.mode === "choisir") opts.push(`<option value="?" selected>— Choisis : mis de côté pour quoi ? —</option>`);
+  opts.push(`<optgroup label="Épargne"><option value="epargne"${sel("epargne")}>Épargne sans projet</option>${projets.map((j) => `<option value="j:${escapeAttr(j.id)}"${sel("j:" + j.id)}>${escapeAttr(j.nom)}</option>`).join("")}<option value="nouveau"${sel("nouveau")}>➕ Nouveau projet d'épargne${d.nomSuggere ? " « " + escapeAttr(d.nomSuggere) + " »" : ""}</option></optgroup>`);
+  if (postes.length) opts.push(`<optgroup label="Charge fixe">${postes.map((p) => `<option value="p:${escapeAttr(p.id)}"${sel("p:" + p.id)}>${escapeAttr(p.nom)}</option>`).join("")}</optgroup>`);
+  const nouveau = d.mode === "nouveau" ? `<input type="text" data-f="mdNom" value="${escapeAttr(d.nom || "")}" placeholder="Nom du projet" aria-label="Nom du projet" maxlength="60"><input type="number" inputmode="numeric" min="0" data-f="mdCible" value="${d.cible || ""}" placeholder="Objectif à atteindre (facultatif)" aria-label="Objectif du projet">` : "";
+  return `<div class="dictee-mvt dictee-md${l.garde ? "" : " off"}${d.mode === "choisir" ? " doute" : ""}" data-id="${l.id}">
+    <div class="dictee-mvt-t"><label class="dictee-garde"><input type="checkbox" data-f="garde" ${l.garde ? "checked" : ""}> </label><span class="dictee-md-titre">Mis de côté</span>
+      <input type="number" inputmode="numeric" min="1" data-f="montant" value="${l.montant}" aria-label="Montant"></div>
+    <div class="dictee-projet"><select data-f="mdDest" aria-label="Mis de côté pour quoi ?">${opts.join("")}</select>${nouveau}<p class="small dictee-projet-hint">${dicteeMdHint(l)}</p></div>
+    <div class="dictee-mvt-b"><input type="date" data-f="date" value="${l.date}" aria-label="Date"></div></div>`;
+}
+function dicteeMdHint(l) {
+  const d = l.dest, cur = DATA.settings.currency;
+  if (d.mode === "choisir") return "⚠ Choisis pour quoi tu as mis cet argent de côté : épargne, projet, ou charge fixe.";
+  if (d.mode === "poste") return `↳ Noté comme « mis de côté » pour « ${escapeAttr(d.nom)} ». Ce n'est pas une dépense : aucun mouvement créé, ton solde ne change pas.`;
+  if (d.mode === "epargne") return "↳ Épargne simple : enregistrée comme un mouvement Épargne.";
+  if (d.mode === "nouveau") return (d.nom || "").trim() ? `↳ Épargne : un projet « ${escapeAttr(d.nom.trim())} » sera créé avec ${fmtNum(l.montant)} ${cur} déjà mis de côté.` : "⚠ Donne un nom au projet.";
+  const x = projetsListe().find((y) => y.id === d.id); if (!x) return "";
+  return `↳ Épargne : mouvement créé, et la barre de « ${escapeAttr(x.nom)} » avancera : ${fmtNum(x.deja)} → ${fmtNum(x.deja + l.montant)}${x.cible ? " / " + fmtNum(x.cible) : ""} ${cur}.`;
+}
+/* Une dépense peut payer une charge fixe (« j'ai payé le loyer ») */
+function dicteePosteBloc(l) {
+  if (!l.poste) return "";
+  const postes = DATA.settings.postes || [];
+  return `<div class="dictee-projet"><select data-f="posteLien" aria-label="Charge fixe payée"><option value="">Ne compte pour aucune charge fixe</option>${postes.map((p) => `<option value="${escapeAttr(p.id)}"${p.id === l.poste.id ? " selected" : ""}>Paie : ${escapeAttr(p.nom)}</option>`).join("")}</select>${l.poste.id ? `<p class="small dictee-projet-hint">↳ Compte pour « ${escapeAttr(l.poste.nom)} » : ce qui est déjà mis de côté pour elle sert d'abord à payer.</p>` : ""}</div>`;
+}
 function dicteeProjetHint(l) {
   const p = l.projet; if (!p) return "";
   const cur = DATA.settings.currency, depot = p.sens === "depot";
@@ -1873,7 +1987,7 @@ function dicteeResume() {
 }
 function dicteeRendre() {
   const zone = dEl("dicteeResultat");
-  const lignes = dicteeLignes.map((l) => `<div class="dictee-mvt${l.garde ? "" : " off"}${l.doute ? " doute" : ""}" data-id="${l.id}">
+  const lignes = dicteeLignes.map((l) => l.type === "misdecote" ? dicteeMdLigne(l) : `<div class="dictee-mvt${l.garde ? "" : " off"}${l.doute ? " doute" : ""}" data-id="${l.id}">
     <div class="dictee-mvt-t"><label class="dictee-garde"><input type="checkbox" data-f="garde" ${l.garde ? "checked" : ""}> </label>
       <select data-f="type"><option value="revenu"${l.type === "revenu" ? " selected" : ""}>Revenu</option><option value="depense"${l.type === "depense" ? " selected" : ""}>Dépense</option></select>
       <input type="number" inputmode="numeric" min="1" data-f="montant" value="${l.montant}" aria-label="Montant"></div>
@@ -1881,6 +1995,7 @@ function dicteeRendre() {
     <div class="dictee-mvt-b"><input type="text" data-f="note" value="${escapeAttr(l.note)}" placeholder="Note" aria-label="Note"><input type="date" data-f="date" value="${l.date}" aria-label="Date"></div>
     ${l.dette ? `<div class="dictee-dette"><input type="text" list="dicteeNoms" data-f="detteNom" value="${escapeAttr(l.dette.nom)}" placeholder="Nom de la personne" aria-label="Personne"><p class="small dictee-dette-hint">${dicteeDetteHint(l)}</p></div>` : ""}
     ${dicteeProjetBloc(l)}
+    ${dicteePosteBloc(l)}
     ${l.doute ? '<p class="small dictee-doute">⚠ À vérifier : je ne suis pas sûr du type ou de la catégorie.</p>' : ""}</div>`).join("");
   const nb = dicteeLignes.filter((l) => l.garde && l.montant > 0).length;
   const noms = [...new Set((DATA.dettes || []).filter(detteOuverte).map((d) => d.nom))];
@@ -1890,6 +2005,24 @@ function dicteeChamp(e) {
   const t = e.target.closest("[data-f]"); if (!t) return;
   const row = t.closest(".dictee-mvt"), l = dicteeLignes.find((x) => String(x.id) === row.dataset.id); if (!l) return;
   const f = t.dataset.f;
+  if (l.type === "misdecote") {
+    const maj = () => { const h = row.querySelector(".dictee-projet-hint"); if (h) h.innerHTML = dicteeMdHint(l); };
+    if (f === "garde") { l.garde = t.checked; dicteeRendre(); return; }
+    if (f === "montant") { l.montant = Math.max(0, Math.round(Number(t.value) || 0)); maj(); return; }
+    if (f === "date") { l.date = t.value; return; }
+    if (f === "mdNom") { l.dest.nom = t.value; maj(); return; }
+    if (f === "mdCible") { l.dest.cible = Math.max(0, Math.round(Number(t.value) || 0)); return; }
+    if (f === "mdDest") {
+      const v = t.value;
+      if (v === "epargne") l.dest = { mode: "epargne" };
+      else if (v === "nouveau") l.dest = { mode: "nouveau", nom: l.dest.nomSuggere || l.dest.nom || "", cible: 0 };
+      else if (v.startsWith("j:")) { const x = projetsListe().find((y) => y.id === v.slice(2)); l.dest = x ? { mode: "projet", id: x.id, nom: x.nom } : { mode: "choisir", candidats: [] }; }
+      else if (v.startsWith("p:")) { const x = (DATA.settings.postes || []).find((y) => y.id === v.slice(2)); l.dest = x ? { mode: "poste", id: x.id, nom: x.nom } : { mode: "choisir", candidats: [] }; }
+      dicteeRendre(); return;
+    }
+    return;
+  }
+  if (f === "posteLien") { const x = (DATA.settings.postes || []).find((y) => y.id === t.value); l.poste = { id: x ? x.id : "", nom: x ? x.nom : "" }; if (x && l.type === "depense") l.categorie = posteCat(x); dicteeRendre(); return; }
   if (f === "detteNom") { if (l.dette) l.dette.nom = t.value; const h = row.querySelector(".dictee-dette-hint"); if (h) h.innerHTML = dicteeDetteHint(l); return; }
   if (f === "projetNom" || f === "projetCible") {
     if (l.projet) { if (f === "projetNom") l.projet.nom = t.value; else l.projet.cible = Math.max(0, Math.round(Number(t.value) || 0)); }
@@ -1918,16 +2051,38 @@ async function dicteeEnregistrer() {
   if (!aGarder.length) return;
   if (aGarder.some((l) => l.projet && l.projet.mode === "choisir")) { dEl("dicteeEtat").textContent = "Choisis d'abord le projet d'épargne concerné (ligne marquée ⚠)."; return; }
   if (aGarder.some((l) => l.projet && l.projet.mode === "nouveau" && !(l.projet.nom || "").trim())) { dEl("dicteeEtat").textContent = "Donne un nom au nouveau projet d'épargne."; return; }
+  if (aGarder.some((l) => l.type === "misdecote" && l.dest.mode === "choisir")) { dEl("dicteeEtat").textContent = "Choisis d'abord pour quoi tu as mis de côté (ligne marquée ⚠)."; return; }
+  if (aGarder.some((l) => l.type === "misdecote" && l.dest.mode === "nouveau" && !(l.dest.nom || "").trim())) { dEl("dicteeEtat").textContent = "Donne un nom au nouveau projet d'épargne."; return; }
   dEl("dicteeEtat").textContent = "";
-  const mois = new Set();
+  const mois = new Set(), opsMd = [];
   for (const l of aGarder) {
-    const tx = { id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: l.type, category: l.categorie, date: l.date || todayStr(), note: (l.note || "").trim(), amount: l.montant };
-    const mk = monthKeyOf(tx.date);
+    const date = l.date || todayStr(), mk = monthKeyOf(date);
     await ensureMonthLoaded(mk);
     if (!MONTHS_CACHE[mk]) MONTHS_CACHE[mk] = emptyMonthBucket();
-    MONTHS_CACHE[mk].transactions.push(tx); mois.add(mk);
+    const bk = MONTHS_CACHE[mk];
+    if (l.type === "misdecote") {
+      const d = l.dest;
+      if (d.mode === "poste") {   // intention seulement : aucun mouvement, le solde ne bouge pas
+        if (!bk.reserves) bk.reserves = {};
+        bk.reserves[d.id] = (bk.reserves[d.id] || 0) + l.montant; mois.add(mk);
+        continue;
+      }
+      const nomP = d.mode === "projet" ? d.nom : d.mode === "nouveau" ? (d.nom || "").trim() : "";
+      bk.transactions.push({ id: newTxId(), type: "depense", category: "Épargne", date, note: nomP ? "Épargne · " + nomP : "Mis de côté", amount: l.montant }); mois.add(mk);
+      if (d.mode === "projet") opsMd.push({ type: "ajout", id: d.id, montant: l.montant });
+      else if (d.mode === "nouveau") opsMd.push({ type: "nouveau", nom: nomP, cible: d.cible || 0, deja: l.montant });
+      continue;
+    }
+    const tx = { id: newTxId(), type: l.type, category: l.categorie, date, note: (l.note || "").trim(), amount: l.montant };
+    if (l.poste && l.poste.id && l.type === "depense") {   // paie une charge fixe : d'abord sur ce qui était mis de côté
+      tx.poste = l.poste.id;
+      if (!bk.reserves) bk.reserves = {};
+      bk.reserves[l.poste.id] = Math.max(0, (bk.reserves[l.poste.id] || 0) - l.montant);
+    }
+    bk.transactions.push(tx); mois.add(mk);
   }
   mois.forEach((mk) => saveMonthData(mk));
+  if (opsMd.length) appliquerProjets(opsMd);
   let dettesTouchees = false;
   aGarder.forEach((l) => {
     if (!l.dette || !l.dette.nom.trim()) return;
@@ -1960,7 +2115,7 @@ function setupDictee() {
   dEl("dicteeOverlay").addEventListener("click", (e) => { if (e.target === dEl("dicteeOverlay")) dicteeFermer(); });
   dEl("dicteeAnalyser").addEventListener("click", dicteeAnalyser);
   const z = dEl("dicteeResultat");
-  z.addEventListener("change", dicteeChamp); z.addEventListener("input", (e) => { if (e.target.matches("input[data-f='montant'],input[data-f='note'],input[data-f='detteNom'],input[data-f='projetNom'],input[data-f='projetCible']")) dicteeChamp(e); });
+  z.addEventListener("change", dicteeChamp); z.addEventListener("input", (e) => { if (e.target.matches("input[data-f='montant'],input[data-f='note'],input[data-f='detteNom'],input[data-f='projetNom'],input[data-f='projetCible'],input[data-f='mdNom'],input[data-f='mdCible']")) dicteeChamp(e); });
   z.addEventListener("click", (e) => { if (e.target.id === "dicteeEnregistrer") dicteeEnregistrer(); else if (e.target.id === "dicteeFermerOk") dicteeFermer(); });
 }
 

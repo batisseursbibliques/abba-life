@@ -116,6 +116,7 @@
         <div class="card fin-accueil" id="finAccueil">
           <p class="card-caption">Mes finances</p>
           <div class="fin-sem bud-accueil" id="budAccueil" hidden></div>
+          <p class="fin-alerte" id="chargesAlerte" hidden></p>
           <div class="fin-mois">
             <p class="eyebrow">Ce mois-ci</p>
             <div class="ledger-row total">
@@ -196,6 +197,12 @@
               <div class="ledger-row"><span>Dîme donnée</span><span class="num" id="finTitheGiven">0</span></div>
               <div class="ledger-row total"><span>Écart</span><span class="num" id="finTitheGap">0</span></div>
             </div>
+          </div>
+
+          <div id="postesTrackingCard" class="charges-bloc" style="display:none;">
+            <p class="eyebrow">Mes charges du mois</p>
+            <p class="settings-hint">Mets de côté au fil du mois pour ne pas être surpris. « Mettre de côté » n'est pas une dépense ; « J'ai payé » en est une.</p>
+            <div id="postesTracking"></div>
           </div>
 
           <div class="budget-block">
@@ -287,9 +294,9 @@
           </details>
 
           <details class="card acc" id="accPostes">
-            <summary><span class="acc-title">Mes postes fixes</span><span class="acc-hint" id="accPostesSum"></span></summary>
+            <summary><span class="acc-title">Mes charges fixes</span><span class="acc-hint" id="accPostesSum"></span></summary>
             <div class="acc-body">
-              <p class="settings-hint">Ex. Loyer, scolarité — un montant fixe chaque mois, ou un pourcentage de tes revenus. Ils sont comptés dans Vie courante.</p>
+              <p class="settings-hint">Ce que tu dois payer chaque mois : loyer, scolarité, électricité… Tu les crées ici ; tu les suis au jour le jour dans « Vue d'ensemble », pour ne jamais être surpris à la fin du mois. Ils sont comptés dans Vie courante.</p>
               <div id="postesList"></div>
               <form id="addPosteForm" style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
                 <input type="text" id="posteNom" class="text-input" placeholder="Ex. Loyer" required>
@@ -300,12 +307,12 @@
                   </select>
                   <input type="number" id="posteValeur" class="text-input" placeholder="Ex. 25000" min="0" required style="flex:1;">
                 </div>
-                <button class="btn-primary" type="submit">Ajouter ce poste</button>
+                <div style="display:flex;gap:8px;">
+                  <input type="number" id="posteJour" class="text-input" placeholder="À payer avant le… (jour, facultatif)" min="1" max="31" style="flex:1;">
+                  <select id="posteCat" class="text-input" style="flex:1;" aria-label="Catégorie de la dépense"></select>
+                </div>
+                <button class="btn-primary" type="submit">Ajouter cette charge</button>
               </form>
-              <div id="postesTrackingCard" style="display:none;margin-top:14px;">
-                <p class="eyebrow">Suivi de mes postes (ce mois-ci)</p>
-                <div id="postesTracking"></div>
-              </div>
             </div>
           </details>
 

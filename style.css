@@ -1158,3 +1158,25 @@ html[data-espace] .fin-sec .acc-body details.card.acc{background:transparent;box
 .dictee-projet select,.dictee-projet input{width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);margin-top:6px;}
 .dictee-projet-hint{margin:4px 0 0;color:var(--ink-soft);}
 .bud-projet-tete .num{flex:none;white-space:nowrap;}
+
+/* ============================================================
+   Charges fixes : suivi dans Vue d'ensemble, alerte d'accueil, dictée « mis de côté »
+   ============================================================ */
+.charges-bloc{margin:14px 0 4px;}
+.poste-track-head{flex-wrap:wrap;}
+.poste-track-date{font-size:11.5px;color:var(--ink-soft);}
+.poste-bar{display:flex;height:9px;border-radius:6px;background:var(--line);overflow:hidden;margin:2px 0 6px;}
+.poste-bar .pb-paye{background:var(--ink,#3a3326);}
+.poste-bar .pb-cote{background:var(--sage);opacity:.75;}
+.poste-track-nums{margin-bottom:4px;overflow-wrap:anywhere;}
+.poste-track-phrase{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--ink-soft);}
+.poste-track-phrase.orange{color:#a8691a;}
+.poste-track-phrase.rouge{color:var(--brick);}
+.poste-track-form{flex-wrap:wrap;}
+.poste-track-form input{flex:1 1 90px;min-width:0;}
+.poste-track-form button{flex:1 1 auto;white-space:nowrap;}
+.poste-track-liens{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin-top:6px;}
+.poste-reserve{font-size:12.5px;color:var(--ink-soft);display:flex;align-items:center;gap:6px;}
+.fin-alerte{margin:8px 0;padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;background:#fbefd6;color:#8a5a12;}
+.fin-alerte.rouge{background:#f6dcd6;color:var(--brick);}
+.dictee-md-titre{flex:1;font-weight:600;}
