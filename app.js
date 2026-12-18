@@ -2375,9 +2375,9 @@ function renderHistorique() {
   for (let i = 5; i >= 0; i--) {
     let m = now.getMonth() - i, y = now.getFullYear();
     while (m < 0) { m += 12; y--; }
-    const { entrees, depenses } = monthTotals(y, m);
-    months.push({ m, y, net: entrees - depenses });
-    maxVal = Math.max(maxVal, Math.abs(entrees - depenses));
+    const { revenus, depenses } = monthTotals(y, m);   // « revenus » = sans les emprunts, remboursements reçus ni retraits d'épargne
+    months.push({ m, y, net: revenus - depenses });
+    maxVal = Math.max(maxVal, Math.abs(revenus - depenses));
   }
   months.forEach(mo => {
     const h = Math.max(4, (Math.abs(mo.net) / maxVal) * 110);
