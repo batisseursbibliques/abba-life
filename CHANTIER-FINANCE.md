@@ -1,0 +1,198 @@
+# CHANTIER FINANCE — ABBA Life (document de suivi et de reprise)
+
+> **À lire en premier par tout Claude qui reprend ce travail** (compte de Jean, de son épouse, ou autre).
+> Ce document contient tout : le but, les règles, l'architecture du code, ce qui est fait, ce qui reste, les détails de chaque étape.
+> **Mets à jour la section 9 (Journal de bord) après chaque étape**, et coche les cases de la section 6. Sans cela, le suivant perd le fil.
+
+Dernière mise à jour : 18 décembre 2026 (création du document).
+
+---
+
+## 1. Le but
+
+Faire de l'onglet **Finance** d'ABBA Life un outil qui aide vraiment une personne à **sortir d'embarras financier, arriver à la liberté financière et maîtriser ses finances** (public : Bâtisseurs, Bénin, FCFA, revenus souvent irréguliers : commerce, activités variables).
+
+Ce qui existe déjà : budget du mois, budget de la semaine avec voyant, charges fixes, dîme/épargne/générosité, projets d'épargne, dettes et prêts, dictée, bilan mensuel.
+Ce qu'on ajoute (voir section 6) : argent réellement disponible, plan de sortie de dettes, valeur nette dans le temps, coussin de sécurité, parcours en étapes, tendances budget/réel, saisie rapide, prudence pour revenus irréguliers.
+
+## 2. RÈGLE D'ORGANISATION (exigence de l'utilisateur, à respecter pour TOUT ajout)
+
+L'onglet Finance a été en désordre (« pêle-mêle ») puis a été rangé en accordéons. **On ne doit pas le déranger à nouveau.** Chaque ajout se place là où il doit être :
+
+1. **Un accordéon = un sujet.** Chaque accordéon a un titre court et une ligne-résumé (`acc-hint`) qui dit l'essentiel sans l'ouvrir.
+2. **Ce qui appartient à un sujet existant entre dans cet accordéon**, en haut ou en bas selon l'importance, sous un petit titre (`eyebrow`). Exemple : le plan de sortie de dettes va **dans « Dettes et prêts »**, pas ailleurs.
+3. **Un sujet nouveau qui n'a pas de place = un nouvel accordéon**, jamais un bloc isolé posé au niveau de l'onglet.
+4. **Ordre des accordéons = fréquence d'usage** : ce qu'on regarde tous les jours en haut, ce qu'on règle rarement en bas.
+5. **Rien de long dans « Vue d'ensemble »** : elle doit rester lisible d'un coup d'œil (semaine, mois, répartition, charges). Les détails vont dans l'accordéon du sujet.
+6. **Même style partout** : `details.card.acc.fin-sec`, `summary > .acc-title + .acc-hint`, contenu dans `.acc-body`. Lignes de chiffres : `.ledger-row`. Petits titres : `.eyebrow`. Textes d'aide : `.settings-hint`. Boutons de lien : `.link-btn`. Ne pas inventer de nouveaux styles si un existant convient.
+7. **Pas de doublon** : un même chiffre ne s'affiche qu'à un endroit principal ; ailleurs on met un lien ou un résumé.
+8. **Mobile d'abord** (téléphone Android, Chrome) : tout doit tenir sans défilement horizontal ; textes courts ; zones de toucher larges.
+9. **Langue** : français d'abord, anglais via `t("fr", "en")` comme dans le reste du code.
+
+### Structure cible de l'onglet Finance (ordre des accordéons)
+
+| # | Accordéon | Id | Contenu | Statut |
+|---|-----------|----|---------|--------|
+| 1 | **Vue d'ensemble** (ouvert par défaut) | `finSecVue` | Ma semaine · Le mois · Répartition du mois · Mes charges du mois | existe |
+| 2 | **Ma situation** | `finSecSituation` (à créer) | Mon argent disponible · Ma valeur nette + courbe · Où j'en suis (parcours en étapes) | **à créer** (étapes A, C, E) |
+| 3 | **Budget** | `finSecBudget` | Budget du mois · (plus tard) Tendances budget/réel sur 6 mois | existe (+ étape F) |
+| 4 | **Mouvements** | `finSecMouv` | Liste du mois | existe |
+| 5 | **Dettes et prêts** | `finSecDettes` | **Mon plan de sortie de dettes (en haut)** · Je dois · On me doit · Ajouter | existe (+ étape B) |
+| 6 | **Mes projets d'épargne** | `finSecProjets` | **Coussin de sécurité (en haut)** · autres projets | existe (+ étape D) |
+| 7 | **Réglages** | `finSecReglages` | Réglages du budget · Ma répartition biblique · Mes charges fixes · (plus tard) Mes dépenses fréquentes | existe (+ étape G) |
+
+Autres endroits touchés : onglet **Aujourd'hui** (accueil, carte `budAccueil`), onglet **Historique** (graphique « Évolution financière »), fenêtre **+ Mouvement** et fenêtre **Dicter**.
+
+## 3. Comment travailler (obligatoire)
+
+### Dépôts GitHub (organisation `batisseursbibliques`)
+- **`abba-life`** : **l'application, SEULE source du code.** On travaille ici, jamais ailleurs.
+- **`abba-gestion`** : reçoit une **copie automatique** dans `public/abba-life/` (Firebase Hosting, projet `abba-g`). **Ne jamais modifier cette copie à la main** (le garde-fou `scripts/garde-copie.sh` bloque la publication). Les fichiers partagés `public/abba-batisseur/*` (dont `budget-cible.js`, importé par `budget.js` via `/abba-batisseur/budget-cible.js`) vivent dans `abba-gestion`, pas dans `abba-life`.
+- **`ABBA-Parcours`** : les règles Firestore (`firestore.rules`) ont leur source unique ici.
+
+### Cycle de chaque modification (préférence de l'utilisateur)
+1. Cloner/mettre à jour `abba-life`, travailler sur une branche (ex. `finance-etape-a`).
+2. Vérifier la syntaxe (voir section 8) et tester les calculs avec le petit banc d'essai Node (section 8).
+3. **Passer le numéro de cache de `sw.js` à la version suivante** (`const CACHE_NAME = "abba-life-vNN"`), sinon le téléphone garde l'ancienne version.
+4. **Fusionner dans `main` et pousser.** Le workflow `.github/workflows/publier-domaine.yml` copie tout dans `abba-gestion/public/abba-life`, ce qui déclenche le déploiement. (Les fichiers `*.md` et `.github/**` ne déclenchent pas de publication.)
+5. Vérifier que le workflow « Publier sur batisseursbibliques.org » est en `success` (API GitHub : `/repos/batisseursbibliques/abba-life/actions/runs`).
+6. **L'utilisateur regarde sur son téléphone.** Si cela ne lui convient pas : on revient en arrière (`git revert <commit>` puis pousser, ne pas réécrire l'historique).
+7. Noter l'étape dans le Journal (section 9).
+
+### Le jeton GitHub
+- L'utilisateur donne un jeton au début de chaque session. **Ne jamais l'écrire dans un fichier, un commit, la mémoire ou ce document.** Pour pousser sans le stocker : `git -c http.extraHeader="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push origin main`. Lui rappeler de le révoquer en fin de chantier.
+- Le domaine de publication indiqué par le workflow est `batisseursbibliques.org` (l'utilisateur dicte parfois un nom proche : à lui confirmer si besoin).
+
+### Style de collaboration
+- L'utilisateur **dicte à la voix** (phrases longues, familières). Reformuler pour confirmer si un point est ambigu. Réponses en **français**, claires, sans jargon, **une seule question à la fois** si nécessaire.
+- Il valide les propositions avant les gros chantiers ; une fois validées, on construit sans redemander.
+- Dire honnêtement ce qui n'a pas pu être testé sur un vrai écran.
+
+## 4. Architecture du code (ce qu'il faut savoir)
+
+### Fichiers
+- `index.html` : structure de tous les onglets (Finance = `#panel-finance`).
+- `app.js` (~2 500 lignes) : cœur (données, spirituel, agenda, **finance générale, dettes, charges fixes, dictée, historique**).
+- `budget.js` (~500 lignes) : **budget** (mois, semaine, voyant, projets d'épargne, « d'abord Dieu »). Reçoit un contexte `X` d'`app.js` via `initBudget(ctx)`.
+- `style.css` : styles (classes `bud-*` pour le budget, `acc`, `ledger-row`, `budget-bar-*`, `dette-*`, `poste-*`).
+- `sw.js` : service worker, **numéro de cache à incrémenter**.
+- `sync.js` / `firebase-config.js` : synchronisation Firestore. `dictee.js` : analyse de la dictée.
+
+### Données (Firestore par utilisateur `users/{uid}/…`)
+- **Document budget** (`users/{uid}/priv/budget`, objet `B` dans `budget.js`) :
+  - `weekStart` (0=dimanche … 6=samedi, 1 par défaut) ; `invitations` (bool)
+  - `mois` : `{ "2026-12": { revenu, lignes: { "Nourriture": 40000, … }, modes: { "Logement": { mode: "date", jour: 22 }, "Nourriture": { mode: "semaine" } }, creeLe } }`
+  - `semaines` : `{ "2026-12-14": { plafond, report, lignes: { cat: montant }, v: 2, creeLe } }` — `v: 2` = calculée avec les modes ; **sans `v` = ancien calcul** (migrée une seule fois pour la semaine en cours dans `migrerSemaineCourante`).
+  - `bilans` : `{ "2026-12": { bien, derapage, corriger } }` ; `projets` : `[ { id, nom, cible, date, deja } ]`
+- **Transactions** : par mois (`MONTHS_CACHE[mk].transactions`, chargées avec `ensureMonthLoaded(s)`). Forme : `{ id, type: "revenu"|"depense", category, date: "AAAA-MM-JJ", note, amount }`. Pas de champ « compte ».
+- **Dettes** (`DATA.dettes`, sauvées par `saveDettesData`) : `{ id, nom, sens: "dois"|"du", montantInitial, montantRestant, echeance?, abandon? }` (sans `sens` = « je dois »).
+- **Réglages** (`DATA.settings`) : `currency`, `tithe`, `savings`, `generosity`, `living` (%), `postes` (charges fixes : `{ id, nom, type: "fixe"|"pourcentage", valeur, jour, mode: "mois"|"suivant", categorie }`).
+
+### Catégories (`app.js`)
+`EXPENSE_CATEGORIES` : Dîme, Offrandes / Missions, Logement, Nourriture, Transport, Santé, Éducation des enfants, Soins aux parents, Aide aux pauvres / Générosité, Épargne, Loisirs / Personnel, Autre dépense, Remboursement de dette, Prêt accordé.
+`INCOME_CATEGORIES` : Salaire, Commerce, Don reçu, Autre revenu, Emprunt reçu, Remboursement reçu (+ « Retrait d'épargne » via dictée/mouvement).
+`NON_REVENU` = Emprunt reçu, Remboursement reçu, Retrait d'épargne (comptent dans le solde, **jamais** dans la base de la dîme/épargne/générosité).
+`LIVING_EXCLUDE` = Dîme, Épargne, générosité, Prêt accordé (≠ « vie courante »).
+`DETTE_CAT_ACTION` : lie les catégories de dette aux actions (remboursement / recu / emprunt / pret).
+
+### Fonctions clés
+- `budget.js` : `modeDe/jourDe` (modes d'une ligne), `detailSemaine`, `echeancesSemaine`, `ligneEcheance`, `depensesQuot` (quotidien seul), `alertes`, `reportDe`, `etatSemaine` (voyant), `etapePlan` (formulaire du mois), `repartitionMois` + `etapeFin` (explication), `ouvrirSemaine`, `carteSemaine`, `carteMois`, `carteProjets`, `rendreFinance`, `rendreAccueil`, `appliquerProjets`.
+- `app.js` : `renderFinancePanel`, `monthTotals`, `renderBudgetBars`, `etatPostes`/`renderPostesTracking`, `renderDettesTracking`, `mouvementDette`, `faireAvancer`, `creerOuAugmenter`, `trouverDette`, `setupTxModal` (+ `majTxProjet`, `majTxDette`), dictée (`dicteeEnregistrer`…), `renderHistorique`, `renderDashboard`.
+- Utilitaires de dates (dans `/abba-batisseur/budget-cible.js`, importé en `C`) : `C.lire, C.plus, C.moisDe, C.joursDuMois, C.debutSemaine, C.ecartJours, C.moisPrecedent`.
+- Conventions : `t(fr, en)` pour les textes ; `esc()`/`escapeAttr()` pour tout texte venant de l'utilisateur ; `X.fmtNum(n)` pour les montants ; `proteger("nom", fn)` entoure les blocs d'affichage pour qu'une erreur ne vide pas tout l'écran.
+
+## 5. Déjà fait (avant ce document)
+
+- **Budget par modes** (commit `28751a3`, cache v92) : chaque ligne du budget du mois est « chaque semaine » / « à une date » (jour 1–31) / « au besoin ». Le voyant ne regarde que le quotidien (lignes « chaque semaine », part calculée jour par jour). Les paiements à date s'affichent à part ; alerte précise par poste (« 23 000 de plus que prévu en remboursement de dette ») ; fenêtre d'explication à l'enregistrement du mois ; « Modifier ma semaine » avec détail par poste.
+- **Mouvement ↔ dette + paiement partiel** (commit `467ca59`, cache v93) : dans « + Mouvement », la catégorie de dette ouvre un choix de la personne (la barre avance) — aussi pour remboursement reçu, emprunt, prêt. Dans « Ma semaine », un paiement à date s'affiche sur deux lignes (nom, puis « avant le … »), et si une partie est payée, le **reste** s'affiche en gros avec « X payés sur Y ».
+- Avant : charges fixes, dettes/créances, projets d'épargne, dictée, bilan mensuel (voir historique git).
+- **Limite connue** : le « payé » d'une ligne à date additionne tout le mois pour la catégorie (pas par personne). Décision : on garde (la carte reste simple ; le détail par personne est dans « Dettes et prêts »).
+- **Décisions de l'utilisateur** : suivre le mois entier pour la dette sans détail par personne dans la carte ; améliorations proposées validées ; **commencer par les étapes A et B** ; revenus **irréguliers** (activités variables).
+
+## 6. Les étapes (cocher au fur et à mesure)
+
+Ordre conseillé : **A → B → (organisation « Ma situation ») → C → D → E → F → G → H.** Chaque étape est publiée séparément (section 3) et validée sur téléphone.
+
+### [ ] ÉTAPE A — Mon argent disponible (accordéon « Ma situation »)
+**Problème** : « Solde » du mois = entrées − sorties du mois seulement ; il affiche −39 000 alors que l'argent réel en poche est inconnu → inquiète à tort et ne reflète pas la réalité.
+**À construire** :
+- Créer l'accordéon **« Ma situation »** (`finSecSituation`) juste après « Vue d'ensemble », avec résumé (`acc-hint`) : « Disponible : X ».
+- Sous-bloc **« Mon argent disponible »** : liste de comptes `B.comptes = [ { id, nom, solde } ]` (suggestions à la création : Espèces, Mobile Money, Banque ; l'utilisateur peut renommer/ajouter/supprimer) + `B.situationRef = { date: "AAAA-MM-JJ", total }` (dernier réajustement).
+- Bouton **« Mettre à jour mes soldes »** : l'utilisateur saisit ce qu'il a réellement dans chaque compte ; on enregistre `situationRef`.
+- **Solde attendu** = total de réf. + toutes les entrées − toutes les sorties **datées après** la date de réf. (les mouvements du jour de réf. sont supposés déjà comptés). Si l'écart avec le réel saisi est ≠ 0, l'afficher simplement : « Il te manque 2 500 : une dépense non saisie ? » ou « 2 500 de plus que prévu » (ne pas créer de mouvement automatique).
+- Dans « Le mois » (Vue d'ensemble), renommer « Solde » en **« Solde du mois »** (flux) et afficher une ligne **« Argent disponible »** (= solde attendu) seulement si les soldes ont été saisis.
+- Première utilisation : message d'invitation clair (« Écris ce que tu as aujourd'hui pour que ton solde soit vrai »).
+**Fichiers** : `budget.js` (données `B`, fenêtre, bloc d'affichage `rendreSituation`), `index.html` (nouvel accordéon + conteneur `#budSituationWrap`), `app.js` (appel d'affichage + libellé « Solde du mois »), `style.css` si besoin, `sw.js`.
+**Points d'attention** : épargne et « mis de côté » sont des sorties de l'argent disponible ; « Retrait d'épargne » est une entrée ; pas de champ compte dans les transactions (le calcul attendu se fait au niveau du total) ; sauvegarde via `sauver()` (Firestore `saveBudget`).
+
+### [ ] ÉTAPE B — Plan de sortie de dettes (dans « Dettes et prêts »)
+**Problème** : chaque dette a sa barre, mais rien ne les relie ; pas d'ordre, pas de date de fin.
+**À construire** (en haut de l'accordéon `finSecDettes`, sous « Mon plan », avant « Je dois ») :
+- **Total dû en grand** + barre globale (total remboursé / total initial des dettes « je dois » ouvertes).
+- Choix de la **méthode** : « la plus petite d'abord » (défaut), « l'échéance la plus proche », « mon ordre » (réordonnable). Stocké : `B.planDettes = { methode, ordre: [ids], mensualite }`.
+- **Mensualité** que la personne peut consacrer aux dettes (pré-remplie avec la ligne « Remboursement de dette » du budget du mois ; modifiable). Pour revenus irréguliers : proposer aussi « mensualité prudente ».
+- **Projection** (simulation mois par mois sans intérêt dans un premier temps) : « À ce rythme, tu es libre de dettes en **mars 2027** » ; « Avec 5 000 de plus par mois, ce serait **février 2027** ». Gérer : aucune dette, mensualité vide, projection > 10 ans (« très long : augmente la mensualité »).
+- **Dette prioritaire** mise en évidence (« Ta prochaine dette à solder : Prisca, reste 40 000 »).
+- Liens : un toucher sur la ligne « Remboursement de dette » de « Ma semaine » **ouvre et fait défiler vers** `finSecDettes` ; le formulaire du budget du mois **pré-remplit** la ligne « Remboursement de dette » avec la somme des échéances du mois (ou la mensualité du plan).
+- (Option ultérieure : champ « taux d'intérêt » par dette.)
+**Fichiers** : `app.js` (zone dettes : `renderDettesTracking`, nouveau `renderPlanDettes`), `index.html` (conteneur `#planDettes` en tête de `finSecDettes`), `budget.js` (stockage `planDettes`, pré-remplissage, lien depuis la carte semaine), `style.css`, `sw.js`.
+
+### [ ] ÉTAPE C — Ma valeur nette dans le temps (accordéon « Ma situation »)
+- **Valeur nette** = argent disponible + épargne (somme `deja` des projets) + ce qu'on me doit − ce que je dois.
+- Instantané mensuel `B.situation = { "2026-12": { dispo, epargne, creances, dettes, net } }` pris à chaque mise à jour des soldes (et au 1er affichage du mois).
+- Courbe/barres sur 6 mois dans « Ma situation » : « Ta situation s'améliore de +X par mois ».
+- Onglet Historique : le graphique actuel (entrées − dépenses par mois) est **faussé** (compte emprunts/remboursements reçus) : le renommer « Flux du mois » ou le remplacer par la valeur nette ; décision à valider avec l'utilisateur.
+
+### [ ] ÉTAPE D — Coussin de sécurité (dans « Mes projets d'épargne »)
+- Projet créé d'office en tête : « Coussin de sécurité », objectif = **1 mois** de dépenses de vie courante (moyenne des 3 derniers mois, sinon budget), puis 3 mois, puis (revenus irréguliers) **6 mois**.
+- Afficher « Tu tiens X jours/semaines sans revenu ». S'appuie sur `B.projets` (+ marqueur `type: "coussin"`).
+
+### [ ] ÉTAPE E — Parcours en étapes « Où j'en suis » (dans « Ma situation »)
+1. Je suis mes dépenses (saisie régulière) → 2. Premier coussin (1 mois) → 3. Sortir des dettes → 4. Coussin de 3 à 6 mois → 5. Faire grandir une activité / investir.
+- Étape courante calculée à partir des données ; texte d'encouragement court ; lien vers les modules « création de richesse » du Parcours Bâtisseur (voir `/areas` mémoire ABBA Parcours : modules 14.1/14.2).
+
+### [ ] ÉTAPE F — Budget comparé au réel sur 6 mois (dans « Budget »)
+- Sous-bloc « Tendances » : par poste, prévu vs dépensé sur 6 mois (mois à charger avec `ensureMonthsLoaded`), + **taux d'épargne** du mois (épargne / revenus reçus).
+- Mettre en évidence les dérapages qui reviennent (poste dépassé ≥ 2 mois sur 3).
+
+### [ ] ÉTAPE G — Saisie rapide et rappel d'oubli
+- Dans Réglages : « Mes dépenses fréquentes » (nom, catégorie, montant) → boutons rapides dans « + Mouvement » (`B.favoris`).
+- Rappel doux : « Aucune dépense saisie depuis 3 jours » dans « Ma semaine » ou l'accueil (un oubli fausse le budget).
+
+### [ ] ÉTAPE H — Revenus irréguliers (transversal)
+- Dans le formulaire du budget du mois : afficher à côté du revenu attendu un **revenu prudent** (le plus bas des 3 à 6 derniers mois reçus) et laisser choisir lequel sert de base.
+- Quand un gros revenu arrive (`apresRevenu`) : proposer aussi la part « dettes » en plus de dîme et épargne (règle « d'abord Dieu, ensuite l'avenir, puis les dettes »).
+
+## 7. Décisions ouvertes / à demander à l'utilisateur
+- Étape C : remplacer le graphique de l'Historique ou seulement le renommer ?
+- Étape A : quels comptes par défaut (Espèces, Mobile Money, Banque) ? Y a-t-il aussi de l'argent de l'activité (commerce) à séparer de l'argent personnel ? (le mélange perso/commerce est une cause classique de désordre)
+- Étape B : y a-t-il des intérêts sur certaines dettes ?
+- Domaine de publication : confirmer `batisseursbibliques.org`.
+
+## 8. Vérifications avant chaque publication
+1. **Syntaxe** : `node --check` ne lit pas les modules ES directement ; copier le fichier en `.mjs` et, pour `budget.js`, remplacer la ligne `import * as C from "/abba-batisseur/budget-cible.js"` par un import relatif de la copie de `abba-gestion/public/abba-batisseur/budget-cible.js` : `cp app.js /tmp/a.mjs && node --check /tmp/a.mjs`.
+2. **Banc d'essai des calculs** : copier `budget.js` en `.mjs` dans un dossier avec `budget-cible.js`, y ajouter en bas `export const __t = { … }` (fonctions à tester + un `setB(b, x)` qui remplace `B` et `X`), puis écrire un petit script Node avec de fausses transactions (modèle de la capture : loyer 20 000, dette 30 000, nourriture 5 000, transport 2 000) et vérifier les résultats attendus.
+3. **Cache** : incrémenter `sw.js`.
+4. **Pas de nouveaux fichiers cachés** : `publier-domaine.yml` copie tout le dépôt sauf `.git`, `.github`, `scripts`, `android-batisseur`, `*.md`, etc. ; un nouveau fichier JS est publié tout seul, mais s'il est importé il doit être dans la liste du `sw.js` si le service worker pré-charge les fichiers (vérifier).
+5. **Workflow** vert (section 3, point 5), puis test sur téléphone par l'utilisateur.
+6. **Retour arrière** prêt : noter le dernier commit sain dans le Journal.
+
+## 9. JOURNAL DE BORD (le plus récent en haut)
+
+| Date | Étape | Fait | Commit / cache | À vérifier sur téléphone |
+|------|-------|------|----------------|--------------------------|
+| 2026-12-18 | — | Création de ce document (aucun changement de code) | — | — |
+| 2026-12-18 | Avant chantier | Mouvement ↔ dette ; paiement partiel dans la semaine | `467ca59` / v93 | validé par aperçu de l'utilisateur à confirmer |
+| 2026-12-18 | Avant chantier | Budget par modes (semaine / date / besoin), alertes précises | `28751a3` / v92 | validé : capture « Il me reste 3 690 », voyant vert |
+
+## 10. Pièges connus
+- **Ne jamais** modifier `abba-gestion/public/abba-life/` à la main.
+- Une `const` de niveau module utilisée par une fonction doit être **déclarée avant l'appel exécuté au chargement** (erreur « avant initialisation ») ; les appels dans des gestionnaires d'événements sont sûrs.
+- Les semaines sans `v` sont de l'ancien calcul : `reportDe` renvoie `null` pour elles (on ne reporte rien).
+- Les modes par défaut s'appliquent à un budget de mois sans `modes` (`MODES_DEFAUT` dans `budget.js`).
+- Toujours échapper les textes saisis (`esc`, `escapeAttr`) avant de les mettre dans du HTML.
+- Les transactions d'un mois ne sont en mémoire que si le mois est chargé : appeler `await X.ensureMonthsLoaded([...])` / `ensureMonthLoaded` avant de calculer sur un autre mois.
+- Ne pas écrire le jeton GitHub dans le dépôt.
+
+## 11. Message type pour reprendre depuis un autre compte Claude
+> « Je continue le chantier Finance d'ABBA Life. Voici le jeton GitHub (accès aux dépôts batisseursbibliques). Clone `abba-life`, lis entièrement `CHANTIER-FINANCE.md`, respecte la règle d'organisation (section 2), reprends à la première étape non cochée de la section 6, puis publie (fusion dans main), mets à jour le Journal et dis-moi ce que je dois vérifier sur mon téléphone. »
