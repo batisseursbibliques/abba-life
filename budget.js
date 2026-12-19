@@ -834,7 +834,7 @@ const dimeBaseMois = (cle) => dimeBaseDuMois(D().transactions.filter((x) => x.da
 let espace = "perso", actSel = "tout";
 /* Étape K3 : catégories propres à chaque modèle d'activité. Mobile Money : pas de « Dépôt » ni « Retrait » ici, ce sont des déplacements entre
    les deux caisses (espèces / unités), jamais des gains ; seule la « Commission » est un revenu. */
-const CHARGES_ACT = ["Salaire ouvrier", "Transport", "Loyer", "Électricité / eau"];
+const CHARGES_ACT = ["Salaire ouvrier", "Transport", "Loyer", "Électricité / eau", "Communication"];
 export const CATS_MODELE = {
   commerce: { revenu: ["Ventes", "Autre entrée"], depense: ["Achats de stock", ...CHARGES_ACT, "Autre dépense d'activité"] },
   service: { revenu: ["Paiement de client", "Avance de client", "Autre entrée"], depense: ["Matières et fournitures", ...CHARGES_ACT, "Autre dépense d'activité"] },
