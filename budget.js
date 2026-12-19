@@ -658,12 +658,12 @@ async function ouvrirSoldes() {
 /* ============================================================
    ACTIVER MON ACTIVITÉ (étape K1 du chantier Finance, voir CHANTIER-FINANCE.md)
    Bouton de l'en-tête de l'onglet Finance (et « + Ajouter une activité » dans « Mon activité »). Pour chaque activité : un nom, un modèle
-   (Commerce, Service ou couture, Mobile Money, Autre : il servira en K3 pour les catégories et le calcul du bénéfice) et ce qu'il y a dans sa caisse.
+   (Commerce, Service, Mobile Money, Autre : il servira en K3 pour les catégories et le calcul du bénéfice) et ce qu'il y a dans sa caisse.
    Chaque activité a sa caisse = un endroit « Activité » (compte.activiteId) : tout le filtre central de l'étape J continue de marcher.
    ============================================================ */
 const MODELES = () => ({
   commerce: { nom: t("Commerce", "Trade"), aide: t("Tu achètes pour revendre : boutique, vente de crédit, restauration, marché…", "You buy to resell: shop, airtime, food, market…") },
-  service: { nom: t("Service ou couture", "Service or sewing"), aide: t("Tu travailles sur commande : couture, coiffure, réparation, menuiserie…", "You work on orders: sewing, hairdressing, repairs, carpentry…") },
+  service: { nom: t("Service", "Service"), aide: t("Tu travailles sur commande : couture, coiffure, réparation, menuiserie…", "You work on orders: sewing, hairdressing, repairs, carpentry…") },
   momo: { nom: "Mobile Money", aide: t("Tu fais des dépôts et des retraits pour les autres : seule ta commission est un gain.", "You handle deposits and withdrawals for others: only your commission is a gain.") },
   autre: { nom: t("Autre", "Other"), aide: t("Une autre activité qui rapporte de l'argent.", "Another activity that earns money.") },
 });
@@ -845,7 +845,8 @@ function habillerEspace() {
   if (actSel !== "tout" && !sel) actSel = "tout";
   band.innerHTML = `<p class="fb-titre">${t("Mon activité", "My business")} · ${esc(sel ? sel.nom : (acts.length > 1 ? t("Toutes mes activités", "All my businesses") : (acts[0] ? acts[0].nom : "")))}</p>
     <p class="fb-aide">${t("Tu es dans l'argent de ton activité, à part de ton argent personnel.", "You are in your business money, apart from your personal money.")}</p>
-    ${acts.length > 1 ? `<div class="act-pastilles" role="group" aria-label="${t("Choisir une activité", "Choose a business")}">${acts.map((x) => `<button type="button" class="act-pastille${actSel === x.id ? " actif" : ""}" data-act-sel="${esc(x.id)}">${esc(x.nom)}</button>`).join("")}<button type="button" class="act-pastille${actSel === "tout" ? " actif" : ""}" data-act-sel="tout">${t("Tout", "All")}</button></div>` : ""}`;
+    ${acts.length > 1 ? `<div class="act-pastilles" role="group" aria-label="${t("Choisir une activité", "Choose a business")}">${acts.map((x) => `<button type="button" class="act-pastille${actSel === x.id ? " actif" : ""}" data-act-sel="${esc(x.id)}">${esc(x.nom)}</button>`).join("")}<button type="button" class="act-pastille${actSel === "tout" ? " actif" : ""}" data-act-sel="tout">${t("Tout", "All")}</button></div>` : ""}
+    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activer>${t("+ Ajouter une activité", "+ Add a business")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}</div>`;
 }
 let moisAct = null, moisActCharge = "";
 function rendreActivite() {
@@ -870,8 +871,7 @@ function rendreActivite() {
     <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
     <div class="ledger-row"><span>${t("Ce que je me suis payé", "What I paid myself")}</span><span class="num">${X.fmtNum(paye)}</span></div>
     ${dimeSur() === "benefice" && !activiteSel() ? `<div class="ledger-row"><span>${t("Dîme sur ce bénéfice", "Tithe on this profit")}</span><span class="num">${X.fmtNum(Math.round(Math.max(0, benef) * (D().settings.tithe || 0) / 100))}</span></div>` : ""}
-    <p class="settings-hint" style="margin:8px 0 0;">${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible, ta valeur nette ni ton budget (sauf ce que tu te paies).", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money, net worth or budget (except what you pay yourself).")}</p>
-    <div class="bud-liens" style="margin-top:12px;"><button class="link-btn" data-act-nouveau>${t("+ Noter une entrée ou une sortie", "+ Add money in or out")}</button><button class="link-btn" data-bud-activer>${t("+ Ajouter une activité", "+ Add a business")}</button>${peutMePayer() ? `<button class="link-btn" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}</div>`);
+    <p class="settings-hint" style="margin:8px 0 0;">${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible, ta valeur nette ni ton budget (sauf ce que tu te paies).", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money, net worth or budget (except what you pay yourself).")}</p>`);
   wc.innerHTML = bloc(t("Dans la caisse", "In the till"), `
     ${cais.length > 1 ? cais.map((c) => `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num">${X.fmtNum(sol[c.id] || 0)}</span></div>`).join("") : ""}
     <div class="ledger-row"><span><b>${cais.length > 1 ? t("Total", "Total") : esc((cais[0] || { nom: "" }).nom)}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>

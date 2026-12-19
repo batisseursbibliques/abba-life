@@ -1394,3 +1394,10 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .act-pastille.actif{background:#241F18;color:var(--gold);}
 .tx-espace{margin:0 0 12px;border-radius:10px;background:var(--gold);color:#241F18;padding:8px 12px;font-weight:600;font-size:14px;}
 .vue-activite .vue-titre{background:#8A6B12;color:#fff;}
+
+/* K2 corrections : Dicter à gauche, + Mouvement à droite, interrupteur centré dessous ; pastilles plus petites ; actions en bas du bandeau */
+#panel-finance:not(.espace-activite) .fin-actions{flex:0 0 100%;justify-content:space-between;}
+.act-pastilles{gap:5px;}
+.act-pastille{padding:4px 7px;min-height:36px;font-size:12.5px;border-width:1.5px;}
+.fb-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 18px;margin-top:12px;}
+.act-lien{background:none;border:0;padding:6px 4px;font:inherit;font-size:14px;font-weight:600;color:#241F18;text-decoration:underline;cursor:pointer;min-height:36px;}
