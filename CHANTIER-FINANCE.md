@@ -4,7 +4,7 @@
 > Ce document contient tout : le but, les règles, l'architecture du code, ce qui est fait, ce qui reste, les détails de chaque étape.
 > **Mets à jour la section 9 (Journal de bord) après chaque étape**, et coche les cases de la section 6. Sans cela, le suivant perd le fil.
 
-Dernière mise à jour : 18 décembre 2026 (étapes A à J faites et validées sur téléphone ; correctifs v112 publiés ; étape K « Mes activités » proposée le 19 décembre 2026, à valider).
+Dernière mise à jour : 18 décembre 2026 (étapes A à J faites et validées sur téléphone ; correctifs v112 publiés ; étape K « Mes activités » : conception validée le 19 décembre 2026, K1 en cours).
 
 ---
 
@@ -228,7 +228,7 @@ Idée de l'utilisateur, pour quelqu'un qui démarre une petite activité (il n'e
 **Pièges à garder en tête** : un mouvement sans `compte` = Espèces (perso) ; si l'utilisateur change plus tard un endroit de Personnel à Activité, les anciens mouvements de cet endroit changent de camp (le dire clairement dans la fenêtre, ou demander confirmation) ; les virements entre deux endroits perso ou entre deux endroits Activité ne changent aucun total ; le coussin, la valeur nette et les instantanés `B.situation` ne doivent compter que le perso (les instantanés déjà pris restent tels quels) ; sauvegardes : aucun nouveau champ obligatoire, tout ce qui est nouveau est facultatif (anciens documents lisibles).
 **Fichiers probables** : `budget.js` (filtre, soldes, calculs, accordéon), `app.js` (`monthTotals`, historique, tableau de bord, liste des mouvements, formulaire + Mouvement : choix de l'endroit), `index.html` (nouvel accordéon `finSecActivite`, conteneur `#budActiviteWrap`), `style.css`, `lang/en.json` (anglais), `sw.js` (cache v107 pour J1).
 
-### [ ] ÉTAPE K — « Mes activités » : une vraie séparation, activité par activité (PROPOSÉE par l'utilisateur le 2026-12-19, CONCEPTION À VALIDER, rien n'est construit)
+### [ ] ÉTAPE K — « Mes activités » : une vraie séparation, activité par activité (PROPOSÉE par l'utilisateur le 2026-12-19, **CONCEPTION VALIDÉE par l'utilisateur le 2026-12-19**, avec les modèles d'activité ; K1 en cours)
 **Contexte** : J1 à J4 sont faites et testées sur téléphone par l'utilisateur (compte de son épouse). Il a vu un défaut de conception : l'activation de l'activité se fait aujourd'hui dans « Corriger mes soldes » (choix Personnel/Activité par endroit), ce qui mélange les deux mondes. Il veut aller plus loin (idée ci-dessous). **Correctifs déjà publiés le 2026-12-19, cache v112 (commit `617ae5f`)** : (1) Réglages du budget rangés par groupes (« Ma semaine », « Ma dîme et mon activité »), choix de la dîme en deux cartes avec leur explication (le texte chevauchait la 2e case à cause d'une marge négative de `.settings-hint`) ; (2) le titre « MON ACTIVITÉ » du bloc était blanc sur crème (pas de fond défini pour `.vue-activite .vue-titre`) : fond vert `--sage`.
 
 **Idée de l'utilisateur (ses mots, résumés)**
@@ -247,7 +247,9 @@ Idée de l'utilisateur, pour quelqu'un qui démarre une petite activité (il n'e
 - **Dîme** : le réglage de J4 reste ; « bénéfice de mon activité » devient la somme des bénéfices de toutes les activités.
 - **Écran** : dans « Mon activité », une rangée de pastilles `[Boutique] [Couture] [Tout]` ; sous chaque activité des accordéons comme le personnel (Vue d'ensemble, Mouvements, Dettes et clients, Budget et charges, Réserve) ; « Tout » = total des activités (entrées, sorties, bénéfice, caisses), toujours hors argent personnel.
 
-**Découpage proposé (chaque sous-étape publiée et validée sur téléphone avant la suivante)**
+**Décisions de l'utilisateur sur K (2026-12-19, ne pas les redemander)** : il valide toute l'analyse ci-dessus ; en particulier **l'écran d'activation demande un modèle d'activité** (Commerce / Service-couture / Mobile Money / Autre) pour que chaque activité ait les bonnes catégories et le bon calcul du bénéfice (Mobile Money : dépôt et retrait ne sont pas des revenus, seule la commission compte). Il veut aussi que les activités soient séparées « clairement », chacune avec ses entrées, sorties, bénéfice et ce qui reste, puis un total de toutes les activités, toujours à part de l'argent personnel.
+
+**Découpage (chaque sous-étape publiée et validée sur téléphone avant la suivante)**
 - **K1** : « Corriger mes soldes » = personnel seulement ; bouton « Activer mon activité » dans l'en-tête de l'onglet Finance ; écran d'activation (une ou plusieurs activités : nom + solde de caisse) ; migration des endroits « Activité » existants. 
 - **K2** : plusieurs activités dans « Mon activité » avec pastilles et total « Tout » ; entrées/sorties/bénéfice/reste par activité.
 - **K3** : modèles d'activité et catégories propres (dont Mobile Money : dépôt/retrait hors bénéfice, commission en revenu).
