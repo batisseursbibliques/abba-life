@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, caissesEspace, caisseParDefaut, CATS_ACT } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, caissesEspace, caisseParDefaut, categoriesActivite } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -2032,6 +2032,12 @@ function setupTxModal() {
 
   document.getElementById("txFavoris").addEventListener("click", (e) => { const b = e.target.closest("[data-fav]"); if (b) choisirFavori(b.dataset.fav); });
   document.getElementById("txCategory").addEventListener("change", () => { majTxProjet(); majTxDette(); majTxCompte(); });
+  document.getElementById("txCompte").addEventListener("change", () => {   // K3 : changer de caisse d'activité change les catégories proposées
+    if (!modeAct) return;
+    const sel = document.getElementById("txCategory"), garde = sel.value;
+    fillCategorySelect();
+    if ([...sel.options].some((o) => o.value === garde)) sel.value = garde;
+  });
   document.getElementById("txDette").addEventListener("change", majTxDette);
   document.getElementById("txProjet").addEventListener("change", () => { document.getElementById("txProjetNouveau").hidden = document.getElementById("txProjet").value !== "nouveau"; });
   document.getElementById("txForm").addEventListener("submit", async (e) => {
@@ -2339,7 +2345,7 @@ function setupDictee() {
 
 function fillCategorySelect() {
   const sel = document.getElementById("txCategory");
-  const cats = modeAct ? CATS_ACT[txType === "revenu" ? "revenu" : "depense"] : (txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES);
+  const cats = modeAct ? categoriesActivite(document.getElementById("txCompte").value || caisseParDefaut())[txType === "revenu" ? "revenu" : "depense"] : (txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES);
   sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join("");
   majTxProjet();
   majTxDette();
@@ -2396,6 +2402,7 @@ function openTxModal() {
   document.getElementById("txProjet").innerHTML = "";
   fillCategorySelect();
   document.getElementById("txCompte").innerHTML = ""; majTxCompte();
+  if (modeAct) fillCategorySelect();   // les catégories suivent le modèle de la caisse choisie (K3)
   majTxFavoris();
   document.getElementById("txModalOverlay").classList.add("open");
 }

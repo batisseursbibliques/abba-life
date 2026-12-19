@@ -1420,3 +1420,6 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .ret-fen .settings-hint{margin:6px 0 14px;line-height:1.45;}
 .ret-fen #retInfo{margin:4px 0 8px;}
 .ret-fen .bud-actions{margin-top:18px;}
+
+/* K3 : pastilles d'activités toujours centrées dans le cadre doré (même quand elles passent à la ligne) */
+.act-pastilles{justify-content:center;}

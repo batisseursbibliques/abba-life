@@ -10,7 +10,8 @@
      favoris     : [ { id, nom, categorie, montant } ]   dépenses fréquentes (boutons rapides dans + Mouvement)
      comptes     : [ { id, nom, solde, type? } ]   (type : "activite" = argent d'une petite activité, compté à part ; absent = personnel)
                      soldes saisis par la personne (espèces, Mobile Money, banque…) au dernier réajustement ; chaque mouvement porte un champ « compte » (sans champ : Espèces)
-     virements   : [ { id, date, ts, de, vers, montant } ]   argent déplacé d'un endroit à l'autre depuis le dernier réajustement (le total ne change pas)
+     virements   : [ { id, date, ts, de, vers, montant, nature? } ]   argent déplacé d'un endroit à l'autre depuis le dernier réajustement (le total ne change pas)
+          activites   : [ { id, nom, modele: "commerce"|"service"|"momo"|"autre", creeLe, caisse (principale), caisses: [ids], archivee? } ]  (étapes K1 et K3 ; Mobile Money = 2 caisses : espèces + unités, compte.role "especes"/"unites" ; virement.nature "depot"|"retrait"|"recharge")
      situationRef: { date, ts, total, ecart }  dernier réajustement des soldes ; ecart = réel − attendu à ce moment-là (null la 1re fois)
      planDettes  : { methode: "petite"|"echeance"|"ordre", ordre: [ids de dettes], mensualite }  plan de sortie de dettes (étape B)
      situation   : { "2026-12": { dispo, epargne, creances, dettes, net } }  instantané mensuel de la valeur nette (étape C)
@@ -51,6 +52,7 @@ export function initBudget(ctx) {
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-paie]")) { e.preventDefault(); ouvrirJePaie(); } });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-entrecaisses]")) { e.preventDefault(); ouvrirEntreCaisses(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-activer]")) { e.preventDefault(); ouvrirActivation(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-retirer]")) { e.preventDefault(); ouvrirRetrait(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-espace]")) { e.preventDefault(); basculerEspace(); } });
@@ -99,7 +101,7 @@ export function migrerActivites(b) {
   if (!b || typeof b !== "object") return b;
   if (!Array.isArray(b.activites)) b.activites = [];
   (b.comptes || []).filter((c) => c.type === "activite").forEach((c) => {
-    const deja = b.activites.find((a) => a.caisse === c.id);
+    const deja = b.activites.find((a) => a.caisse === c.id || (Array.isArray(a.caisses) && a.caisses.includes(c.id)) || a.id === c.activiteId);
     if (deja) { if (!c.activiteId) c.activiteId = deja.id; return; }
     c.activiteId = c.activiteId || "act_" + c.id;
     b.activites.push({ id: c.activiteId, nom: c.nom, modele: "autre", caisse: c.id });
@@ -676,7 +678,7 @@ function ouvrirActivation() {
     m0.querySelector("#actSoldes").addEventListener("click", () => { fermer(); ouvrirSoldes(); });
     return;
   }
-  let lignes = [{ nom: "", modele: "commerce", solde: "" }];
+  let lignes = [{ nom: "", modele: "commerce", solde: "", solde2: "" }];
   const premiere = !aActiviteVive();
   const m = ouvrir(`${entete(premiere ? t("Activer mon activité", "Activate my business") : t("Ajouter une activité", "Add a business"))}
     <p class="settings-hint">${t("Pour chaque activité, écris son nom et ce qu'il y a dans sa caisse aujourd'hui. Chaque activité est comptée à part, et toutes restent à part de ton argent personnel.", "For each activity, write its name and what is in its till today. Each activity is counted apart, and all stay apart from your personal money.")}</p>
@@ -684,35 +686,32 @@ function ouvrirActivation() {
     <button class="btn-secondary" id="actAjout" type="button">${t("+ Ajouter une autre activité", "+ Add another activity")}</button>
     <p class="bud-err" id="budErr"></p>
     <div class="bud-actions"><button class="btn-primary" id="actOk">${t("Activer", "Activate")}</button><button class="btn-secondary" data-bud-x>${t("Plus tard", "Later")}</button></div>`);
-  const lire = () => { lignes = [...m.querySelectorAll("[data-al]")].map((r) => ({ nom: r.querySelector("[data-an]").value.trim(), modele: r.querySelector("[data-am]").value, solde: r.querySelector("[data-as]").value })); };
+  const lire = () => { lignes = [...m.querySelectorAll("[data-al]")].map((r) => ({ nom: r.querySelector("[data-an]").value.trim(), modele: r.querySelector("[data-am]").value, solde: r.querySelector("[data-as]").value, solde2: (r.querySelector("[data-as2]") || { value: "" }).value })); };
   const dessiner = () => {
     const MO = MODELES();
     m.querySelector("#actListe").innerHTML = lignes.map((l, i) => `<div class="act-ligne" data-al="${i}">
       <div class="act-ligne-t"><input class="text-input" data-an maxlength="30" value="${esc(l.nom)}" placeholder="${t("Nom (ex. Ma boutique)", "Name (e.g. My shop)")}" aria-label="${t("Nom de l'activité", "Activity name")}">${lignes.length > 1 ? `<button type="button" class="link-btn" data-ax aria-label="${t("Retirer", "Remove")}">✕</button>` : ""}</div>
       <select class="text-input" data-am aria-label="${t("Type d'activité", "Type of activity")}">${Object.keys(MO).map((k) => `<option value="${k}"${l.modele === k ? " selected" : ""}>${esc(MO[k].nom)}</option>`).join("")}</select>
       <small class="act-aide">${esc(MO[l.modele].aide)}</small>
-      <input class="text-input" data-as type="number" inputmode="numeric" min="0" value="${esc(l.solde)}" placeholder="${t("Ce qu'il y a dans la caisse (0 s'il n'y a rien)", "What is in the till (0 if empty)")}" aria-label="${t("Solde de la caisse", "Till balance")}">
+      <input class="text-input" data-as type="number" inputmode="numeric" min="0" value="${esc(l.solde)}" placeholder="${l.modele === "momo" ? t("Espèces en caisse (0 s'il n'y en a pas)", "Cash in the till (0 if none)") : t("Ce qu'il y a dans la caisse (0 s'il n'y a rien)", "What is in the till (0 if empty)")}" aria-label="${t("Solde de la caisse", "Till balance")}">
+      ${l.modele === "momo" ? `<input class="text-input" data-as2 type="number" inputmode="numeric" min="0" value="${esc(l.solde2)}" placeholder="${t("Unités : argent électronique sur ton compte (0 si rien)", "Units: electronic money on your account (0 if none)")}" aria-label="${t("Solde des unités", "Units balance")}">` : ""}
     </div>`).join("");
   };
   dessiner();
   m.addEventListener("change", (e) => { if (e.target.matches("[data-am]")) { lire(); dessiner(); } });
   m.addEventListener("click", (e) => {
     if (e.target.closest("[data-ax]")) { lire(); lignes.splice(Number(e.target.closest("[data-al]").dataset.al), 1); dessiner(); }
-    else if (e.target.closest("#actAjout")) { lire(); lignes.push({ nom: "", modele: "commerce", solde: "" }); dessiner(); }
+    else if (e.target.closest("#actAjout")) { lire(); lignes.push({ nom: "", modele: "commerce", solde: "", solde2: "" }); dessiner(); }
   });
   m.querySelector("#actOk").addEventListener("click", () => {
     lire();
     const err = m.querySelector("#budErr"), deja = vivesActs().map((a) => a.nom.toLowerCase());
     if (lignes.some((l) => !l.nom)) { err.textContent = t("Donne un nom à chaque activité.", "Give each activity a name."); return; }
-    if (lignes.some((l) => String(l.solde).trim() === "")) { err.textContent = t("Écris ce qu'il y a dans chaque caisse (0 s'il n'y a rien).", "Write what is in each till (0 if empty)."); return; }
+    if (lignes.some((l) => String(l.solde).trim() === "" || (l.modele === "momo" && String(l.solde2).trim() === ""))) { err.textContent = t("Écris ce qu'il y a dans chaque caisse (0 s'il n'y a rien).", "Write what is in each till (0 if empty)."); return; }
     const noms = lignes.map((l) => l.nom.toLowerCase());
     if (new Set(noms).size < noms.length || noms.some((n) => deja.includes(n))) { err.textContent = t("Deux activités ne peuvent pas avoir le même nom.", "Two activities cannot have the same name."); return; }
     if (!Array.isArray(B.activites)) B.activites = [];
-    lignes.forEach((l) => {
-      const cid = idCompte(), aid = "act_" + cid;
-      B.comptes.push({ id: cid, nom: l.nom, solde: Math.round(num(l.solde)), type: "activite", activiteId: aid });
-      B.activites.push({ id: aid, nom: l.nom, modele: MODELES()[l.modele] ? l.modele : "autre", creeLe: X.todayStr(), caisse: cid });
-    });
+    lignes.forEach((l) => creerActivite(l.nom, l.modele, l.solde, l.solde2));
     sauver(); fermer();
     setTimeout(() => { actSel = "tout"; versEspace("activite"); }, 80);
   });
@@ -752,7 +751,7 @@ export const CAT_PAIE = "Je me paie";
 const peutMePayer = () => B.comptes.some((c) => c.type === "activite" && !c.archive) && B.comptes.some((c) => c.type !== "activite");
 function ouvrirJePaie() {
   if (!peutMePayer()) return;
-  const act = B.comptes.filter((c) => c.type === "activite" && !c.archive), pers = B.comptes.filter((c) => c.type !== "activite"), sol = soldesParCompte();
+  const act = B.comptes.filter((c) => c.type === "activite" && !c.archive && c.role !== "unites"), pers = B.comptes.filter((c) => c.type !== "activite"), sol = soldesParCompte();
   const opts = (l) => l.map((c) => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join("");
   const m = ouvrir(`${entete(t("Je me paie", "Pay myself"))}
     <p class="settings-hint">${t("Tu prends de l'argent de ton activité pour toi. Ça compte comme un revenu personnel : il pourra être mis de côté pour la dîme et l'épargne.", "You take money from your business for yourself. It counts as personal income: it can be set aside for tithe and savings.")}</p>
@@ -806,7 +805,37 @@ const dimeBaseMois = (cle) => dimeBaseDuMois(D().transactions.filter((x) => x.da
    Un seul bouton (#finEspaceBtn) passe de l'un à l'autre. L'application s'ouvre TOUJOURS sur l'espace personnel : le choix n'est
    jamais mémorisé (pour ne pas noter un mouvement personnel dans l'activité en ouvrant l'application). */
 let espace = "perso", actSel = "tout";
-export const CATS_ACT = { revenu: ["Ventes", "Autre entrée"], depense: ["Achats de stock", "Salaire ouvrier", "Transport", "Loyer", "Électricité / eau", "Autre dépense d'activité"] };
+/* Étape K3 : catégories propres à chaque modèle d'activité. Mobile Money : pas de « Dépôt » ni « Retrait » ici, ce sont des déplacements entre
+   les deux caisses (espèces / unités), jamais des gains ; seule la « Commission » est un revenu. */
+const CHARGES_ACT = ["Salaire ouvrier", "Transport", "Loyer", "Électricité / eau"];
+export const CATS_MODELE = {
+  commerce: { revenu: ["Ventes", "Autre entrée"], depense: ["Achats de stock", ...CHARGES_ACT, "Autre dépense d'activité"] },
+  service: { revenu: ["Paiement de client", "Avance de client", "Autre entrée"], depense: ["Matières et fournitures", ...CHARGES_ACT, "Autre dépense d'activité"] },
+  momo: { revenu: ["Commission", "Autre entrée"], depense: [...CHARGES_ACT, "Frais et pertes", "Autre dépense d'activité"] },
+  autre: { revenu: ["Ventes", "Autre entrée"], depense: ["Achats de stock", ...CHARGES_ACT, "Autre dépense d'activité"] },
+};
+const modeleDe = (a) => (a && CATS_MODELE[a.modele] ? a.modele : "autre");
+/* Catégories à proposer pour une caisse d'activité donnée (sinon pour l'activité choisie en haut, sinon « autre »). */
+export function categoriesActivite(compteId) {
+  const c = B.comptes.find((x) => x.id === compteId);
+  const a = (c && (B.activites || []).find((x) => x.id === c.activiteId)) || activiteSel();
+  return CATS_MODELE[modeleDe(a)];
+}
+/* Une activité peut avoir plusieurs caisses (Mobile Money : espèces + unités). caisse = la principale. */
+export const caissesDe = (a) => { const ids = a && Array.isArray(a.caisses) && a.caisses.length ? a.caisses : [a && a.caisse]; return ids.filter(Boolean); };
+export const soldeActivite = (a, sol) => { const s = sol || soldesParCompte(); return caissesDe(a).reduce((tot, id) => tot + (s[id] || 0), 0); };
+/* Crée une activité et sa ou ses caisses. Mobile Money : « Espèces » et « Unités » (l'argent électronique). */
+export function creerActivite(nom, modele, solde, soldeUnites) {
+  const mod = modeleDe({ modele }), cid = idCompte(), aid = "act_" + cid, ids = [cid];
+  if (!Array.isArray(B.activites)) B.activites = [];
+  if (mod === "momo") {
+    ids.push(cid + "u");
+    B.comptes.push({ id: cid, nom: nom + " · " + t("Espèces", "Cash"), solde: Math.round(num(solde)), type: "activite", activiteId: aid, role: "especes" });
+    B.comptes.push({ id: cid + "u", nom: nom + " · " + t("Unités", "Units"), solde: Math.round(num(soldeUnites)), type: "activite", activiteId: aid, role: "unites" });
+  } else B.comptes.push({ id: cid, nom, solde: Math.round(num(solde)), type: "activite", activiteId: aid });
+  B.activites.push({ id: aid, nom, modele: mod, creeLe: X.todayStr(), caisse: cid, caisses: ids });
+  return { aid, cid, ids };
+}
 const panneauFinanceOuvert = () => { const p = document.getElementById("panel-finance"); return !!p && p.classList.contains("active"); };
 /* Vrai seulement quand on est vraiment dans l'espace activité de l'onglet Finance. */
 export const espaceActivite = () => espace === "activite" && aActiviteVive() && panneauFinanceOuvert();
@@ -816,13 +845,13 @@ const activiteSel = () => (actSel === "tout" ? null : (B.activites || []).find((
 /* Endroits (caisses) de l'espace activité, ou de la seule activité choisie. */
 export function caissesEspace() {
   const a = activiteSel();
-  return B.comptes.filter((c) => c.type === "activite" && !c.archive && (!a || c.id === a.caisse));
+  return B.comptes.filter((c) => c.type === "activite" && !c.archive && (!a || caissesDe(a).includes(c.id)));
 }
 export function caisseParDefaut() {
   const cs = caissesEspace(); let m = ""; try { m = localStorage.getItem(DERNIER_COMPTE) || ""; } catch (e) { /* ignoré */ }
   return (cs.find((c) => c.id === m) || cs[0] || { id: "" }).id;
 }
-const txEspace = (x) => estActivite(x) && (!activiteSel() || compteDe(x) === activiteSel().caisse);
+const txEspace = (x) => estActivite(x) && (!activiteSel() || caissesDe(activiteSel()).includes(compteDe(x)));
 export function versEspace(nom) {
   espace = nom === "activite" && aActiviteVive() ? "activite" : "perso";
   rendreActivite();
@@ -863,6 +892,14 @@ function rendreActivite() {
   const somme = (f) => tx.filter(f).reduce((a, x) => a + x.amount, 0);
   const entrees = somme((x) => x.type === "revenu"), sorties = somme((x) => x.type === "depense" && x.category !== CAT_PAIE), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
   const benef = entrees - sorties, sol = soldesParCompte(), cais = caissesEspace();
+  const act1 = activiteSel(), mod = act1 ? modeleDe(act1) : "tout", ids1 = act1 ? caissesDe(act1) : [];
+  // Mobile Money : dépôts, retraits et recharges = déplacements entre les deux caisses du mois (jamais des gains)
+  const vm = mod === "momo" ? (B.virements || []).filter((v) => v.nature && ids1.includes(v.de) && ids1.includes(v.vers) && String(v.date).slice(0, 7) === cle).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0)) : [];
+  const sumNat = (nat) => vm.filter((v) => v.nature === nat).reduce((a, v) => a + v.montant, 0);
+  const libEntrees = mod === "momo" ? t("Commissions et autres gains", "Commissions and other gains") : mod === "service" ? t("Encaissé des clients", "Received from clients") : t("Entrées", "Money in");
+  const phraseModele = mod === "commerce" ? t("Bénéfice = ce que tu as encaissé − ce que tu as dépensé ce mois-ci. Du stock acheté mais pas encore vendu fait baisser le bénéfice du mois ; il le fera remonter quand tu le vendras. ", "Profit = what you collected − what you spent this month. Stock bought but not yet sold lowers this month's profit; it will raise it when you sell it. ")
+    : mod === "service" ? t("Bénéfice = ce que tes clients t'ont payé (avances comprises) − tes dépenses du mois (tissu, ouvrier, loyer…). Une commande pas encore payée n'est pas encore dans le bénéfice. ", "Profit = what your clients paid you (advances included) − your expenses this month (material, worker, rent…). An order not yet paid is not yet in the profit. ")
+    : mod === "momo" ? t("Les dépôts et les retraits ne sont pas des gains : ils changent seulement l'argent de place, entre tes espèces et tes unités. Seule ta commission est un gain. ", "Deposits and withdrawals are not gains: they only move money between your cash and your units. Only your commission is a gain. ") : "";
   const caisse = cais.reduce((a, c) => a + (sol[c.id] || 0), 0);
   const brique = (v) => (v < 0 ? ' style="color:var(--brick);"' : "");
   const bloc = (titre, corps) => `<section class="vue-bloc vue-activite"><h3 class="vue-titre">${titre}</h3><div class="vue-corps">${corps}</div></section>`;
@@ -870,22 +907,66 @@ function rendreActivite() {
   wv.innerHTML = bloc(t("Le mois", "The month"), `
     <div class="bud-liens" style="margin:0 0 10px;justify-content:space-between;"><button class="link-btn" data-act-mois="-1" aria-label="${t("Mois précédent", "Previous month")}">‹</button><b>${nomMois(cle)}</b><button class="link-btn" data-act-mois="1" aria-label="${t("Mois suivant", "Next month")}"${cle >= courant ? " disabled" : ""}>›</button></div>
     <p class="eyebrow">${t("Bénéfice du mois", "Profit of the month")}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
-    <div class="ledger-row"><span>${t("Entrées", "Money in")}</span><span class="num">${X.fmtNum(entrees)}</span></div>
+    <div class="ledger-row"><span>${libEntrees}</span><span class="num">${X.fmtNum(entrees)}</span></div>
     <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
     <div class="ledger-row"><span>${t("Ce que je me suis payé", "What I paid myself")}</span><span class="num">${X.fmtNum(paye)}</span></div>
     ${dimeSur() === "benefice" && !activiteSel() ? `<div class="ledger-row"><span>${t("Dîme sur ce bénéfice", "Tithe on this profit")}</span><span class="num">${X.fmtNum(Math.round(Math.max(0, benef) * (D().settings.tithe || 0) / 100))}</span></div>` : ""}
-    <p class="settings-hint" style="margin:8px 0 0;">${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible, ta valeur nette ni ton budget (sauf ce que tu te paies).", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money, net worth or budget (except what you pay yourself).")}</p>`);
+    ${mod === "momo" ? `<p class="eyebrow" style="margin-top:12px;">${t("Entre tes caisses (pas des gains)", "Between your tills (not gains)")}</p>
+    <div class="ledger-row"><span>${t("Dépôts des clients", "Client deposits")}</span><span class="num">${X.fmtNum(sumNat("depot"))}</span></div>
+    <div class="ledger-row"><span>${t("Retraits des clients", "Client withdrawals")}</span><span class="num">${X.fmtNum(sumNat("retrait"))}</span></div>
+    <div class="ledger-row"><span>${t("Recharges de mes unités", "Top-ups of my units")}</span><span class="num">${X.fmtNum(sumNat("recharge"))}</span></div>` : ""}
+    <p class="settings-hint" style="margin:8px 0 0;">${phraseModele}${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible, ta valeur nette ni ton budget (sauf ce que tu te paies).", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money, net worth or budget (except what you pay yourself).")}</p>`);
   wc.innerHTML = bloc(t("Dans la caisse", "In the till"), `
     ${cais.length > 1 ? cais.map((c) => `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num">${X.fmtNum(sol[c.id] || 0)}</span></div>`).join("") : ""}
     <div class="ledger-row"><span><b>${cais.length > 1 ? t("Total", "Total") : esc((cais[0] || { nom: "" }).nom)}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>
-    <p class="settings-hint" style="margin:8px 0 0;">${t("C'est ce que contient la caisse en ce moment, pas seulement ce mois-ci.", "This is what the till holds right now, not only this month.")}</p>`);
-  wm.innerHTML = bloc(t("Mouvements de l'activité", "Business movements"), `<p class="eyebrow">${nomMois(cle)}</p>${tx.length ? tx.map(ligne).join("") : `<p class="settings-hint">${t("Rien noté ce mois-ci pour l'activité.", "Nothing recorded this month for the business.")}</p>`}`);
+    <p class="settings-hint" style="margin:8px 0 0;">${t("C'est ce que contient la caisse en ce moment, pas seulement ce mois-ci.", "This is what the till holds right now, not only this month.")}</p>
+    ${mod === "momo" ? `<div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-bud-entrecaisses>${t("Dépôt, retrait, recharge", "Deposit, withdrawal, top-up")}</button></div>` : ""}`);
+  wm.innerHTML = bloc(t("Mouvements de l'activité", "Business movements"), `<p class="eyebrow">${nomMois(cle)}</p>${tx.length ? tx.map(ligne).join("") : `<p class="settings-hint">${t("Rien noté ce mois-ci pour l'activité.", "Nothing recorded this month for the business.")}</p>`}
+    ${vm.length ? `<p class="eyebrow" style="margin-top:12px;">${t("Dépôts, retraits et recharges", "Deposits, withdrawals and top-ups")}</p>${vm.map((v) => `<div class="ledger-row"><span>${jourCourt(v.date)} · ${esc(NATURES()[v.nature] || "")}<small style="display:block;opacity:.7;">${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))}</small></span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")}` : ""}`);
   const sv = document.getElementById("finActVueSum"), sc = document.getElementById("finActCaisseSum"), sm = document.getElementById("finActMouvSum");
   if (sv) sv.textContent = t("Bénéfice : ", "Profit: ") + X.fmtNum(benef);
   if (sc) sc.textContent = X.fmtNum(caisse);
   if (sm) sm.textContent = tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
 }
 
+
+/* ============================================================
+   MOBILE MONEY : dépôt, retrait, recharge (étape K3 du chantier Finance)
+   Une activité « Mobile Money » a deux caisses : Espèces et Unités (l'argent électronique). Un dépôt, un retrait ou une recharge ne sont JAMAIS des
+   gains : ce sont des virements entre ces deux caisses (B.virements, champ « nature »). Seule la commission est un revenu (catégorie « Commission »).
+   ============================================================ */
+const NATURES = () => ({ depot: t("Dépôt d'un client", "Client deposit"), retrait: t("Retrait d'un client", "Client withdrawal"), recharge: t("Recharge de mes unités", "Top-up of my units") });
+function ouvrirEntreCaisses() {
+  const a = activiteSel(); if (!a || modeleDe(a) !== "momo") return;
+  const [ide, idu] = caissesDe(a), esp = B.comptes.find((c) => c.id === ide), uni = B.comptes.find((c) => c.id === idu); if (!esp || !uni) return;
+  const sol = soldesParCompte();
+  const radio = (v, txt, coche) => `<label class="bud-check"><input type="radio" name="ecNat" value="${v}"${coche ? " checked" : ""}> ${txt}</label>`;
+  const m = ouvrir(`${entete(t("Dépôt, retrait, recharge", "Deposit, withdrawal, top-up"))}
+    <p class="settings-hint">${t("Ces opérations déplacent l'argent entre tes deux caisses. Ce ne sont pas des gains : seule ta commission en est un (note-la avec « + Mouvement »).", "These operations move money between your two tills. They are not gains: only your commission is one (record it with “+ Movement”).")}</p>
+    ${radio("depot", t("Un client dépose de l'argent : mes espèces montent, mes unités baissent", "A client deposits money: my cash goes up, my units go down"), true)}
+    ${radio("retrait", t("Un client retire de l'argent : mes espèces baissent, mes unités montent", "A client withdraws money: my cash goes down, my units go up"), false)}
+    ${radio("recharge", t("Je recharge mes unités avec mes espèces", "I top up my units with my cash"), false)}
+    <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="ecMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="ecDate" type="date" value="${esc(X.todayStr())}"></label>
+    <p class="settings-hint" id="ecInfo"></p><p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="ecOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  const nat = () => { const r = m.querySelector('input[name="ecNat"]:checked'); return r ? r.value : "depot"; };
+  const sens = () => (nat() === "depot" ? [uni, esp] : [esp, uni]);
+  const info = () => {
+    const [de] = sens(), mt = Math.round(num(m.querySelector("#ecMt").value)), reste = (sol[de.id] || 0) - mt;
+    m.querySelector("#ecInfo").textContent = t("Dans ", "In ") + esp.nom + " : " + money(sol[esp.id] || 0) + " · " + t("Dans ", "In ") + uni.nom + " : " + money(sol[uni.id] || 0) + (mt && reste < 0 ? " — " + t("attention : ", "careful: ") + de.nom + t(" n'a pas assez.", " does not have enough.") : "");
+  };
+  m.addEventListener("input", info); m.addEventListener("change", info); info();
+  m.querySelector("#ecOk").addEventListener("click", () => {
+    const err = m.querySelector("#budErr"), mt = Math.round(num(m.querySelector("#ecMt").value)), date = m.querySelector("#ecDate").value;
+    if (!mt) { err.textContent = t("Écris le montant.", "Write the amount."); return; }
+    if (!date) { err.textContent = t("Choisis la date.", "Choose the date."); return; }
+    const [de, vers] = sens();
+    B.virements.push({ id: "vir_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), date, ts: Date.now(), de: de.id, vers: vers.id, montant: mt, nature: nat() });
+    sauver(); fermer(); X.rerender(); rendreActivite();
+  });
+}
 
 /* ============================================================
    RETIRER UNE ACTIVITÉ (étape K2 bis du chantier Finance)
@@ -904,39 +985,42 @@ function moisDeActivite(a) {
 /* Fait le travail (testé au banc d'essai). o = { actId, dest: "autre"|"nouvelle"|"paie"|"", vers, nouvelle: { nom, modele }, historique: "garder"|"effacer" }. */
 export async function retirerActivite(o) {
   const act = vivesActs().find((a) => a.id === o.actId); if (!act) return { err: t("Cette activité n'existe plus.", "This business no longer exists.") };
-  const compte = B.comptes.find((c) => c.id === act.caisse); if (!compte) return { err: t("Caisse introuvable.", "Till not found.") };
-  const solde = soldesParCompte()[compte.id] || 0, auj = X.todayStr(), ts = Date.now(), alea = () => Math.random().toString(36).slice(2, 7);
+  const cais = caissesDe(act).map((id) => B.comptes.find((c) => c.id === id)).filter(Boolean); if (!cais.length) return { err: t("Caisse introuvable.", "Till not found.") };
+  const compte = cais[0], idsCaisses = cais.map((c) => c.id), sol0 = soldesParCompte(), solde = soldeActivite(act, sol0), auj = X.todayStr(), ts = Date.now(), alea = () => Math.random().toString(36).slice(2, 7);
   let entree = null, idsEnPlus = [];
+  // Plusieurs caisses (Mobile Money : espèces + unités) : tout est d'abord ramené dans la caisse principale, pour que le solde suive ensemble
+  const ramener = () => cais.slice(1).forEach((c, i) => { const s = sol0[c.id] || 0; if (s > 0) B.virements.push({ id: "vir_" + ts + "_" + alea(), date: auj, ts: ts + i, de: c.id, vers: compte.id, montant: s }); });
   if (solde > 0) {
     if (o.dest === "autre") {
       const a2 = vivesActs().find((a) => a.id === o.vers && a.id !== act.id); if (!a2) return { err: t("Choisis l'autre activité.", "Choose the other business.") };
-      B.virements.push({ id: "vir_" + ts + "_" + alea(), date: auj, ts, de: compte.id, vers: a2.caisse, montant: solde });
+      ramener();
+      B.virements.push({ id: "vir_" + ts + "_" + alea(), date: auj, ts: ts + 10, de: compte.id, vers: a2.caisse, montant: solde });
     } else if (o.dest === "nouvelle") {
       const nom = String((o.nouvelle && o.nouvelle.nom) || "").trim();
       if (!nom) return { err: t("Donne un nom à la nouvelle activité.", "Give the new business a name.") };
       if (vivesActs().some((a) => a.id !== act.id && a.nom.toLowerCase() === nom.toLowerCase())) return { err: t("Deux activités ne peuvent pas avoir le même nom.", "Two businesses cannot have the same name.") };
-      const cid = idCompte(), aid = "act_" + cid;
-      B.comptes.push({ id: cid, nom, solde: 0, type: "activite", activiteId: aid });
-      B.activites.push({ id: aid, nom, modele: MODELES_OK(o.nouvelle.modele), creeLe: auj, caisse: cid });
-      B.virements.push({ id: "vir_" + ts + "_" + alea(), date: auj, ts, de: compte.id, vers: cid, montant: solde });
+      ramener();
+      const nv = creerActivite(nom, MODELES_OK(o.nouvelle.modele), 0, 0);
+      B.virements.push({ id: "vir_" + ts + "_" + alea(), date: auj, ts: ts + 10, de: compte.id, vers: nv.cid, montant: solde });
     } else if (o.dest === "paie") {
       const vers = B.comptes.find((c) => c.id === o.vers && c.type !== "activite"); if (!vers) return { err: t("Choisis où tu reçois l'argent.", "Choose where you receive the money.") };
+      ramener();
       const gid = "paie_" + ts + "_" + alea();
-      const sortie = { id: "tx_" + ts + "_" + alea(), type: "depense", category: CAT_PAIE, date: auj, note: t("Je me paie → ", "Pay myself → ") + vers.nom, amount: solde, compte: compte.id, paie: gid };
-      entree = { id: "tx_" + (ts + 1) + "_" + alea(), type: "revenu", category: CAT_PAIE, date: auj, note: t("Je me paie (depuis ", "Pay myself (from ") + compte.nom + ")", amount: solde, compte: vers.id, paie: gid };
+      const sortie = { id: "tx_" + (ts + 20) + "_" + alea(), type: "depense", category: CAT_PAIE, date: auj, note: t("Je me paie → ", "Pay myself → ") + vers.nom, amount: solde, compte: compte.id, paie: gid };
+      entree = { id: "tx_" + (ts + 21) + "_" + alea(), type: "revenu", category: CAT_PAIE, date: auj, note: t("Je me paie (depuis ", "Pay myself (from ") + compte.nom + ")", amount: solde, compte: vers.id, paie: gid };
       await X.ajouterMouvement(sortie); await X.ajouterMouvement(entree); idsEnPlus.push(sortie.id);
     } else return { err: t("Choisis ce que tu fais du solde.", "Choose what to do with the balance.") };
   }
   if (o.historique === "effacer") {
     await charger(moisDeActivite(act));
-    const ids = D().transactions.filter((x) => compteDe(x) === compte.id).map((x) => x.id).concat(idsEnPlus);
+    const ids = D().transactions.filter((x) => idsCaisses.includes(compteDe(x))).map((x) => x.id).concat(idsEnPlus);
     await X.effacerMouvements([...new Set(ids)]);
-    B.comptes = B.comptes.filter((c) => c.id !== compte.id);
+    B.comptes = B.comptes.filter((c) => !idsCaisses.includes(c.id));
     B.activites = B.activites.filter((a) => a.id !== act.id);
     if (!B.comptes.some((c) => c.type === "activite") && B.situationRef) {   // plus aucune activité : le disponible reprend l'ancienne formule, sur les endroits personnels seulement
       B.situationRef.total = B.comptes.reduce((a, c) => a + (c.solde || 0), 0);
     }
-  } else { act.archivee = true; act.archiveeLe = auj; compte.archive = true; }
+  } else { act.archivee = true; act.archiveeLe = auj; cais.forEach((c) => { c.archive = true; }); }
   if (actSel === act.id) actSel = "tout";
   sauver();
   return { ok: true, entree };
@@ -945,7 +1029,7 @@ async function ouvrirRetrait() {
   const vives = vivesActs(); if (!vives.length) return;
   await Promise.all(vives.map((a) => charger(moisDeActivite(a))));
   const sol = soldesParCompte(), pers = B.comptes.filter((c) => c.type !== "activite" && !c.archive);
-  const nb = (a) => D().transactions.filter((x) => compteDe(x) === a.caisse).length;
+  const nb = (a) => D().transactions.filter((x) => caissesDe(a).includes(compteDe(x))).length;
   const opt = (l, sel) => l.map((a) => `<option value="${esc(a.id)}"${a.id === sel ? " selected" : ""}>${esc(a.nom)}</option>`).join("");
   const radio = (nom, val, txt, coche) => `<label class="bud-check"><input type="radio" name="${nom}" value="${val}"${coche ? " checked" : ""}> ${txt}</label>`;
   const m = ouvrir(`${entete(t("Retirer une activité", "Remove a business"))}
@@ -971,7 +1055,7 @@ async function ouvrirRetrait() {
   m.classList.add("ret-fen");
   const val = (n) => { const r = m.querySelector(`input[name="${n}"]:checked`); return r ? r.value : ""; };
   const maj = () => {
-    const a = vives.find((x) => x.id === m.querySelector("#retAct").value), s = sol[a.caisse] || 0, autres = vives.filter((x) => x.id !== a.id);
+    const a = vives.find((x) => x.id === m.querySelector("#retAct").value), s = soldeActivite(a, sol), autres = vives.filter((x) => x.id !== a.id);
     m.querySelector("#retInfo").textContent = s > 0 ? t("La caisse de ", "The till of ") + a.nom + t(" contient ", " holds ") + money(s) + "." : s === 0 ? t("La caisse de ", "The till of ") + a.nom + t(" est vide.", " is empty.") : t("La caisse de ", "The till of ") + a.nom + t(" est en négatif : ", " is negative: ") + money(s) + ".";
     m.querySelector("#retDest").hidden = s <= 0;
     const ra = m.querySelector('input[value="autre"]'); ra.disabled = !autres.length; if (!autres.length && ra.checked) ra.checked = false;
@@ -982,7 +1066,7 @@ async function ouvrirRetrait() {
   };
   m.addEventListener("change", maj); maj();
   m.querySelector("#retOk").addEventListener("click", async () => {
-    const err = m.querySelector("#budErr"), a = vives.find((x) => x.id === m.querySelector("#retAct").value), hist = val("retHist"), s = sol[a.caisse] || 0;
+    const err = m.querySelector("#budErr"), a = vives.find((x) => x.id === m.querySelector("#retAct").value), hist = val("retHist"), s = soldeActivite(a, sol);
     if (hist === "effacer" && !confirm(t("Effacer définitivement cette activité et son historique ?", "Permanently erase this business and its history?"))) return;
     m.querySelector("#retOk").disabled = true;
     const r = await retirerActivite({ actId: a.id, dest: s > 0 ? val("retDest") : "", vers: val("retDest") === "autre" ? m.querySelector("#retAutre").value : m.querySelector("#retVers").value, nouvelle: { nom: m.querySelector("#retNom").value, modele: m.querySelector("#retMod").value }, historique: hist });
