@@ -397,7 +397,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initBudget({
     en: EN_, data: () => DATA, uid: () => (CURRENT_USER ? CURRENT_USER.uid : null),
     fmtNum, todayStr, monthNames: MONTHS_FR, expenseCats: EXPENSE_CATEGORIES, livingExclude: LIVING_EXCLUDE, nonRevenu: NON_REVENU, generosityCats: GENEROSITY_CATS,
-    ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab, rembourserDette: (d, m, compte, date) => mouvementDette(d, m, compte, date), supprimerMouvement: (id) => deleteTx(id), ouvrirMouvement: () => openTxModal(),
+    ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab, rembourserDette: (d, m, compte, date) => mouvementDette(d, m, compte, date), supprimerMouvement: (id) => deleteTx(id), effacerMouvements: (ids) => effacerMouvements(ids), ouvrirMouvement: () => openTxModal(),
     rerender: () => { renderFinancePanel(); renderDashboard(); },
     viewKey: () => `${financeViewYear}-${String(financeViewMonth + 1).padStart(2, "0")}`,
     detteOuverte, sensDe, pret: () => SETTINGS_RECUES,
@@ -1952,6 +1952,24 @@ function deleteTx(id) {
   renderFinancePanel();
   renderDashboard();
   renderHistorique();
+}
+
+/* Efface des mouvements sans confirmation (retrait d'une activité) ; l'autre moitié d'un « Je me paie » reste, détachée de son groupe. */
+function effacerMouvements(ids) {
+  const set = new Set(ids), paies = new Set();
+  const marque = (t) => { if (set.has(t.id) && t.paie) paies.add(t.paie); };
+  DATA.transactions.forEach(marque);
+  Object.keys(MONTHS_CACHE).forEach(mk => ((MONTHS_CACHE[mk] && MONTHS_CACHE[mk].transactions) || []).forEach(marque));
+  DATA.transactions = DATA.transactions.filter(t => !set.has(t.id));
+  DATA.transactions.forEach(t => { if (t.paie && paies.has(t.paie)) delete t.paie; });
+  Object.keys(MONTHS_CACHE).forEach(mk => {
+    const b = MONTHS_CACHE[mk]; if (!b || !Array.isArray(b.transactions)) return;
+    const avant = b.transactions.length; let change = false;
+    b.transactions = b.transactions.filter(t => !set.has(t.id)); if (b.transactions.length !== avant) change = true;
+    b.transactions.forEach(t => { if (t.paie && paies.has(t.paie)) { delete t.paie; change = true; } });
+    if (change) saveMonthData(mk);
+  });
+  renderFinancePanel(); renderDashboard(); renderHistorique();
 }
 
 function setupFinanceMonthNav() {
