@@ -1429,3 +1429,13 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .caisse-act{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 2px;padding:7px 12px;background:var(--navy);color:#fff;border-radius:8px;font-weight:700;letter-spacing:.04em;}
 .caisse-act:first-child{margin-top:0;}
 .eyebrow.caisse-act,.caisse-act span,.caisse-act .num{color:#fff !important;font-weight:700;}
+
+/* L3 : « Je peux encore dépenser X cette semaine » */
+.bud-reste{align-items:center;gap:12px;margin:6px 0 2px;}
+.bud-reste-txt{display:flex;flex-direction:column;gap:2px;line-height:1.15;min-width:0;}
+.bud-reste-lib{font-size:15px;color:var(--ink-soft);font-weight:500;}
+.bud-reste-ligne{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;}
+.bud-reste-val{font-size:27px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em;}
+.bud-reste-val.ko{color:var(--brick);}
+.bud-reste-fin{font-size:15px;color:var(--ink-soft);font-weight:500;}
+.bud-reste-note{margin:0 0 8px 26px;font-size:13px;}

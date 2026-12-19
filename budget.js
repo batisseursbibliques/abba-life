@@ -98,6 +98,7 @@ export function initBudget(ctx) {
     a.open = true; a.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   document.addEventListener("click", (e) => {
+    const sp = e.target.closest && e.target.closest("[data-bud-suppr]"); if (sp) { e.preventDefault(); supprimerBudget(sp.dataset.budSuppr); return; }
     const b = e.target.closest && e.target.closest("[data-bud-open]");
     if (!b) return;
     e.preventDefault();
@@ -295,6 +296,19 @@ function etatSemaine() {
   const attendu = budget * ecoules / 7;
   const statut = budget <= 0 || depense > budget ? "rouge" : depense > attendu ? "orange" : "vert";
   return { prepare: true, s0, fin, w, budget, depense, reste: budget - depense, restants, objectifJour, aujourdhui, statut, ecoules };
+}
+function voyantReste(e, col) {   // L3 : « Je peux encore dépenser X cette semaine » (ce n'est pas l'argent en poche)
+  const ok = e.reste >= 0;
+  return `<div class="bud-voyant bud-reste"><span class="bud-dot" style="background:${col};"></span><div class="bud-reste-txt"><span class="bud-reste-lib">${ok ? t("Je peux encore dépenser", "I can still spend") : t("J'ai dépassé mon budget de", "I'm over my budget by")}</span><span class="bud-reste-ligne"><b class="bud-reste-val${ok ? "" : " ko"}">${money(Math.abs(e.reste))}</b><span class="bud-reste-fin">${t("cette semaine", "this week")}</span></span></div></div><p class="settings-hint bud-reste-note">${t("D'après ton budget, pas l'argent dans ta poche.", "According to your budget, not the money in your pocket.")}</p>`;
+}
+export function supprimerBudget(cle) {   // L1 : efface le budget du mois et ceux des semaines de ce mois ; les mouvements ne sont pas touchés
+  if (!B.mois[cle]) return false;
+  if (!confirm(t("Supprimer le budget de " + nomMois(cle) + " ? Tes mouvements ne sont pas touchés : seuls le budget du mois et ceux de ses semaines sont effacés.", "Delete the budget of " + nomMois(cle) + "? Your entries are not touched: only the month budget and its weeks are erased."))) return false;
+  const du = cle + "-01", au = cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0"), debut = C.plus(du, -6);
+  delete B.mois[cle];
+  Object.keys(B.semaines).forEach((k) => { if (k >= debut && k <= au) delete B.semaines[k]; });
+  sauver(); X.rerender();
+  return true;
 }
 const COULEUR = { vert: "var(--sage)", orange: "var(--gold)", rouge: "var(--brick)" };
 function phraseStatut(e) {
@@ -1697,10 +1711,10 @@ function carteSemaine() {
   const apart = (ech.length ? `<div class="bud-ech"><p class="eyebrow">${t("Cette semaine, à payer", "This week, to pay")}</p>${ech.map(ligneEcheance).join("")}</div>` : "")
     + (al.length ? al.map((x) => `<p class="settings-hint" style="color:var(--brick);">⚠ ${money(x.plus)} ${t("de plus que prévu en ", "more than planned for ")}${esc(catNom(x.cat).toLowerCase())}.</p>`).join("") + `<p class="settings-hint">${t("Si c'était voulu, mets ton budget à jour d'un toucher.", "If it was intended, update your budget with one tap.")}</p><button class="link-btn" data-bud-open="mois" data-cle="${C.moisDe(X.todayStr())}" data-bud-sans="1">${t("Mettre à jour mon budget", "Update my budget")}</button>` : "") + oubliSaisie();
   return `<div class="card bud-card"><p class="vue-dates">${jourCourt(e.s0)} → ${jourCourt(e.fin)}</p>
-    <div class="bud-voyant"><span class="bud-dot" style="background:${col};"></span><b>${e.reste >= 0 ? t("Il me reste ", "I have ") + money(e.reste) + t("", " left") : t("Dépassé de ", "Over by ") + money(-e.reste)}</b></div>
+    ${voyantReste(e, col)}
     <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:${col};"></span></div>
     <p class="settings-hint" style="margin-top:6px;">${t("Quotidien dépensé", "Day-to-day spent")} ${X.fmtNum(e.depense)} / ${money(e.budget)}${e.w.report ? " (" + t("dont report", "incl. carry-over") + " " + X.fmtNum(e.w.report) + ")" : ""}</p>
-    <p class="bud-jour">${t("Aujourd'hui", "Today")} : <b style="color:${dest};">${money(e.aujourdhui)}</b> ${t("sur environ", "of about")} ${money(Math.round(e.objectifJour))}</p>
+    <p class="bud-jour">${t("Aujourd'hui", "Today")} : <b style="color:${dest};">${money(e.aujourdhui)}</b> ${t("dépensé · environ", "spent · about")} ${money(Math.round(e.objectifJour))} ${t("permis", "allowed")}</p>
     <p class="settings-hint">${phraseStatut(e)}</p>${apart}
     <button class="link-btn" data-bud-open="semaine" data-cle="${e.s0}">${t("Modifier ma semaine", "Edit my week")}</button></div>`;
 }
@@ -1729,7 +1743,7 @@ function carteMois() {
     <p class="eyebrow" style="margin-top:12px;">${t("Vie courante (dépensé / prévu)", "Living costs (spent / planned)")}</p>${lignes}
     <div class="ledger-row total"><span>${t("Total vie courante", "Total living costs")}</span><span class="num">${X.fmtNum(dep.tot)} / ${X.fmtNum(totPrevu)}</span></div>
     <p class="eyebrow" style="margin-top:12px;">${t("D'abord Dieu, ensuite l'avenir (donné)", "God first, then the future (given)")}</p>${env}
-    <div class="bud-liens"><button class="link-btn" data-bud-open="mois" data-cle="${cle}" data-bud-sans="1">${t("Modifier ce budget", "Edit this budget")}</button>${boutonBilan}</div>${bilanHtml}</div>`;
+    <div class="bud-liens"><button class="link-btn" data-bud-open="mois" data-cle="${cle}" data-bud-sans="1">${t("Modifier ce budget", "Edit this budget")}</button><button class="link-btn" data-bud-suppr="${cle}" style="color:var(--brick);">${t("Supprimer ce budget", "Delete this budget")}</button>${boutonBilan}</div>${bilanHtml}</div>`;
 }
 function carteProjets() {
   const autres = B.projets.filter((p) => p.type !== "coussin");
@@ -1830,9 +1844,9 @@ export function rendreAccueil() {
   const e = etatSemaine();
   if (!e.prepare) { c.innerHTML = `<p class="eyebrow">${t("Ma semaine", "My week")}</p><p>${t("Ta semaine n'a pas encore de budget.", "Your week has no budget yet.")}</p><button class="btn-primary" data-bud-open="semaine" data-cle="${e.s0}">${t("Préparer ma semaine", "Prepare my week")}</button>`; return; }
   const pct = e.budget > 0 ? Math.min(100, Math.round(e.depense / e.budget * 100)) : 100, col = COULEUR[e.statut];
-  c.innerHTML = `<p class="eyebrow">${t("Ma semaine", "My week")}</p><div class="bud-voyant"><span class="bud-dot" style="background:${col};"></span><b>${e.reste >= 0 ? t("Il me reste ", "I have ") + money(e.reste) + t("", " left") : t("Dépassé de ", "Over by ") + money(-e.reste)}</b></div>
+  c.innerHTML = `<p class="eyebrow">${t("Ma semaine", "My week")}</p>${voyantReste(e, col)}
     <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:${col};"></span></div>
-    <p class="bud-jour">${t("Aujourd'hui", "Today")} : <b>${money(e.aujourdhui)}</b> ${t("sur environ", "of about")} ${money(Math.round(e.objectifJour))}</p>`;
+    <p class="bud-jour">${t("Aujourd'hui", "Today")} : <b>${money(e.aujourdhui)}</b> ${t("dépensé · environ", "spent · about")} ${money(Math.round(e.objectifJour))} ${t("permis", "allowed")}</p>`;
   c.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => X.goToTab(b.dataset.goto)));
 }
 export function banniere() {
