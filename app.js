@@ -400,7 +400,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab, rembourserDette: (d, m, compte, date) => mouvementDette(d, m, compte, date), supprimerMouvement: (id) => deleteTx(id), effacerMouvements: (ids) => effacerMouvements(ids), ouvrirMouvement: () => openTxModal(),
     rerender: () => { renderFinancePanel(); renderDashboard(); },
     viewKey: () => `${financeViewYear}-${String(financeViewMonth + 1).padStart(2, "0")}`,
-    detteOuverte, sensDe, pret: () => SETTINGS_RECUES,
+    detteOuverte, sensDe, pret: () => SETTINGS_RECUES, ouvrirRetrait: (id) => ouvrirRetraitEpargne(id),
   });
   setupTheme();
   renderTopbarDate();
@@ -2388,6 +2388,17 @@ function majTxDette() {
     document.getElementById("txDetteNoms").innerHTML = [...new Set((DATA.dettes || []).filter((d) => sensDe(d) === sens).map((d) => d.nom))].map((n) => `<option value="${escapeAttr(n)}">`).join("");
     hint.textContent = "Écris le nom : la dette ou le prêt de cette personne sera créé, ou augmenté s'il existe déjà.";
   }
+}
+/* M2 : « − Retirer une somme » d'un projet d'épargne (coussin compris) : ouvre + Mouvement sur Revenu › Retrait d'épargne, projet déjà choisi */
+function ouvrirRetraitEpargne(id) {
+  openTxModal();
+  const cat = document.getElementById("txCategory");
+  if (![...cat.options].some((o) => o.value === "Retrait d'épargne")) return;
+  cat.value = "Retrait d'épargne";
+  majTxProjet();
+  const sel = document.getElementById("txProjet");
+  if ([...sel.options].some((o) => o.value === "id:" + id)) sel.value = "id:" + id;
+  const m = document.getElementById("txAmount"); if (m) setTimeout(() => m.focus(), 50);
 }
 /* Épargne ou retrait d'épargne saisi à la main : on peut choisir le projet touché */
 function txProjetActif() {
