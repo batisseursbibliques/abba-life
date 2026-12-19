@@ -1215,13 +1215,17 @@ function oubliSaisie() {
   return `<div class="plan-bande plan-attention" style="margin-top:8px;"><p>${t("Aucune dépense notée depuis ", "No spending recorded for ")}<b>${jours}</b>${t(" jours. Un oubli fausse ton budget : note-les maintenant.", " days. A missed entry skews your budget: record them now.")}</p></div><button class="btn-secondary" data-bud-saisie>${t("+ Noter une dépense", "+ Record spending")}</button>`;
 }
 function carteReglages() {
+  const ds = dimeSur();
+  const choix = (val, titre, texte) => `<label class="reg-choix${ds === val ? " reg-on" : ""}"><input type="radio" name="dimeSur" value="${val}"${ds === val ? " checked" : ""}><span class="reg-choix-txt"><b>${titre}</b><small>${texte}</small></span></label>`;
   return `<details class="card acc" id="budReglages"><summary><span class="acc-title">${t("Réglages du budget", "Budget settings")}</span><span class="acc-hint">${JOURS()[B.weekStart]}</span></summary>
-    <div class="acc-body"><label class="field"><span>${t("Ma semaine commence le", "My week starts on")}</span><select id="budWsReg" class="text-input">${JOURS().map((j, i) => `<option value="${i}"${i === B.weekStart ? " selected" : ""}>${j}</option>`).join("")}</select></label>
-    <label class="bud-check"><input type="checkbox" id="budInv"${B.invitations !== false ? " checked" : ""}> ${t("Me proposer de préparer mon budget (début de semaine, fin de mois)", "Remind me to prepare my budget (start of week, end of month)")}</label>
-    ${aEndroitActivite() ? `<p class="eyebrow" style="margin-top:14px;">${t("Ma dîme et mon activité", "My tithe and my business")}</p>
-    <label class="bud-check"><input type="radio" name="dimeSur" value="verse"${dimeSur() === "verse" ? " checked" : ""}> ${t("Sur ce que je me verse", "On what I pay myself")}</label>
-    <label class="bud-check"><input type="radio" name="dimeSur" value="benefice"${dimeSur() === "benefice" ? " checked" : ""}> ${t("Sur le bénéfice de mon activité", "On my business profit")}</label>
-    <p class="settings-hint">${dimeSur() === "verse" ? t("Ta dîme se calcule sur tes revenus personnels, y compris ce que tu te paies avec « Je me paie ». Le bénéfice de l'activité n'est pas compté en plus.", "Your tithe is calculated on your personal income, including what you pay yourself with “Pay myself”. The business profit is not counted on top.") : t("Ta dîme se calcule sur tes autres revenus personnels, plus le bénéfice du mois de ton activité (jamais en dessous de zéro). Ce que tu te paies n'est alors pas compté une deuxième fois.", "Your tithe is calculated on your other personal income, plus the month's business profit (never below zero). What you pay yourself is then not counted twice.")}</p>` : ""}</div></details>`;
+    <div class="acc-body">
+    <div class="reg-groupe"><p class="reg-titre">${t("Ma semaine", "My week")}</p>
+    <label class="field"><span>${t("Ma semaine commence le", "My week starts on")}</span><select id="budWsReg" class="text-input">${JOURS().map((j, i) => `<option value="${i}"${i === B.weekStart ? " selected" : ""}>${j}</option>`).join("")}</select></label>
+    <label class="bud-check"><input type="checkbox" id="budInv"${B.invitations !== false ? " checked" : ""}> ${t("Me proposer de préparer mon budget (début de semaine, fin de mois)", "Remind me to prepare my budget (start of week, end of month)")}</label></div>
+    ${aEndroitActivite() ? `<div class="reg-groupe"><p class="reg-titre">${t("Ma dîme et mon activité", "My tithe and my business")}</p>
+    <p class="reg-question">${t("Sur quoi calculer ta dîme ?", "What should your tithe be based on?")}</p>
+    ${choix("verse", t("Sur ce que je me verse", "On what I pay myself"), t("Ta dîme se calcule sur tes revenus personnels, y compris ce que tu te paies avec « Je me paie ». Le bénéfice de l'activité n'est pas compté en plus.", "Your tithe is calculated on your personal income, including what you pay yourself with “Pay myself”. The business profit is not counted on top."))}
+    ${choix("benefice", t("Sur le bénéfice de mon activité", "On my business profit"), t("Ta dîme se calcule sur tes autres revenus personnels, plus le bénéfice du mois de ton activité (jamais en dessous de zéro). Ce que tu te paies n'est alors pas compté une deuxième fois.", "Your tithe is calculated on your other personal income, plus the month's business profit (never below zero). What you pay yourself is then not counted twice."))}</div>` : ""}</div></details>`;
 }
 export function rendreFinance() {
   const wsem = document.getElementById("budSemaineWrap"), wm = document.getElementById("budMoisWrap"), wp = document.getElementById("budProjetsWrap"), wr = document.getElementById("budReglagesWrap");

@@ -1357,3 +1357,17 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .dette-track-form{flex-wrap:wrap;}
 .dette-track-form .dette-repay-compte{flex:1 1 100%;}
 .vue-dispo .bud-liens{display:flex;flex-wrap:wrap;gap:6px 18px;}
+
+/* Réglages du budget : groupes bien séparés, choix à plusieurs lignes sans chevauchement */
+.reg-groupe{padding:12px 0 14px;border-top:1px solid var(--line);}
+.reg-groupe:first-child{border-top:0;padding-top:2px;}
+.reg-titre{margin:0 0 10px;font:700 13px/1.2 var(--font-body,system-ui);letter-spacing:.06em;text-transform:uppercase;color:var(--navy);}
+.reg-question{margin:0 0 8px;font-size:14px;color:var(--ink);}
+.reg-choix{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;margin-bottom:8px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer;}
+.reg-choix.reg-on{border-color:var(--navy);background:rgba(26,62,158,.07);}
+.reg-choix input{margin:3px 0 0;flex:0 0 auto;}
+.reg-choix-txt{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.reg-choix-txt b{font-size:14.5px;color:var(--ink);}
+.reg-choix-txt small{font-size:12.5px;line-height:1.4;color:var(--ink-soft);}
+/* Mon activité : le bandeau du titre avait un texte blanc sur fond crème (invisible) */
+.vue-activite .vue-titre{background:var(--sage);}
