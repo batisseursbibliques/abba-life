@@ -1377,3 +1377,20 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .act-ligne-t{display:flex;gap:8px;align-items:center;}
 .act-ligne-t .text-input{flex:1;min-width:0;}
 .act-aide{font-size:12.5px;line-height:1.4;color:var(--ink-soft);}
+
+/* ---------- Deux espaces dans Finance : personnel / activité (étape K2) ---------- */
+.fin-espace{flex:0 0 100%;display:flex;justify-content:center;}
+.fin-espace .btn-secondary{min-height:44px;padding:10px 22px;}
+#panel-finance:not(.espace-activite) .esp-act{display:none;}
+#panel-finance.espace-activite .fin-sec:not(.esp-act):not(#finSecReglages),
+#panel-finance.espace-activite .fin-mois-nav,
+#panel-finance.espace-activite #openDictee{display:none;}
+#panel-finance.espace-activite{border-top:6px solid var(--gold);padding-top:8px;}
+.fin-bandeau{margin:0 0 14px;border-radius:12px;background:var(--gold);color:#241F18;padding:10px 14px;font-weight:600;}
+.fin-bandeau .fb-titre{margin:0;font-size:16px;}
+.fin-bandeau .fb-aide{margin:2px 0 0;font-size:13px;font-weight:400;}
+.act-pastilles{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+.act-pastille{border:2px solid #241F18;background:transparent;color:#241F18;border-radius:999px;padding:8px 16px;min-height:40px;font:inherit;font-weight:600;cursor:pointer;}
+.act-pastille.actif{background:#241F18;color:var(--gold);}
+.tx-espace{margin:0 0 12px;border-radius:10px;background:var(--gold);color:#241F18;padding:8px 12px;font-weight:600;font-size:14px;}
+.vue-activite .vue-titre{background:#8A6B12;color:#fff;}
