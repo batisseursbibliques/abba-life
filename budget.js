@@ -849,7 +849,7 @@ function habillerEspace() {
   band.innerHTML = `<p class="fb-titre">${t("Mon activité", "My business")} · ${esc(sel ? sel.nom : (acts.length > 1 ? t("Toutes mes activités", "All my businesses") : (acts[0] ? acts[0].nom : "")))}</p>
     <p class="fb-aide">${t("Tu es dans l'argent de ton activité, à part de ton argent personnel.", "You are in your business money, apart from your personal money.")}</p>
     ${acts.length > 1 ? `<div class="act-pastilles" role="group" aria-label="${t("Choisir une activité", "Choose a business")}">${acts.map((x) => `<button type="button" class="act-pastille${actSel === x.id ? " actif" : ""}" data-act-sel="${esc(x.id)}">${esc(x.nom)}</button>`).join("")}<button type="button" class="act-pastille${actSel === "tout" ? " actif" : ""}" data-act-sel="tout">${t("Tout", "All")}</button></div>` : ""}
-    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activer>${t("+ Ajouter une activité", "+ Add a business")}</button><button type="button" class="act-lien" data-bud-retirer>${t("Retirer une activité", "Remove a business")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}</div>`;
+    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activer aria-label="${t("Ajouter une activité", "Add a business")}">+ ${t("Activité", "Business")}</button><button type="button" class="act-lien" data-bud-retirer aria-label="${t("Retirer une activité", "Remove a business")}">− ${t("Activité", "Business")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}</div>`;
 }
 let moisAct = null, moisActCharge = "";
 function rendreActivite() {
@@ -968,6 +968,7 @@ async function ouvrirRetrait() {
     <p class="settings-hint" id="retHintE"></p>
     <p class="bud-err" id="budErr"></p>
     <div class="bud-actions"><button class="btn-primary" id="retOk">${t("Retirer", "Remove")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
   const val = (n) => { const r = m.querySelector(`input[name="${n}"]:checked`); return r ? r.value : ""; };
   const maj = () => {
     const a = vives.find((x) => x.id === m.querySelector("#retAct").value), s = sol[a.caisse] || 0, autres = vives.filter((x) => x.id !== a.id);
