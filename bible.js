@@ -47,6 +47,8 @@ const requete = (mode, f) => ouvrir().then((db) => new Promise((ok, ko) => {
   r.onerror = () => ko(r.error);
 }));
 const lireLocal = (cle) => requete("readonly", (s) => s.get(cle)).catch(() => undefined);
+/* Liste des clés déjà enregistrées, SANS charger le contenu des livres (lireLocal charge tout le livre : le faire pour les 330 livres à chaque ouverture saturait la mémoire du téléphone). */
+const clesLocales = () => requete("readonly", (s) => s.getAllKeys()).then((l) => new Set(l)).catch(() => new Set());
 const ecrireLocal = (cle, val) => requete("readwrite", (s) => s.put(val, cle)).then(() => true).catch(() => false);
 
 /* ---------- Chargement des textes ---------- */
@@ -568,12 +570,13 @@ async function telechargerTout() {
   for (let n = 1; n <= 66; n++) taches.push({ cle: `x2:${n}`, url: `${BASE}/xref/${nn(n)}.json` });
   dl.total = taches.length;
   rendreOptions();
+  const deja = await clesLocales();
   let pos = 0;
   const ouvrier = async () => {
     while (pos < taches.length) {
       const t = taches[pos++];
       try {
-        if ((await lireLocal(t.cle)) === undefined) {
+        if (!deja.has(t.cle)) {
           const r = await fetch(t.url);
           if (!r.ok) throw new Error("absent");
           await ecrireLocal(t.cle, await r.json());
@@ -1029,6 +1032,9 @@ async function telechargementAuto() {
       for (let n = 1; n <= 66; n++) taches.push({ cle: `s:${v.id}/${n}`, v, n });
     }
     for (let n = 1; n <= 66; n++) taches.push({ cle: `x2:${n}`, n, xref: true });
+    const deja = await clesLocales();
+    for (let i = taches.length - 1; i >= 0; i--) if (deja.has(taches[i].cle)) taches.splice(i, 1);   // on ne garde que les livres qui manquent
+    if (!taches.length) return;   // tout est déjà sur le téléphone : rien à faire, rien à lire
     let pos = 0;
     const ouvrier = async () => {
       while (pos < taches.length) {
