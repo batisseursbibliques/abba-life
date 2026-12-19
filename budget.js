@@ -948,8 +948,10 @@ function rendreActivite() {
     <div class="ledger-row"><span>${t("Retraits des clients", "Client withdrawals")}</span><span class="num">${X.fmtNum(sumNat("retrait"))}</span></div>
     <div class="ledger-row"><span>${t("Recharges de mon Mobile Money", "Top-ups of my Mobile Money")}</span><span class="num">${X.fmtNum(sumNat("recharge"))}</span></div>` : ""}
     <p class="settings-hint" style="margin:8px 0 0;">${phraseModele}${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible, ta valeur nette ni ton budget (sauf ce que tu te paies).", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money, net worth or budget (except what you pay yourself).")}</p>`);
+  const ligneCaisse = (c) => `<div class="ledger-row"><span>${esc(libCaisse(c))}</span><span class="num">${X.fmtNum(sol[c.id] || 0)}</span></div>`;
+  const caissesVivesDe = (x) => caissesDe(x).map((id) => B.comptes.find((c) => c.id === id)).filter((c) => c && !c.archive);
   wc.innerHTML = bloc(t("Dans la caisse", "In the till"), `
-    ${(act1 || vivesActs().length === 1) ? cais.map((c) => `<div class="ledger-row"><span>${esc(libCaisse(c))}</span><span class="num">${X.fmtNum(sol[c.id] || 0)}</span></div>`).join("") : vivesActs().map((x) => `<div class="ledger-row"><span>${esc(x.nom)}</span><span class="num">${X.fmtNum(soldeActivite(x, sol))}</span></div>`).join("")}
+    ${(act1 || vivesActs().length === 1) ? cais.map(ligneCaisse).join("") : vivesActs().map((x) => `<p class="eyebrow caisse-act"><span>${esc(x.nom)}</span><span class="num">${X.fmtNum(soldeActivite(x, sol))}</span></p>${caissesVivesDe(x).map(ligneCaisse).join("")}`).join("")}
     <div class="ledger-row"><span><b>${t("Total", "Total")}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>
     <p class="settings-hint" style="margin:8px 0 0;">${t("C'est ce que contient la caisse en ce moment, pas seulement ce mois-ci.", "This is what the till holds right now, not only this month.")}</p>
     ${mod === "momo" ? `<div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-bud-entrecaisses>${t("Dépôt, retrait, recharge", "Deposit, withdrawal, top-up")}</button></div>` : ""}`);

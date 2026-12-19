@@ -2410,7 +2410,8 @@ function majTxProjet() {
 function openTxModal() {
   modeAct = espaceActivite();
   const bd = document.getElementById("txEspace");
-  if (bd) { bd.hidden = !modeAct; bd.textContent = modeAct ? (EN_ ? "🏪 In my business: this entry goes into the business till, not your personal money." : "🏪 Dans mon activité : ce mouvement va dans la caisse de l'activité, pas dans ton argent personnel.") : ""; }
+  if (bd) { bd.hidden = !modeAct; const nomAct = modeAct ? ((activitesVives().find((x) => x.id === activiteChoisie()) || {}).nom || "") : "";   // K3 ter : on rappelle l'activité choisie, sans rien demander
+    bd.textContent = modeAct ? (nomAct ? (EN_ ? "🏪 In my business: " + nomAct + ". This entry goes into its till, not your personal money." : "🏪 Dans l'activité : " + nomAct + ". Ce mouvement va dans sa caisse, pas dans ton argent personnel.") : (EN_ ? "🏪 In my business: this entry goes into the business till, not your personal money." : "🏪 Dans mon activité : ce mouvement va dans la caisse de l'activité, pas dans ton argent personnel.")) : ""; }
   document.getElementById("txModalTitle").textContent = modeAct ? (EN_ ? "New entry · business" : "Nouveau mouvement · activité") : (EN_ ? "New entry" : "Nouveau mouvement");
   txType = "revenu";
   document.querySelectorAll("#txTypeSegmented .seg").forEach(b => b.classList.toggle("active", b.dataset.type === "revenu"));

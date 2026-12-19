@@ -1423,3 +1423,9 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 
 /* K3 : pastilles d'activités toujours centrées dans le cadre doré (même quand elles passent à la ligne) */
 .act-pastilles{justify-content:center;}
+
+/* K3 ter : .field{display:flex} annulait l'attribut hidden ; tout champ caché doit avoir sa règle */
+#txActWrap[hidden],#txCompteWrap[hidden]{display:none;}
+.caisse-act{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:12px 0 2px;}
+.caisse-act:first-child{margin-top:0;}
+.caisse-act .num{font-weight:700;color:var(--navy);}
