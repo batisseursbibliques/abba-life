@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, caissesEspace, caisseParDefaut, CATS_ACT } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -1977,14 +1977,17 @@ const nomDuCompte = (id) => { const c = comptesListe().find((x) => x.id === id);
 function majTxCompte() {
   const wrap = document.getElementById("txCompteWrap"), sel = document.getElementById("txCompte");
   if (!wrap) return;
-  const liste = comptesListe(categoriePersoSeule(document.getElementById("txCategory").value));   // Épargne, dette, dîme : pas d'endroit « Activité »
+  // Espace activité : seulement les caisses de l'activité ; espace personnel : seulement les endroits personnels (l'argent de l'activité ne se mélange pas)
+  const liste = modeAct ? comptesListe().filter((c) => caissesEspace().some((k) => k.id === c.id)) : comptesListe(true);
   wrap.hidden = !liste.length;
-  document.getElementById("txCompteLabel").textContent = txType === "depense" ? "Payé avec (d'où sort l'argent)" : "Reçu sur (où entre l'argent)";
-  const garde = sel.value; sel.innerHTML = optionsComptes(liste.some((c) => c.id === garde) ? garde : (liste.some((c) => c.id === compteParDefaut()) ? compteParDefaut() : (liste[0] ? liste[0].id : "")));
+  document.getElementById("txCompteLabel").textContent = (modeAct ? (EN_ ? "Business till · " : "Caisse de l'activité · ") : "") + (txType === "depense" ? (EN_ ? "Paid with" : "Payé avec (d'où sort l'argent)") : (EN_ ? "Received on" : "Reçu sur (où entre l'argent)"));
+  const defaut = modeAct ? caisseParDefaut() : compteParDefaut();
+  const garde = sel.value; sel.innerHTML = optionsComptes(liste.some((c) => c.id === garde) ? garde : (liste.some((c) => c.id === defaut) ? defaut : (liste[0] ? liste[0].id : "")));
 }
 
 /* ---------- Modale nouveau mouvement ---------- */
 let txType = "revenu";
+let modeAct = false;   // vrai quand « + Mouvement » est ouvert depuis l'espace activité (étape K2)
 // Enregistre un mouvement sans passer par le formulaire (utilisé par le budget : dîme et épargne mises de côté)
 async function ajouterMouvement(tx) {
   const mk = monthKeyOf(tx.date);
@@ -2028,7 +2031,7 @@ function setupTxModal() {
       note: document.getElementById("txNote").value.trim(),
       amount,
     };
-    if (!document.getElementById("txCompteWrap").hidden && document.getElementById("txCompte").value) { tx.compte = comptePourCategorie(tx.category, document.getElementById("txCompte").value); memoriserCompte(tx.compte); }
+    if (!document.getElementById("txCompteWrap").hidden && document.getElementById("txCompte").value) { tx.compte = comptePourCategorie(tx.category, document.getElementById("txCompte").value); if (!modeAct) memoriserCompte(tx.compte); }
     if (sensProjet) {   // la barre du projet avance (épargne) ou recule (retrait)
       const proj = projetsListe().find((p) => "id:" + p.id === choix);
       if (!tx.note && (proj || nomNouveau)) tx.note = (sensProjet === "depot" ? "Épargne · " : "Retrait · ") + (proj ? proj.nom : nomNouveau);
@@ -2318,7 +2321,7 @@ function setupDictee() {
 
 function fillCategorySelect() {
   const sel = document.getElementById("txCategory");
-  const cats = txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES;
+  const cats = modeAct ? CATS_ACT[txType === "revenu" ? "revenu" : "depense"] : (txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES);
   sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join("");
   majTxProjet();
   majTxDette();
@@ -2363,6 +2366,10 @@ function majTxProjet() {
   document.getElementById("txProjetNouveau").hidden = sel.value !== "nouveau";
 }
 function openTxModal() {
+  modeAct = espaceActivite();
+  const bd = document.getElementById("txEspace");
+  if (bd) { bd.hidden = !modeAct; bd.textContent = modeAct ? (EN_ ? "🏪 In my business: this entry goes into the business till, not your personal money." : "🏪 Dans mon activité : ce mouvement va dans la caisse de l'activité, pas dans ton argent personnel.") : ""; }
+  document.getElementById("txModalTitle").textContent = modeAct ? (EN_ ? "New entry · business" : "Nouveau mouvement · activité") : (EN_ ? "New entry" : "Nouveau mouvement");
   txType = "revenu";
   document.querySelectorAll("#txTypeSegmented .seg").forEach(b => b.classList.toggle("active", b.dataset.type === "revenu"));
   fillCategorySelect();

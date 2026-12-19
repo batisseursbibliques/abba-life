@@ -169,9 +169,11 @@
     <!-- ================= FINANCE ================= -->
     <section class="panel" id="panel-finance">
       <div class="panel-head">
-        <h1>Suivi financier</h1>
-        <div class="fin-actions"><button class="btn-secondary" id="openDictee" type="button">🎤 Dicter</button><button class="btn-primary" id="openTxModal">+ Mouvement</button><button class="btn-secondary" id="finActiverActivite" data-bud-activer type="button">🏪 Activer mon activité</button></div>
+        <h1 id="finTitre">Suivi financier</h1>
+        <div class="fin-actions"><button class="btn-secondary" id="openDictee" type="button">🎤 Dicter</button><button class="btn-primary" id="openTxModal">+ Mouvement</button></div>
+        <div class="fin-espace"><button class="btn-secondary" id="finEspaceBtn" data-bud-espace type="button">🏪 Activer mon activité</button></div>
       </div>
+      <div class="fin-bandeau esp-act" id="finActBandeau"></div>
 
 
       <div class="month-nav fin-mois-nav">
@@ -297,11 +299,17 @@
         </div>
       </details>
 
-      <details class="card acc fin-sec" id="finSecActivite" style="display:none;">
-        <summary><span class="acc-title">Mon activité</span><span class="acc-hint" id="finActiviteSum"></span></summary>
-        <div class="acc-body">
-          <div id="budActiviteWrap"></div>
-        </div>
+      <details class="card acc fin-sec esp-act" id="finActVue" open>
+        <summary><span class="acc-title">Vue d'ensemble</span><span class="acc-hint" id="finActVueSum"></span></summary>
+        <div class="acc-body"><div id="budActVueWrap"></div></div>
+      </details>
+      <details class="card acc fin-sec esp-act" id="finActCaisse">
+        <summary><span class="acc-title">Ma caisse</span><span class="acc-hint" id="finActCaisseSum"></span></summary>
+        <div class="acc-body"><div id="budActCaisseWrap"></div></div>
+      </details>
+      <details class="card acc fin-sec esp-act" id="finActMouv">
+        <summary><span class="acc-title">Mouvements</span><span class="acc-hint" id="finActMouvSum"></span></summary>
+        <div class="acc-body"><div id="budActMouvWrap"></div></div>
       </details>
       <details class="card acc fin-sec" id="finSecReglages">
         <summary><span class="acc-title">Réglages</span><span class="acc-hint">Répartition, postes fixes, rappels</span></summary>
@@ -653,6 +661,7 @@
       <h2 id="txModalTitle">Nouveau mouvement</h2>
       <button class="modal-close" id="closeTxModal" aria-label="Fermer">×</button>
     </div>
+    <div class="tx-espace" id="txEspace" hidden></div>
     <form id="txForm">
       <div class="segmented" id="txTypeSegmented">
         <button type="button" class="seg active" data-type="revenu">Revenu</button>
