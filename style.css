@@ -1428,4 +1428,4 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 #txActWrap[hidden],#txCompteWrap[hidden]{display:none;}
 .caisse-act{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 2px;padding:7px 12px;background:var(--navy);color:#fff;border-radius:8px;font-weight:700;letter-spacing:.04em;}
 .caisse-act:first-child{margin-top:0;}
-.caisse-act .num{font-weight:700;color:#fff;}
+.eyebrow.caisse-act,.caisse-act span,.caisse-act .num{color:#fff !important;font-weight:700;}

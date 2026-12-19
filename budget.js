@@ -30,7 +30,7 @@ let charge = false;      // le budget a-t-il été reçu au moins une fois ?
 let budgetServeur = false; // le document du serveur est-il arrivé ? (les écritures automatiques attendent, pour ne jamais écraser le serveur avec une copie ancienne du téléphone)
 const WS_CLE = "abba_budget_ws";
 
-function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], comptes: [], virements: [], situationRef: null, planDettes: null, situation: {} }; }
+function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], comptes: [], virements: [], credits: [], situationRef: null, planDettes: null, situation: {} }; }
 const t = (fr, en) => (X && X.en ? en : fr);
 const D = () => X.data();
 const cur = () => D().settings.currency;
@@ -55,6 +55,11 @@ export function initBudget(ctx) {
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-entrecaisses]")) { e.preventDefault(); ouvrirEntreCaisses(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-activer]")) { e.preventDefault(); ouvrirActivation(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-retirer]")) { e.preventDefault(); ouvrirRetrait(); } });
+  document.addEventListener("click", (e) => {   // K4 : clients et fournisseurs
+    const c = e.target.closest && e.target.closest("[data-cr-new],[data-cr-pay],[data-cr-del]"); if (!c) return;
+    e.preventDefault();
+    if (c.dataset.crNew) ouvrirCredit(c.dataset.crNew); else if (c.dataset.crPay) ouvrirPaiementCredit(c.dataset.crPay); else supprimerCredit(c.dataset.crDel);
+  });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-espace]")) { e.preventDefault(); basculerEspace(); } });
   document.addEventListener("click", (e) => {   // Mon activité : mois précédent/suivant, supprimer, noter un mouvement
     const c = e.target.closest && e.target.closest("[data-act-mois],[data-act-del],[data-act-nouveau],[data-act-sel]"); if (!c) return;
@@ -136,7 +141,7 @@ export function assurerCaisses(b, a) {
 }
 export function setBudget(doc, uid) {
   B = { ...vide(), ...(doc || {}) };
-  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = []; if (!Array.isArray(B.favoris)) B.favoris = []; if (!Array.isArray(B.virements)) B.virements = [];
+  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = []; if (!Array.isArray(B.favoris)) B.favoris = []; if (!Array.isArray(B.virements)) B.virements = []; if (!Array.isArray(B.credits)) B.credits = [];
   if (!Number.isInteger(B.weekStart)) B.weekStart = 1;
   migrerActivites(B);
   charge = true; budgetServeur = true;
@@ -933,6 +938,7 @@ function rendreActivite() {
     : mod === "service" ? t("Bénéfice = ce que tes clients t'ont payé (avances comprises) − tes dépenses du mois (tissu, ouvrier, loyer…). Une commande pas encore payée n'est pas encore dans le bénéfice. ", "Profit = what your clients paid you (advances included) − your expenses this month (material, worker, rent…). An order not yet paid is not yet in the profit. ")
     : mod === "momo" ? t("Les dépôts et les retraits ne sont pas des gains : ils changent seulement l'argent de place, entre tes espèces et ton Mobile Money. Seule ta commission est un gain. ", "Deposits and withdrawals are not gains: they only move money between your cash and your Mobile Money. Only your commission is a gain. ") : "";
   const caisse = cais.reduce((a, c) => a + (sol[c.id] || 0), 0);
+  const tc = totauxCredits(act1 ? act1.id : "");
   const brique = (v) => (v < 0 ? ' style="color:var(--brick);"' : "");
   const bloc = (titre, corps) => `<section class="vue-bloc vue-activite"><h3 class="vue-titre">${titre}</h3><div class="vue-corps">${corps}</div></section>`;
   const ligne = (x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${esc(x.category)}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.type === "revenu" ? "+" : "−"}${X.fmtNum(x.amount)} <button class="link-btn" data-act-del="${esc(x.id)}" aria-label="${t("Supprimer", "Delete")}">🗑</button></span></div>`;
@@ -942,6 +948,8 @@ function rendreActivite() {
     <div class="ledger-row"><span>${libEntrees}</span><span class="num">${X.fmtNum(entrees)}</span></div>
     <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
     <div class="ledger-row"><span>${t("Ce que je me suis payé", "What I paid myself")}</span><span class="num">${X.fmtNum(paye)}</span></div>
+    ${tc.clients ? `<div class="ledger-row"><span>${t("Clients à encaisser", "Clients to collect from")}</span><span class="num">${X.fmtNum(tc.clients)}</span></div>` : ""}
+    ${tc.fournisseurs ? `<div class="ledger-row"><span>${t("À payer aux fournisseurs", "To pay suppliers")}</span><span class="num">${X.fmtNum(tc.fournisseurs)}</span></div>` : ""}
     ${dimeSur() === "benefice" && !activiteSel() ? `<div class="ledger-row"><span>${t("Dîme sur ce bénéfice", "Tithe on this profit")}</span><span class="num">${X.fmtNum(Math.round(Math.max(0, benef) * (D().settings.tithe || 0) / 100))}</span></div>` : ""}
     ${mod === "momo" ? `<p class="eyebrow" style="margin-top:12px;">${t("Entre tes caisses (pas des gains)", "Between your tills (not gains)")}</p>
     <div class="ledger-row"><span>${t("Dépôts des clients", "Client deposits")}</span><span class="num">${X.fmtNum(sumNat("depot"))}</span></div>
@@ -961,6 +969,7 @@ function rendreActivite() {
   if (sv) sv.textContent = t("Bénéfice : ", "Profit: ") + X.fmtNum(benef);
   if (sc) sc.textContent = X.fmtNum(caisse);
   if (sm) sm.textContent = tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
+  try { rendreClients(); } catch (err) { console.error("Clients et fournisseurs :", err); }
 }
 
 
@@ -1000,6 +1009,101 @@ function ouvrirEntreCaisses() {
     B.virements.push({ id: "vir_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), date, ts: Date.now(), de: de.id, vers: vers.id, montant: mt, nature: nat() });
     sauver(); fermer(); X.rerender(); rendreActivite();
   });
+}
+
+/* ============================================================
+   CLIENTS ET FOURNISSEURS (étape K4 du chantier Finance)
+   Données : B.credits = [{ id, activiteId, sens: "client"|"fournisseur", nom, montantInitial, montantRestant, echeance?, creeLe }]
+   Séparé des dettes personnelles (DATA.dettes) : aucun effet sur le plan de dettes, la valeur nette ni le budget personnel.
+   Une vente à crédit n'entre dans le bénéfice qu'au moment où l'argent arrive (bénéfice de caisse).
+   ============================================================ */
+export function totauxCredits(actId) {
+  const vives = vivesActs().map((a) => a.id);
+  const l = (B.credits || []).filter((c) => vives.includes(c.activiteId) && (!actId || c.activiteId === actId) && c.montantRestant > 0);
+  const som = (s) => l.filter((c) => c.sens === s).reduce((a, c) => a + c.montantRestant, 0);
+  return { clients: som("client"), fournisseurs: som("fournisseur") };
+}
+const catAvance = (a) => (modeleDe(a) === "service" ? "Avance de client" : modeleDe(a) === "momo" ? "Autre entrée" : "Ventes");
+const catPaiementClient = (a) => (modeleDe(a) === "service" ? "Paiement de client" : modeleDe(a) === "momo" ? "Autre entrée" : "Ventes");
+const alea5 = () => Math.random().toString(36).slice(2, 7);
+function carteCredit(c, multi) {
+  const a = (B.activites || []).find((x) => x.id === c.activiteId), client = c.sens === "client", ouverte = c.montantRestant > 0;
+  const pct = c.montantInitial > 0 ? Math.min(100, Math.round(((c.montantInitial - c.montantRestant) / c.montantInitial) * 100)) : 100;
+  let ech = "";
+  if (c.echeance && ouverte) { const retard = c.echeance < X.todayStr(); ech = `<p class="dette-ech ${retard ? "late" : ""}">${retard ? "⚠ " : ""}${t("Échéance : ", "Due: ")}${jourCourt(c.echeance)}</p>`; }
+  return `<div class="dette-track"><div class="dette-track-head"><p class="dette-track-title ${ouverte ? "" : "soldee"}">${esc(c.nom)}${multi && a ? ` · ${esc(a.nom)}` : ""}${ouverte ? "" : t(" — Soldé ✓", " — Settled ✓")}</p>${ouverte ? `<span class="dette-reste">${money(c.montantRestant)}</span>` : ""}</div>
+    <div class="dette-progress-track"><div class="dette-progress-fill ${client ? "creance" : ""}" style="width:${pct}%;"></div></div>
+    <p class="dette-track-nums">${money(c.montantInitial)} ${client ? t("à payer au départ", "to pay at the start") : t("dus au départ", "owed at the start")} · ${pct} % ${client ? t("encaissé", "received") : t("payé", "paid")}</p>${ech}
+    <div class="dette-actions">${ouverte ? `<button type="button" class="btn-secondary" data-cr-pay="${esc(c.id)}">${client ? t("J'ai encaissé", "I was paid") : t("J'ai payé", "I paid")}</button>` : ""}<button type="button" class="poste-del" data-cr-del="${esc(c.id)}" title="${t("Supprimer", "Delete")}" aria-label="${t("Supprimer", "Delete")}">🗑</button></div></div>`;
+}
+function rendreClients() {
+  const w = document.getElementById("budActClientsWrap"), s = document.getElementById("finActClientsSum"); if (!w) return;
+  const sel = activiteSel(), multi = !sel && vivesActs().length > 1;
+  const l = (B.credits || []).filter((c) => vivesActs().some((a) => a.id === c.activiteId) && (!sel || c.activiteId === sel.id));
+  const tri = (x, y) => ((y.montantRestant > 0) - (x.montantRestant > 0)) || String(x.echeance || "9999").localeCompare(String(y.echeance || "9999"));
+  const cl = l.filter((c) => c.sens === "client").sort(tri), fo = l.filter((c) => c.sens === "fournisseur").sort(tri), tot = totauxCredits(sel ? sel.id : "");
+  const bloc = (titre, corps) => `<section class="vue-bloc vue-activite"><h3 class="vue-titre">${titre}</h3><div class="vue-corps">${corps}</div></section>`;
+  const vide = (txt) => `<p class="settings-hint">${txt}</p>`;
+  w.innerHTML = bloc(`${t("Mes clients me doivent", "My clients owe me")}${tot.clients ? " · " + money(tot.clients) : ""}`, `${cl.length ? cl.map((c) => carteCredit(c, multi)).join("") : vide(t("Aucun client pour l'instant. Une commande avec avance, une vente à crédit : note-la ici pour ne rien oublier.", "No client yet. An order with a deposit, a sale on credit: note it here so nothing is forgotten."))}<div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-cr-new="client">+ ${t("Client ou commande", "Client or order")}</button></div>`)
+    + bloc(`${t("Je dois à mes fournisseurs", "I owe my suppliers")}${tot.fournisseurs ? " · " + money(tot.fournisseurs) : ""}`, `${fo.length ? fo.map((c) => carteCredit(c, multi)).join("") : vide(t("Aucun fournisseur à payer. Du tissu ou du stock pris à crédit : note-le ici.", "No supplier to pay. Fabric or stock taken on credit: note it here."))}<div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-cr-new="fournisseur">+ ${t("Fournisseur", "Supplier")}</button></div>`)
+    + `<p class="settings-hint" style="margin:8px 0 0;">${t("Ces sommes ne sont pas encore dans ta caisse ni dans ton bénéfice : elles y entrent (ou en sortent) quand l'argent arrive vraiment.", "These amounts are not yet in your till or profit: they enter (or leave) when the money really moves.")}</p>`;
+  if (s) s.textContent = (tot.clients || tot.fournisseurs) ? t("Clients : ", "Clients: ") + X.fmtNum(tot.clients) + " · " + t("Fournisseurs : ", "Suppliers: ") + X.fmtNum(tot.fournisseurs) : t("Aucun", "None");
+}
+function ouvrirCredit(sens) {
+  const vives = vivesActs(); if (!vives.length) return;
+  const sel = activiteSel(), client = sens === "client", choix = !sel && vives.length > 1;
+  const m = ouvrir(`${entete(client ? t("Nouveau client ou commande", "New client or order") : t("Nouveau fournisseur", "New supplier"))}
+    ${choix ? `<label class="field"><span>${t("Pour quelle activité ?", "For which business?")}</span><select class="text-input" id="crAct">${vives.map((a) => `<option value="${esc(a.id)}">${esc(a.nom)}</option>`).join("")}</select></label>` : ""}
+    <label class="field"><span>${t("Nom", "Name")}</span><input class="text-input" id="crNom" maxlength="60" autocomplete="off"></label>
+    <label class="field"><span>${client ? t("Prix ou montant qu'il te doit en tout", "Price or total he owes you") : t("Montant que tu lui dois", "Amount you owe him")}</span><input class="text-input" id="crMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    ${client ? `<label class="field"><span>${t("Avance déjà reçue (facultatif)", "Deposit already received (optional)")}</span><input class="text-input" id="crAv" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    <label class="field"><span>${t("Avance reçue sur", "Deposit received on")}</span><select class="text-input" id="crCaisse"></select></label>` : ""}
+    <label class="field"><span>${t("Échéance (facultatif)", "Due date (optional)")}</span><input class="text-input" id="crEch" type="date"></label>
+    <p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="crOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  const actId = () => (m.querySelector("#crAct") ? m.querySelector("#crAct").value : (sel ? sel.id : vives[0].id));
+  const majCaisses = () => { const cs = m.querySelector("#crCaisse"); if (cs) cs.innerHTML = caissesActivite(actId()).map((c) => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join(""); };
+  majCaisses(); if (m.querySelector("#crAct")) m.querySelector("#crAct").addEventListener("change", majCaisses);
+  m.querySelector("#crOk").addEventListener("click", async () => {
+    const err = m.querySelector("#budErr"), nom = m.querySelector("#crNom").value.trim(), mt = Math.round(num(m.querySelector("#crMt").value)), av = client ? Math.round(num(m.querySelector("#crAv").value)) : 0, ech = m.querySelector("#crEch").value;
+    if (!nom) { err.textContent = t("Écris le nom.", "Write the name."); return; }
+    if (!mt) { err.textContent = t("Écris le montant.", "Write the amount."); return; }
+    if (av < 0 || av >= mt) { err.textContent = av >= mt && av > 0 ? t("Si tout est déjà payé, utilise « + Mouvement » : il n'y a rien à suivre ici.", "If everything is already paid, use “+ Entry”: nothing to track here.") : t("L'avance ne peut pas être négative.", "The deposit cannot be negative."); return; }
+    const a = vives.find((x) => x.id === actId()), auj = X.todayStr(), cr = { id: "cr_" + Date.now() + "_" + alea5(), activiteId: a.id, sens, nom, montantInitial: mt, montantRestant: mt - av, creeLe: auj, ...(ech ? { echeance: ech } : {}) };
+    m.querySelector("#crOk").disabled = true;
+    if (!Array.isArray(B.credits)) B.credits = [];
+    B.credits.push(cr); sauver();
+    if (av > 0) await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + alea5(), type: "revenu", category: catAvance(a), date: auj, note: t("Avance — ", "Deposit — ") + nom, amount: av, compte: m.querySelector("#crCaisse").value, credit: cr.id });
+    fermer(); X.rerender(); rendreActivite();
+  });
+}
+function ouvrirPaiementCredit(id) {
+  const c = (B.credits || []).find((x) => x.id === id); if (!c || c.montantRestant <= 0) return;
+  const a = (B.activites || []).find((x) => x.id === c.activiteId), client = c.sens === "client", cs = caissesActivite(c.activiteId), cats = CATS_MODELE[modeleDe(a)].depense;
+  const m = ouvrir(`${entete(client ? t("J'ai encaissé", "I was paid") : t("J'ai payé", "I paid"))}
+    <p class="settings-hint">${esc(c.nom)} · ${t("reste ", "left ")}${money(c.montantRestant)}</p>
+    <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="cpMt" type="number" inputmode="numeric" min="0" placeholder="${esc(String(c.montantRestant))}"></label>
+    <label class="field"><span>${client ? t("Reçu sur", "Received on") : t("Payé avec", "Paid with")}</span><select class="text-input" id="cpCaisse">${cs.map((x) => `<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join("")}</select></label>
+    ${client ? "" : `<label class="field"><span>${t("Catégorie", "Category")}</span><select class="text-input" id="cpCat">${cats.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>`}
+    <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="cpDate" type="date" value="${esc(X.todayStr())}"></label>
+    <p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="cpOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  m.querySelector("#cpOk").addEventListener("click", async () => {
+    const err = m.querySelector("#budErr"), mt = Math.round(num(m.querySelector("#cpMt").value)), date = m.querySelector("#cpDate").value || X.todayStr();
+    if (!mt || mt <= 0) { err.textContent = t("Écris le montant.", "Write the amount."); return; }
+    if (mt > c.montantRestant) { err.textContent = t("Le montant dépasse le reste (", "The amount is more than what is left (") + money(c.montantRestant) + ")."; return; }
+    m.querySelector("#cpOk").disabled = true;
+    c.montantRestant -= mt; sauver();
+    await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + alea5(), type: client ? "revenu" : "depense", category: client ? catPaiementClient(a) : m.querySelector("#cpCat").value, date, note: (client ? t("Paiement — ", "Payment — ") : t("Payé à ", "Paid to ")) + c.nom, amount: mt, compte: m.querySelector("#cpCaisse").value, credit: c.id });
+    fermer(); X.rerender(); rendreActivite();
+  });
+}
+function supprimerCredit(id) {
+  const c = (B.credits || []).find((x) => x.id === id); if (!c) return;
+  if (!confirm(t("Supprimer « " + c.nom + " » de la liste ? Les mouvements déjà enregistrés restent dans ta caisse.", "Delete “" + c.nom + "” from the list? Movements already recorded stay in your till."))) return;
+  B.credits = B.credits.filter((x) => x.id !== id); sauver(); rendreActivite();
 }
 
 /* ============================================================
@@ -1051,6 +1155,7 @@ export async function retirerActivite(o) {
     await X.effacerMouvements([...new Set(ids)]);
     B.comptes = B.comptes.filter((c) => !idsCaisses.includes(c.id));
     B.activites = B.activites.filter((a) => a.id !== act.id);
+    B.credits = (B.credits || []).filter((c) => c.activiteId !== act.id);
     if (!B.comptes.some((c) => c.type === "activite") && B.situationRef) {   // plus aucune activité : le disponible reprend l'ancienne formule, sur les endroits personnels seulement
       B.situationRef.total = B.comptes.reduce((a, c) => a + (c.solde || 0), 0);
     }
