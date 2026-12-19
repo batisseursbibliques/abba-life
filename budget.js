@@ -52,6 +52,7 @@ export function initBudget(ctx) {
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-paie]")) { e.preventDefault(); ouvrirJePaie(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-activer]")) { e.preventDefault(); ouvrirActivation(); } });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-retirer]")) { e.preventDefault(); ouvrirRetrait(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-espace]")) { e.preventDefault(); basculerEspace(); } });
   document.addEventListener("click", (e) => {   // Mon activité : mois précédent/suivant, supprimer, noter un mouvement
     const c = e.target.closest && e.target.closest("[data-act-mois],[data-act-del],[data-act-nouveau],[data-act-sel]"); if (!c) return;
@@ -563,7 +564,7 @@ export function soldesParCompte() {
   return sol;
 }
 const DERNIER_COMPTE = "abba_dernier_compte";
-export const comptesListe = (persoSeul) => (B.situationRef ? B.comptes.filter((c) => !persoSeul || c.type !== "activite").map((c) => ({ id: c.id, nom: c.nom, type: c.type === "activite" ? "activite" : "perso" })) : []);
+export const comptesListe = (persoSeul) => (B.situationRef ? B.comptes.filter((c) => !c.archive && (!persoSeul || c.type !== "activite")).map((c) => ({ id: c.id, nom: c.nom, type: c.type === "activite" ? "activite" : "perso" })) : []);
 export function compteParDefaut() {
   let m = ""; try { m = localStorage.getItem(DERNIER_COMPTE) || ""; } catch (e) { /* ignoré */ }
   return B.comptes.some((c) => c.id === m) ? m : idEspeces();
@@ -676,7 +677,7 @@ function ouvrirActivation() {
     return;
   }
   let lignes = [{ nom: "", modele: "commerce", solde: "" }];
-  const premiere = !aEndroitActivite();
+  const premiere = !aActiviteVive();
   const m = ouvrir(`${entete(premiere ? t("Activer mon activité", "Activate my business") : t("Ajouter une activité", "Add a business"))}
     <p class="settings-hint">${t("Pour chaque activité, écris son nom et ce qu'il y a dans sa caisse aujourd'hui. Chaque activité est comptée à part, et toutes restent à part de ton argent personnel.", "For each activity, write its name and what is in its till today. Each activity is counted apart, and all stay apart from your personal money.")}</p>
     <div id="actListe"></div>
@@ -701,7 +702,7 @@ function ouvrirActivation() {
   });
   m.querySelector("#actOk").addEventListener("click", () => {
     lire();
-    const err = m.querySelector("#budErr"), deja = (B.activites || []).map((a) => a.nom.toLowerCase());
+    const err = m.querySelector("#budErr"), deja = vivesActs().map((a) => a.nom.toLowerCase());
     if (lignes.some((l) => !l.nom)) { err.textContent = t("Donne un nom à chaque activité.", "Give each activity a name."); return; }
     if (lignes.some((l) => String(l.solde).trim() === "")) { err.textContent = t("Écris ce qu'il y a dans chaque caisse (0 s'il n'y a rien).", "Write what is in each till (0 if empty)."); return; }
     const noms = lignes.map((l) => l.nom.toLowerCase());
@@ -748,10 +749,10 @@ function ouvrirVirement() {
    Les deux mouvements portent le même champ « paie » : supprimer l'un supprime l'autre (voir deleteTx dans app.js).
    ============================================================ */
 export const CAT_PAIE = "Je me paie";
-const peutMePayer = () => B.comptes.some((c) => c.type === "activite") && B.comptes.some((c) => c.type !== "activite");
+const peutMePayer = () => B.comptes.some((c) => c.type === "activite" && !c.archive) && B.comptes.some((c) => c.type !== "activite");
 function ouvrirJePaie() {
   if (!peutMePayer()) return;
-  const act = B.comptes.filter((c) => c.type === "activite"), pers = B.comptes.filter((c) => c.type !== "activite"), sol = soldesParCompte();
+  const act = B.comptes.filter((c) => c.type === "activite" && !c.archive), pers = B.comptes.filter((c) => c.type !== "activite"), sol = soldesParCompte();
   const opts = (l) => l.map((c) => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join("");
   const m = ouvrir(`${entete(t("Je me paie", "Pay myself"))}
     <p class="settings-hint">${t("Tu prends de l'argent de ton activité pour toi. Ça compte comme un revenu personnel : il pourra être mis de côté pour la dîme et l'épargne.", "You take money from your business for yourself. It counts as personal income: it can be set aside for tithe and savings.")}</p>
@@ -808,12 +809,14 @@ let espace = "perso", actSel = "tout";
 export const CATS_ACT = { revenu: ["Ventes", "Autre entrée"], depense: ["Achats de stock", "Salaire ouvrier", "Transport", "Loyer", "Électricité / eau", "Autre dépense d'activité"] };
 const panneauFinanceOuvert = () => { const p = document.getElementById("panel-finance"); return !!p && p.classList.contains("active"); };
 /* Vrai seulement quand on est vraiment dans l'espace activité de l'onglet Finance. */
-export const espaceActivite = () => espace === "activite" && aEndroitActivite() && panneauFinanceOuvert();
+export const espaceActivite = () => espace === "activite" && aActiviteVive() && panneauFinanceOuvert();
+const vivesActs = () => (B.activites || []).filter((a) => !a.archivee);
+const aActiviteVive = () => vivesActs().length > 0;
 const activiteSel = () => (actSel === "tout" ? null : (B.activites || []).find((a) => a.id === actSel) || null);
 /* Endroits (caisses) de l'espace activité, ou de la seule activité choisie. */
 export function caissesEspace() {
   const a = activiteSel();
-  return B.comptes.filter((c) => c.type === "activite" && (!a || c.id === a.caisse));
+  return B.comptes.filter((c) => c.type === "activite" && !c.archive && (!a || c.id === a.caisse));
 }
 export function caisseParDefaut() {
   const cs = caissesEspace(); let m = ""; try { m = localStorage.getItem(DERNIER_COMPTE) || ""; } catch (e) { /* ignoré */ }
@@ -821,19 +824,19 @@ export function caisseParDefaut() {
 }
 const txEspace = (x) => estActivite(x) && (!activiteSel() || compteDe(x) === activiteSel().caisse);
 export function versEspace(nom) {
-  espace = nom === "activite" && aEndroitActivite() ? "activite" : "perso";
+  espace = nom === "activite" && aActiviteVive() ? "activite" : "perso";
   rendreActivite();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 function basculerEspace() {
-  if (!aEndroitActivite()) { ouvrirActivation(); return; }
+  if (!aActiviteVive()) { ouvrirActivation(); return; }
   versEspace(espace === "activite" ? "perso" : "activite");
 }
 /* Bouton, titre, bandeau et pastilles : tout ce qui dit clairement dans quel espace on est. */
 function habillerEspace() {
   const p = document.getElementById("panel-finance"), btn = document.getElementById("finEspaceBtn"), titre = document.getElementById("finTitre"), band = document.getElementById("finActBandeau");
   if (!p || !btn) return;
-  const a = aEndroitActivite();
+  const a = aActiviteVive();
   if (!a) espace = "perso";
   const dedans = a && espace === "activite";
   p.classList.toggle("espace-activite", dedans);
@@ -841,18 +844,18 @@ function habillerEspace() {
   if (titre) titre.textContent = dedans ? t("Mon activité", "My business") : t("Suivi financier", "Financial tracking");
   if (!band) return;
   if (!dedans) { band.innerHTML = ""; return; }
-  const acts = B.activites || [], sel = activiteSel();
+  const acts = vivesActs(), sel = activiteSel();
   if (actSel !== "tout" && !sel) actSel = "tout";
   band.innerHTML = `<p class="fb-titre">${t("Mon activité", "My business")} · ${esc(sel ? sel.nom : (acts.length > 1 ? t("Toutes mes activités", "All my businesses") : (acts[0] ? acts[0].nom : "")))}</p>
     <p class="fb-aide">${t("Tu es dans l'argent de ton activité, à part de ton argent personnel.", "You are in your business money, apart from your personal money.")}</p>
     ${acts.length > 1 ? `<div class="act-pastilles" role="group" aria-label="${t("Choisir une activité", "Choose a business")}">${acts.map((x) => `<button type="button" class="act-pastille${actSel === x.id ? " actif" : ""}" data-act-sel="${esc(x.id)}">${esc(x.nom)}</button>`).join("")}<button type="button" class="act-pastille${actSel === "tout" ? " actif" : ""}" data-act-sel="tout">${t("Tout", "All")}</button></div>` : ""}
-    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activer>${t("+ Ajouter une activité", "+ Add a business")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}</div>`;
+    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activer>${t("+ Ajouter une activité", "+ Add a business")}</button><button type="button" class="act-lien" data-bud-retirer>${t("Retirer une activité", "Remove a business")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}</div>`;
 }
 let moisAct = null, moisActCharge = "";
 function rendreActivite() {
   if (!X) return;
   habillerEspace();
-  if (!aEndroitActivite() || espace !== "activite") return;
+  if (!aActiviteVive() || espace !== "activite") return;
   const wv = document.getElementById("budActVueWrap"), wc = document.getElementById("budActCaisseWrap"), wm = document.getElementById("budActMouvWrap"); if (!wv || !wc || !wm) return;
   const courant = C.moisDe(X.todayStr()), cle = moisAct || courant;
   if (moisActCharge !== cle) { moisActCharge = cle; charger([cle]).then(() => rendreActivite()); }
@@ -881,6 +884,111 @@ function rendreActivite() {
   if (sv) sv.textContent = t("Bénéfice : ", "Profit: ") + X.fmtNum(benef);
   if (sc) sc.textContent = X.fmtNum(caisse);
   if (sm) sm.textContent = tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
+}
+
+
+/* ============================================================
+   RETIRER UNE ACTIVITÉ (étape K2 bis du chantier Finance)
+   L'argent de la caisse ne disparaît jamais sans destination : vers une autre activité, vers une nouvelle activité, ou « Je me paie ».
+   Historique : « garder » (conseillé : l'activité est rangée, ses mouvements restent) ou « effacer » (l'activité, ses mouvements et son compte disparaissent).
+   ============================================================ */
+const MODELES_OK = (m) => (MODELES()[m] ? m : "autre");
+/* Mois à charger pour retrouver tous les mouvements d'une activité (depuis sa création ou le dernier réajustement, avec de la marge). */
+function moisDeActivite(a) {
+  const dates = [a && a.creeLe, B.situationRef && B.situationRef.date].filter(Boolean).sort();
+  let k = C.moisDe(dates[0] || X.todayStr()); for (let i = 0; i < 6; i++) k = C.moisPrecedent(k);
+  const cles = [], fin = C.moisDe(X.todayStr());
+  for (; k <= fin && cles.length < 48; k = C.moisSuivant(k)) cles.push(k);
+  return cles;
+}
+/* Fait le travail (testé au banc d'essai). o = { actId, dest: "autre"|"nouvelle"|"paie"|"", vers, nouvelle: { nom, modele }, historique: "garder"|"effacer" }. */
+export async function retirerActivite(o) {
+  const act = vivesActs().find((a) => a.id === o.actId); if (!act) return { err: t("Cette activité n'existe plus.", "This business no longer exists.") };
+  const compte = B.comptes.find((c) => c.id === act.caisse); if (!compte) return { err: t("Caisse introuvable.", "Till not found.") };
+  const solde = soldesParCompte()[compte.id] || 0, auj = X.todayStr(), ts = Date.now(), alea = () => Math.random().toString(36).slice(2, 7);
+  let entree = null, idsEnPlus = [];
+  if (solde > 0) {
+    if (o.dest === "autre") {
+      const a2 = vivesActs().find((a) => a.id === o.vers && a.id !== act.id); if (!a2) return { err: t("Choisis l'autre activité.", "Choose the other business.") };
+      B.virements.push({ id: "vir_" + ts + "_" + alea(), date: auj, ts, de: compte.id, vers: a2.caisse, montant: solde });
+    } else if (o.dest === "nouvelle") {
+      const nom = String((o.nouvelle && o.nouvelle.nom) || "").trim();
+      if (!nom) return { err: t("Donne un nom à la nouvelle activité.", "Give the new business a name.") };
+      if (vivesActs().some((a) => a.id !== act.id && a.nom.toLowerCase() === nom.toLowerCase())) return { err: t("Deux activités ne peuvent pas avoir le même nom.", "Two businesses cannot have the same name.") };
+      const cid = idCompte(), aid = "act_" + cid;
+      B.comptes.push({ id: cid, nom, solde: 0, type: "activite", activiteId: aid });
+      B.activites.push({ id: aid, nom, modele: MODELES_OK(o.nouvelle.modele), creeLe: auj, caisse: cid });
+      B.virements.push({ id: "vir_" + ts + "_" + alea(), date: auj, ts, de: compte.id, vers: cid, montant: solde });
+    } else if (o.dest === "paie") {
+      const vers = B.comptes.find((c) => c.id === o.vers && c.type !== "activite"); if (!vers) return { err: t("Choisis où tu reçois l'argent.", "Choose where you receive the money.") };
+      const gid = "paie_" + ts + "_" + alea();
+      const sortie = { id: "tx_" + ts + "_" + alea(), type: "depense", category: CAT_PAIE, date: auj, note: t("Je me paie → ", "Pay myself → ") + vers.nom, amount: solde, compte: compte.id, paie: gid };
+      entree = { id: "tx_" + (ts + 1) + "_" + alea(), type: "revenu", category: CAT_PAIE, date: auj, note: t("Je me paie (depuis ", "Pay myself (from ") + compte.nom + ")", amount: solde, compte: vers.id, paie: gid };
+      await X.ajouterMouvement(sortie); await X.ajouterMouvement(entree); idsEnPlus.push(sortie.id);
+    } else return { err: t("Choisis ce que tu fais du solde.", "Choose what to do with the balance.") };
+  }
+  if (o.historique === "effacer") {
+    await charger(moisDeActivite(act));
+    const ids = D().transactions.filter((x) => compteDe(x) === compte.id).map((x) => x.id).concat(idsEnPlus);
+    await X.effacerMouvements([...new Set(ids)]);
+    B.comptes = B.comptes.filter((c) => c.id !== compte.id);
+    B.activites = B.activites.filter((a) => a.id !== act.id);
+    if (!B.comptes.some((c) => c.type === "activite") && B.situationRef) {   // plus aucune activité : le disponible reprend l'ancienne formule, sur les endroits personnels seulement
+      B.situationRef.total = B.comptes.reduce((a, c) => a + (c.solde || 0), 0);
+    }
+  } else { act.archivee = true; act.archiveeLe = auj; compte.archive = true; }
+  if (actSel === act.id) actSel = "tout";
+  sauver();
+  return { ok: true, entree };
+}
+async function ouvrirRetrait() {
+  const vives = vivesActs(); if (!vives.length) return;
+  await Promise.all(vives.map((a) => charger(moisDeActivite(a))));
+  const sol = soldesParCompte(), pers = B.comptes.filter((c) => c.type !== "activite" && !c.archive);
+  const nb = (a) => D().transactions.filter((x) => compteDe(x) === a.caisse).length;
+  const opt = (l, sel) => l.map((a) => `<option value="${esc(a.id)}"${a.id === sel ? " selected" : ""}>${esc(a.nom)}</option>`).join("");
+  const radio = (nom, val, txt, coche) => `<label class="bud-check"><input type="radio" name="${nom}" value="${val}"${coche ? " checked" : ""}> ${txt}</label>`;
+  const m = ouvrir(`${entete(t("Retirer une activité", "Remove a business"))}
+    <label class="field"><span>${t("Quelle activité ?", "Which business?")}</span><select id="retAct">${opt(vives, activiteSel() ? activiteSel().id : vives[0].id)}</select></label>
+    <p class="settings-hint" id="retInfo"></p>
+    <div id="retDest">
+      <p class="reg-question">${t("Que fais-tu de ce solde ?", "What do you do with this balance?")}</p>
+      ${radio("retDest", "autre", t("Le mettre dans une autre activité", "Put it in another business"), false)}
+      <select id="retAutre" class="text-input"></select>
+      ${radio("retDest", "nouvelle", t("Le mettre dans une nouvelle activité", "Put it in a new business"), false)}
+      <div id="retNouv" hidden><input id="retNom" class="text-input" maxlength="30" placeholder="${t("Nom de la nouvelle activité", "Name of the new business")}"><select id="retMod" class="text-input">${Object.keys(MODELES()).map((k) => `<option value="${k}">${esc(MODELES()[k].nom)}</option>`).join("")}</select></div>
+      ${pers.length ? radio("retDest", "paie", t("Me le payer (il devient mon argent personnel)", "Pay it to myself (it becomes my personal money)"), false) : ""}
+      <select id="retVers" class="text-input" hidden>${pers.map((c) => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join("")}</select>
+      <p class="settings-hint">${t("Pour acheter du matériel avec ce solde : mets-le d'abord dans l'activité voulue, puis note l'achat avec « + Mouvement ».", "To buy equipment with this balance: first put it in the business you want, then record the purchase with “+ Movement”.")}</p>
+    </div>
+    <p class="reg-question">${t("Que fais-tu de son historique ?", "What do you do with its history?")}</p>
+    ${radio("retHist", "garder", `<b>${t("Garder l'historique", "Keep the history")}</b> ${t("(conseillé)", "(recommended)")}`, true)}
+    <p class="settings-hint" id="retHintG">${t("L'activité disparaît de ton écran, mais ses mouvements restent gardés. Tu gardes les leçons de cette activité (ce qui a marché, ce qui a coûté trop cher) pour mieux faire la prochaine fois. Tes comptes restent clairs : les bénéfices et la dîme des mois passés ne changent pas.", "The business disappears from your screen, but its movements are kept. You keep the lessons of this business (what worked, what cost too much) to do better next time. Your accounts stay clear: past profits and tithe do not change.")}</p>
+    ${radio("retHist", "effacer", `<b>${t("Tout effacer", "Erase everything")}</b>`, false)}
+    <p class="settings-hint" id="retHintE"></p>
+    <p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="retOk">${t("Retirer", "Remove")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  const val = (n) => { const r = m.querySelector(`input[name="${n}"]:checked`); return r ? r.value : ""; };
+  const maj = () => {
+    const a = vives.find((x) => x.id === m.querySelector("#retAct").value), s = sol[a.caisse] || 0, autres = vives.filter((x) => x.id !== a.id);
+    m.querySelector("#retInfo").textContent = s > 0 ? t("La caisse de ", "The till of ") + a.nom + t(" contient ", " holds ") + money(s) + "." : s === 0 ? t("La caisse de ", "The till of ") + a.nom + t(" est vide.", " is empty.") : t("La caisse de ", "The till of ") + a.nom + t(" est en négatif : ", " is negative: ") + money(s) + ".";
+    m.querySelector("#retDest").hidden = s <= 0;
+    const ra = m.querySelector('input[value="autre"]'); ra.disabled = !autres.length; if (!autres.length && ra.checked) ra.checked = false;
+    m.querySelector("#retAutre").innerHTML = opt(autres); m.querySelector("#retAutre").hidden = !autres.length || val("retDest") !== "autre";
+    m.querySelector("#retNouv").hidden = val("retDest") !== "nouvelle"; m.querySelector("#retVers").hidden = val("retDest") !== "paie";
+    const n = nb(a);
+    m.querySelector("#retHintE").textContent = t("L'activité", "The business") + (n ? t(" et ses ", " and its ") + n + t(n > 1 ? " mouvements seront effacés" : " mouvement sera effacé", n > 1 ? " movements will be erased" : " movement will be erased") : t(" sera effacée", " will be erased")) + t(" pour de bon. Attention : cela peut changer d'autres chiffres, comme les bénéfices des mois passés et la dîme si elle est calculée sur le bénéfice. Utile pour effacer des essais.", " for good. Careful: this can change other figures, such as past months' profit and the tithe if it is based on profit. Useful to erase tests.");
+  };
+  m.addEventListener("change", maj); maj();
+  m.querySelector("#retOk").addEventListener("click", async () => {
+    const err = m.querySelector("#budErr"), a = vives.find((x) => x.id === m.querySelector("#retAct").value), hist = val("retHist"), s = sol[a.caisse] || 0;
+    if (hist === "effacer" && !confirm(t("Effacer définitivement cette activité et son historique ?", "Permanently erase this business and its history?"))) return;
+    m.querySelector("#retOk").disabled = true;
+    const r = await retirerActivite({ actId: a.id, dest: s > 0 ? val("retDest") : "", vers: val("retDest") === "autre" ? m.querySelector("#retAutre").value : m.querySelector("#retVers").value, nouvelle: { nom: m.querySelector("#retNom").value, modele: m.querySelector("#retMod").value }, historique: hist });
+    if (r.err) { err.textContent = r.err; m.querySelector("#retOk").disabled = false; return; }
+    fermer(); X.rerender(); rendreActivite();
+    if (r.entree) apresRevenu(r.entree);
+  });
 }
 
 /* ============================================================

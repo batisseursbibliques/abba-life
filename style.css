@@ -1401,3 +1401,10 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .act-pastille{padding:4px 7px;min-height:36px;font-size:12.5px;border-width:1.5px;}
 .fb-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 18px;margin-top:12px;}
 .act-lien{background:none;border:0;padding:6px 4px;font:inherit;font-size:14px;font-weight:600;color:#241F18;text-decoration:underline;cursor:pointer;min-height:36px;}
+
+/* K2 bis : cadre doré resserré, trois actions sur une ligne */
+.fin-bandeau{padding:8px 12px 6px;margin-bottom:10px;}
+.fin-bandeau .fb-aide{margin-bottom:0;}
+.act-pastilles{margin-top:8px;}
+.fb-actions{margin-top:4px;gap:0 12px;}
+.act-lien{font-size:13px;min-height:34px;padding:4px 2px;}
