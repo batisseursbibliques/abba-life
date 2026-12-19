@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, caissesEspace, caisseParDefaut, categoriesActivite } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite } from "./budget.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -1992,15 +1992,27 @@ function setupFinanceMonthNav() {
 /* ---------- Endroit de l'argent (espèces, Mobile Money, banque) ---------- */
 const optionsComptes = (sel, persoSeul) => comptesListe(persoSeul).map((c) => `<option value="${escapeAttr(c.id)}"${c.id === sel ? " selected" : ""}>${escapeAttr(c.nom)}</option>`).join("");
 const nomDuCompte = (id) => { const c = comptesListe().find((x) => x.id === id); return c ? c.nom : ""; };
+/* Espace activité : « + Mouvement » propose Espèces, Mobile Money, Banque de L'activité choisie (celle de la pastille, ou celle qu'on choisit
+   quand on est sur « Tout »). Espace personnel : seulement les endroits personnels. */
+const optionsListe = (liste, sel) => liste.map((c) => `<option value="${escapeAttr(c.id)}"${c.id === sel ? " selected" : ""}>${escapeAttr(c.nom)}</option>`).join("");
+function actModal() {
+  const w = document.getElementById("txActWrap"), s = document.getElementById("txAct");
+  return (w && !w.hidden && s.value) ? s.value : (activiteChoisie() || ((activitesVives()[0] || {}).id || ""));
+}
+function majTxAct() {
+  const w = document.getElementById("txActWrap"), s = document.getElementById("txAct"); if (!w) return;
+  const vives = activitesVives(), garde = s.value;
+  w.hidden = !(modeAct && !activiteChoisie() && vives.length > 1);
+  s.innerHTML = optionsListe(vives, vives.some((x) => x.id === garde) ? garde : (vives[0] ? vives[0].id : ""));
+}
 function majTxCompte() {
   const wrap = document.getElementById("txCompteWrap"), sel = document.getElementById("txCompte");
   if (!wrap) return;
-  // Espace activité : seulement les caisses de l'activité ; espace personnel : seulement les endroits personnels (l'argent de l'activité ne se mélange pas)
-  const liste = modeAct ? comptesListe().filter((c) => caissesEspace().some((k) => k.id === c.id)) : comptesListe(true);
+  const liste = modeAct ? caissesActivite(actModal()) : comptesListe(true);
   wrap.hidden = !liste.length;
-  document.getElementById("txCompteLabel").textContent = (modeAct ? (EN_ ? "Business till · " : "Caisse de l'activité · ") : "") + (txType === "depense" ? (EN_ ? "Paid with" : "Payé avec (d'où sort l'argent)") : (EN_ ? "Received on" : "Reçu sur (où entre l'argent)"));
-  const defaut = modeAct ? caisseParDefaut() : compteParDefaut();
-  const garde = sel.value; sel.innerHTML = optionsComptes(liste.some((c) => c.id === garde) ? garde : (liste.some((c) => c.id === defaut) ? defaut : (liste[0] ? liste[0].id : "")));
+  document.getElementById("txCompteLabel").textContent = (modeAct ? (EN_ ? "Business money · " : "Argent de l'activité · ") : "") + (txType === "depense" ? (EN_ ? "Paid with" : "Payé avec (d'où sort l'argent)") : (EN_ ? "Received on" : "Reçu sur (où entre l'argent)"));
+  const defaut = modeAct ? (liste[0] ? liste[0].id : "") : compteParDefaut();
+  const garde = sel.value; sel.innerHTML = optionsListe(liste, liste.some((c) => c.id === garde) ? garde : (liste.some((c) => c.id === defaut) ? defaut : (liste[0] ? liste[0].id : "")));
 }
 
 /* ---------- Modale nouveau mouvement ---------- */
@@ -2032,6 +2044,12 @@ function setupTxModal() {
 
   document.getElementById("txFavoris").addEventListener("click", (e) => { const b = e.target.closest("[data-fav]"); if (b) choisirFavori(b.dataset.fav); });
   document.getElementById("txCategory").addEventListener("change", () => { majTxProjet(); majTxDette(); majTxCompte(); });
+  document.getElementById("txAct").addEventListener("change", () => {   // K3 bis : changer d'activité change les caisses (et les catégories)
+    document.getElementById("txCompte").innerHTML = ""; majTxCompte();
+    const sel = document.getElementById("txCategory"), garde = sel.value;
+    fillCategorySelect();
+    if ([...sel.options].some((o) => o.value === garde)) sel.value = garde;
+  });
   document.getElementById("txCompte").addEventListener("change", () => {   // K3 : changer de caisse d'activité change les catégories proposées
     if (!modeAct) return;
     const sel = document.getElementById("txCategory"), garde = sel.value;
@@ -2165,7 +2183,7 @@ function dicteeMdLigne(l) {
     <div class="dictee-mvt-t"><label class="dictee-garde"><input type="checkbox" data-f="garde" ${l.garde ? "checked" : ""}> </label><span class="dictee-md-titre">Mis de côté</span>
       <input type="number" inputmode="numeric" min="1" data-f="montant" value="${l.montant}" aria-label="Montant"></div>
     <div class="dictee-projet"><select data-f="mdDest" aria-label="Mis de côté pour quoi ?">${opts.join("")}</select>${nouveau}<p class="small dictee-projet-hint">${dicteeMdHint(l)}</p></div>
-    <div class="dictee-mvt-b"><input type="date" data-f="date" value="${l.date}" aria-label="Date">${comptesListe().length ? `<select data-f="compte" aria-label="Pris sur">${optionsComptes(l.compte || compteParDefaut())}</select>` : ""}</div></div>`;
+    <div class="dictee-mvt-b"><input type="date" data-f="date" value="${l.date}" aria-label="Date">${comptesListe().length ? `<select data-f="compte" aria-label="Pris sur">${optionsComptes(l.compte || compteParDefaut(), true)}</select>` : ""}</div></div>`;
 }
 function dicteeMdHint(l) {
   const d = l.dest, cur = DATA.settings.currency;
@@ -2212,7 +2230,7 @@ function dicteeRendre() {
     <div class="dictee-mvt-t"><label class="dictee-garde"><input type="checkbox" data-f="garde" ${l.garde ? "checked" : ""}> </label>
       <select data-f="type"><option value="revenu"${l.type === "revenu" ? " selected" : ""}>Revenu</option><option value="depense"${l.type === "depense" ? " selected" : ""}>Dépense</option></select>
       <input type="number" inputmode="numeric" min="1" data-f="montant" value="${l.montant}" aria-label="Montant"></div>
-    ${comptesListe().length ? `<select data-f="compte" aria-label="Endroit">${optionsComptes(l.compte || compteParDefaut())}</select>` : ""}
+    ${comptesListe().length ? `<select data-f="compte" aria-label="Endroit">${optionsComptes(l.compte || compteParDefaut(), true)}</select>` : ""}
     <select data-f="categorie">${dicteeCats(l.type).map((c) => `<option value="${escapeAttr(c)}"${c === l.categorie ? " selected" : ""}>${escapeAttr(c)}</option>`).join("")}</select>
     <div class="dictee-mvt-b"><input type="text" data-f="note" value="${escapeAttr(l.note)}" placeholder="Note" aria-label="Note"><input type="date" data-f="date" value="${l.date}" aria-label="Date"></div>
     ${l.dette ? `<div class="dictee-dette"><input type="text" list="dicteeNoms" data-f="detteNom" value="${escapeAttr(l.dette.nom)}" placeholder="Nom de la personne" aria-label="Personne"><p class="small dictee-dette-hint">${dicteeDetteHint(l)}</p></div>` : ""}
@@ -2345,7 +2363,7 @@ function setupDictee() {
 
 function fillCategorySelect() {
   const sel = document.getElementById("txCategory");
-  const cats = modeAct ? categoriesActivite(document.getElementById("txCompte").value || caisseParDefaut())[txType === "revenu" ? "revenu" : "depense"] : (txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES);
+  const cats = modeAct ? categoriesActivite(document.getElementById("txCompte").value)[txType === "revenu" ? "revenu" : "depense"] : (txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES);
   sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join("");
   majTxProjet();
   majTxDette();
@@ -2401,6 +2419,7 @@ function openTxModal() {
   document.getElementById("txDate").value = todayStr();
   document.getElementById("txProjet").innerHTML = "";
   fillCategorySelect();
+  document.getElementById("txAct").innerHTML = ""; majTxAct();
   document.getElementById("txCompte").innerHTML = ""; majTxCompte();
   if (modeAct) fillCategorySelect();   // les catégories suivent le modèle de la caisse choisie (K3)
   majTxFavoris();
