@@ -1408,3 +1408,15 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .act-pastilles{margin-top:8px;}
 .fb-actions{margin-top:4px;gap:0 12px;}
 .act-lien{font-size:13px;min-height:34px;padding:4px 2px;}
+
+/* K2 ter : les trois actions restent sur une seule ligne ; fenêtre « Retirer une activité » plus aérée */
+.fb-actions{flex-wrap:nowrap;justify-content:center;gap:0 22px;}
+.act-lien{white-space:nowrap;}
+.ret-fen .reg-question{margin:18px 0 8px;font-weight:600;}
+.ret-fen .bud-check{display:flex;align-items:center;gap:10px;margin:12px 0 6px;line-height:1.35;}
+.ret-fen .bud-check input{flex:0 0 auto;margin:0;}
+.ret-fen select.text-input,.ret-fen input.text-input{display:block;width:100%;margin:6px 0 12px;box-sizing:border-box;}
+.ret-fen #retNouv{margin:0 0 6px;}
+.ret-fen .settings-hint{margin:6px 0 14px;line-height:1.45;}
+.ret-fen #retInfo{margin:4px 0 8px;}
+.ret-fen .bud-actions{margin-top:18px;}
