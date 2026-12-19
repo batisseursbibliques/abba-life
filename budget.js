@@ -318,6 +318,14 @@ export function supprimerBudget(cle) {   // L1 : efface le budget du mois et ceu
   const du = cle + "-01", au = cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0"), debut = C.plus(du, -6);
   delete B.mois[cle];
   Object.keys(B.semaines).forEach((k) => { if (k >= debut && k <= au) delete B.semaines[k]; });
+  // M1 : un ancien budget sert encore de modèle au mois tant qu'il existe (planPour) : on propose de le supprimer aussi
+  for (;;) {
+    const ancien = Object.keys(B.mois).filter((k) => k < cle && !estPartiel(k)).sort().pop();
+    if (!ancien || !confirm(t("Un budget plus ancien (" + nomMois(ancien) + ") continue de s'appliquer à ce mois tant qu'il existe. Le supprimer aussi ?", "An older budget (" + nomMois(ancien) + ") keeps applying to this month while it exists. Delete it too?"))) break;
+    delete B.mois[ancien];
+    const d0 = ancien + "-01", f0 = finDuMois(ancien); Object.keys(B.semaines).forEach((k) => { if (k >= C.plus(d0, -6) && k <= f0) delete B.semaines[k]; });
+  }
+  const cou = coussinProjet(); if (cou) cou.cibleMois = "";   // le coussin recalcule « un mois de dépenses » au lieu de garder l'ancien chiffre
   sauver(); X.rerender();
   return true;
 }
@@ -1480,14 +1488,15 @@ function chargerCoussin() {
 function calculerDepenseVie() {
   const cur = C.moisDe(X.todayStr()), plan = planPour(cur);
   const totaux = troisMoisPasses().map((k) => depensesVie(k + "-01", k + "-" + String(C.joursDuMois(k)).padStart(2, "0")).tot);
-  return depenseMensuelleVie(totaux, plan ? totalLignes(plan) : 0);
+  return depenseMensuelleVie(totaux, plan ? (estPartiel(cur) ? Math.round(totalLignes(plan) * 30 / joursPlan(cur)) : totalLignes(plan)) : 0);   // un budget de quelques jours est ramené à un mois
 }
 function majCoussin() {
   const p = coussinProjet(); if (!p) return;
   chargerCoussin();
   if (!coussinPret || !budgetServeur) return;
   const cur = C.moisDe(X.todayStr()); if (p.cibleMois === cur && p.depenseMois) return;
-  const r = calculerDepenseVie(); if (!r) return;
+  const r = calculerDepenseVie();
+  if (!r) { if (p.depenseMois) { p.depenseMois = 0; p.cible = 0; p.source = ""; p.nbMois = 0; p.cibleMois = cur; setTimeout(() => sauver(), 0); } return; }   // plus de budget ni de dépenses : on n'invente pas un chiffre
   p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = cur; p.cible = (p.niveau || 1) * r.montant;
   setTimeout(() => sauver(), 0);
 }
@@ -1515,7 +1524,7 @@ function carteCoussin() {
       <p class="plan-petit">${t("Un mois de dépenses : ", "One month of spending: ")}${money(dm)} (${origine}).</p>`;
   }
   return `<section class="vue-bloc vue-coussin"><h3 class="vue-titre">${t("Coussin de sécurité", "Safety cushion")}</h3><div class="vue-corps">${corps}
-    <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button></div>
+    <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-ret="${esc(p.id)}">${t("− Retirer une somme", "− Withdraw an amount")}</button><button class="link-btn" data-bud-proj-fix="${esc(p.id)}">${t("Corriger le montant", "Correct the amount")}</button></div>
     <p class="settings-hint" style="margin-top:8px;">${t("Un coussin t'évite de t'endetter quand ton revenu baisse ou qu'un imprévu arrive.", "A cushion keeps you out of debt when your income drops or the unexpected happens.")}</p></div></section>`;
 }
 
@@ -1805,7 +1814,7 @@ function carteProjets() {
     return `<div class="bud-projet"><div class="ledger-row bud-projet-tete"><span><b>${esc(p.nom)}</b>${p.date ? " · " + t("pour", "by") + " " + esc(nomMois(p.date.slice(0, 7))) : ""}</span><span class="num">${X.fmtNum(p.deja || 0)}${cible ? " / " + X.fmtNum(cible) : ""}</span></div>
       <div class="budget-bar-track"><span class="budget-bar-fill" style="width:${pct}%;background:var(--sage);"></span></div>
       ${info ? `<p class="settings-hint">${info}</p>` : ""}
-      <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-del="${esc(p.id)}">${t("Supprimer", "Delete")}</button></div></div>`;
+      <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-ret="${esc(p.id)}">${t("− Retirer une somme", "− Withdraw an amount")}</button><button class="link-btn" data-bud-proj-fix="${esc(p.id)}">${t("Corriger le montant", "Correct the amount")}</button><button class="link-btn" data-bud-proj-del="${esc(p.id)}">${t("Supprimer", "Delete")}</button></div></div>`;
   }).join("");
   return `${carteCoussin()}<section class="vue-bloc vue-projets"><h3 class="vue-titre">${t("Mes autres projets", "My other projects")}</h3><div class="vue-corps">
     <p class="settings-hint" style="margin-top:0;">${t("Rentrée scolaire, fêtes, tontine, cérémonie, moto… Ce qu'on prévoit à l'avance ne fait plus exploser le budget. Ces projets durent plusieurs mois : ils ne dépendent pas du mois affiché.", "School fees, holidays, savings circle, ceremony, motorbike… What you plan ahead no longer blows up the budget. These projects last several months: they do not depend on the month shown.")}</p>${lignes || `<p class="empty-hint">${t("Aucun projet pour l'instant.", "No project yet.")}</p>`}
@@ -1872,6 +1881,8 @@ export function rendreFinance() {
   }));
   const aj = document.getElementById("budProjAjout"); if (aj) aj.addEventListener("click", ouvrirProjet);
   w.querySelectorAll("[data-bud-proj-add]").forEach((b) => b.addEventListener("click", () => ajouterSomme(b.dataset.budProjAdd)));
+  w.querySelectorAll("[data-bud-proj-ret]").forEach((b) => b.addEventListener("click", () => { if (X.ouvrirRetrait) X.ouvrirRetrait(b.dataset.budProjRet); }));
+  w.querySelectorAll("[data-bud-proj-fix]").forEach((b) => b.addEventListener("click", () => corrigerSomme(b.dataset.budProjFix)));
   w.querySelectorAll("[data-bud-proj-del]").forEach((b) => b.addEventListener("click", () => {
     const p = B.projets.find((x) => x.id === b.dataset.budProjDel); if (!p) return;
     if (!confirm(t("Supprimer le projet « " + p.nom + " » ?", "Delete the project “" + p.nom + "”?"))) return;
@@ -1921,6 +1932,14 @@ function ouvrirProjet() {
     B.projets.push({ id: "pj_" + Date.now(), nom, cible: Math.round(cible), date: date || "", deja: Math.round(num(m.querySelector("#pjDeja").value)) });
     sauver(); fermer();
   });
+}
+function corrigerSomme(id) {   // M3 : fixe directement la somme mise de côté, sans mouvement (utile pour effacer des données d'essai)
+  const p = B.projets.find((x) => x.id === id); if (!p) return;
+  const m = ouvrir(`${entete(esc(p.nom))}
+    <label class="field"><span>${t("Somme réellement mise de côté pour ce projet", "Amount really set aside for this project")} (${esc(cur())})</span><input id="pjFix" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(String(p.deja || 0))}"></label>
+    <p class="settings-hint">${t("Ça corrige seulement ce chiffre, sans écrire de mouvement. Pour un vrai retrait d'argent, utilise « Retirer une somme ».", "This only corrects the figure, without recording an entry. For a real withdrawal use “Withdraw an amount”.")}</p>
+    <div class="bud-actions"><button class="btn-primary" id="pjFixOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.querySelector("#pjFixOk").addEventListener("click", () => { const v = Math.max(0, Math.round(Number(m.querySelector("#pjFix").value) || 0)); p.deja = v; sauver(); fermer(); X.rerender(); });
 }
 function ajouterSomme(id) {
   const p = B.projets.find((x) => x.id === id); if (!p) return;
