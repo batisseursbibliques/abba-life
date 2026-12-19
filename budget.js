@@ -98,6 +98,7 @@ export function initBudget(ctx) {
     a.open = true; a.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   document.addEventListener("click", (e) => {
+    const ch = e.target.closest && e.target.closest("[data-bud-choix]"); if (ch) { e.preventDefault(); ouvrirChoixBudget(ch.dataset.budChoix); return; }
     const sp = e.target.closest && e.target.closest("[data-bud-suppr]"); if (sp) { e.preventDefault(); supprimerBudget(sp.dataset.budSuppr); return; }
     const b = e.target.closest && e.target.closest("[data-bud-open]");
     if (!b) return;
@@ -213,21 +214,31 @@ function depensesVie(du, au) {
   return { tot, par };
 }
 function revenusRecus(cle) {
-  return txPerso().filter((x) => x.type === "revenu" && !X.nonRevenu.includes(x.category) && x.date.slice(0, 7) === cle).reduce((s, x) => s + x.amount, 0);
+  const du = debutPlan(cle), au = finPlan(cle);
+  return txPerso().filter((x) => x.type === "revenu" && !X.nonRevenu.includes(x.category) && x.date.slice(0, 7) === cle && x.date >= du && x.date <= au).reduce((s, x) => s + x.amount, 0);
 }
 function totalCat(cle, cat) { return txPerso().filter((x) => x.type === "depense" && x.date.slice(0, 7) === cle && (Array.isArray(cat) ? cat.includes(x.category) : x.category === cat)).reduce((s, x) => s + x.amount, 0); }
 const totalLignes = (plan) => Object.values((plan && plan.lignes) || {}).reduce((s, v) => s + v, 0);
+/* L2 : un budget de mois peut ne couvrir qu'une période de ce mois (plan.debut / plan.fin, « 2026-12-20 » et « 2026-12-31 ») : début de mois, semaine, période choisie.
+   Les jours hors de la période n'ont pas de budget ; le quota par jour se calcule sur le nombre de jours de la période. */
+const finDuMois = (cle) => cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0");
+export const debutPlan = (cle, p) => { p = p || B.mois[cle]; return p && p.debut && p.debut.slice(0, 7) === cle ? p.debut : cle + "-01"; };
+export const finPlan = (cle, p) => { p = p || B.mois[cle]; return p && p.fin && p.fin.slice(0, 7) === cle ? p.fin : finDuMois(cle); };
+export const joursPlan = (cle, p) => C.ecartJours(debutPlan(cle, p), finPlan(cle, p)) + 1;
+const estPartiel = (cle) => !!B.mois[cle] && joursPlan(cle) < C.joursDuMois(cle);
+const libellePlan = (cle, p) => ((p || B.mois[cle]) && joursPlan(cle, p) < C.joursDuMois(cle)) ? jourCourt(debutPlan(cle, p)) + " → " + jourCourt(finPlan(cle, p)) + " " + cle.slice(0, 4) : nomMois(cle);
 function planPour(cle) {
   if (B.mois[cle]) return B.mois[cle];
-  const avant = Object.keys(B.mois).filter((k) => k < cle).sort();
+  const avant = Object.keys(B.mois).filter((k) => k < cle && !estPartiel(k)).sort();
   return avant.length ? B.mois[avant[avant.length - 1]] : null;
 }
 /* Part de chaque ligne « chaque semaine » pour une semaine : calculée jour par jour (un mois fait 4,4 semaines, pas 4). */
 function detailSemaine(s0) {
   const par = {};
   for (let i = 0; i < 7; i++) {
-    const mk = C.moisDe(C.plus(s0, i)), plan = planPour(mk); if (!plan) continue;
-    const nj = C.joursDuMois(mk);
+    const jr = C.plus(s0, i), mk = C.moisDe(jr), plan = planPour(mk); if (!plan) continue;
+    if (B.mois[mk] && (jr < debutPlan(mk) || jr > finPlan(mk))) continue;   // jour hors de la période du budget
+    const nj = B.mois[mk] ? joursPlan(mk) : C.joursDuMois(mk);
     lignesVie().forEach((c) => { if (modeDe(c, plan) === "semaine" && plan.lignes[c]) par[c] = (par[c] || 0) + plan.lignes[c] / nj; });
   }
   let tot = 0; Object.keys(par).forEach((c) => { par[c] = arrondi(par[c]); tot += par[c]; });
@@ -268,7 +279,7 @@ function depensesQuot(du, au) {
 /* Lignes « à une date » et « au besoin » : n'alertent que si le total du mois dépasse le prévu. */
 function alertes(cle) {
   const plan = planPour(cle); if (!plan) return [];
-  const dep = depensesVie(cle + "-01", cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0")), r = [];
+  const dep = depensesVie(debutPlan(cle), finPlan(cle)), r = [];
   lignesVie().forEach((c) => { if (modeDe(c, plan) === "semaine") return; const prevu = plan.lignes[c] || 0, reel = dep.par[c] || 0; if (reel > prevu) r.push({ cat: c, plus: reel - prevu }); });
   return r;
 }
@@ -357,7 +368,7 @@ function ligneBilan(nom, prevu, reel) {
   return `<tr><td>${esc(nom)}</td><td class="right">${prevu ? X.fmtNum(prevu) : "–"}</td><td class="right" style="${depasse ? "color:var(--brick);font-weight:700;" : ""}">${X.fmtNum(reel)}</td></tr>`;
 }
 function tableauBilan(cle) {
-  const plan = B.mois[cle], du = cle + "-01", au = cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0"), dep = depensesVie(du, au);
+  const plan = B.mois[cle], du = debutPlan(cle), au = finPlan(cle), dep = depensesVie(du, au);
   const cats = lignesVie().filter((c) => (plan && plan.lignes[c]) || dep.par[c]);
   const recu = revenusRecus(cle);
   let h = `<table class="bud-tab"><thead><tr><th>${t("Poste", "Item")}</th><th class="right">${t("Prévu", "Planned")}</th><th class="right">${t("Réel", "Actual")}</th></tr></thead><tbody>`;
@@ -399,12 +410,49 @@ export function revenuPrudent(parMois) {
   return l.length >= 3 ? { montant: Math.round(Math.min(...l)), nb: l.length, haut: Math.round(Math.max(...l)) } : null;
 }
 const moisAvant = (cle, n) => { const r = []; let c = cle; for (let i = 0; i < n; i++) { c = C.moisPrecedent(c); r.push(c); } return r; };
+/* L2 : « Pour quelle durée est ce budget ? » — un mois entier, une semaine (7 jours) ou une période choisie ; une période reste dans UN mois (budget d'un mois avec début et fin). */
+function ouvrirChoixBudget(cleDef) {
+  const auj = X.todayStr(), cleAuj = C.moisDe(auj), cle0 = /^\d{4}-\d\d$/.test(cleDef || "") ? cleDef : cleAuj;
+  const m = ouvrir(`${entete(t("Mon budget", "My budget"))}
+    <p class="settings-hint">${t("Pour quelle durée veux-tu faire ce budget ?", "For how long is this budget?")}</p>
+    <div class="bud-choix"><button type="button" class="btn-secondary" data-ch="mois">📅 ${t("Un mois entier", "A whole month")}</button><button type="button" class="btn-secondary" data-ch="semaine">🗓️ ${t("Une semaine (7 jours)", "One week (7 days)")}</button><button type="button" class="btn-secondary" data-ch="periode">✏️ ${t("Une période que je choisis", "A period I choose")}</button></div>
+    <div id="chZone"></div><p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  const zone = m.querySelector("#chZone"), err = m.querySelector("#budErr");
+  const aller = (cle, debut, fin) => {
+    if (debut && B.mois[cle] && !confirm(t("Tu as déjà un budget pour " + nomMois(cle) + ". Le remplacer par cette période ?", "You already have a budget for " + nomMois(cle) + ". Replace it with this period?"))) return;
+    fermer(); ouvrirMois(cle, debut ? { debut, fin, sansBilan: true } : {});
+  };
+  const finSemaine = (d) => (C.moisDe(C.plus(d, 6)) === C.moisDe(d) ? C.plus(d, 6) : finDuMois(C.moisDe(d)));
+  m.querySelectorAll("[data-ch]").forEach((b) => b.addEventListener("click", () => {
+    err.textContent = ""; const k = b.dataset.ch;
+    m.querySelectorAll("[data-ch]").forEach((x) => x.classList.toggle("on", x === b));
+    if (k === "mois") {
+      zone.innerHTML = `<label class="field"><span>${t("Quel mois ?", "Which month?")}</span><input class="text-input" id="chMois" type="month" value="${esc(cle0)}"></label><button type="button" class="btn-primary" id="chGo">${t("Continuer", "Continue")}</button>`;
+      zone.querySelector("#chGo").addEventListener("click", () => { const v = zone.querySelector("#chMois").value; if (!/^\d{4}-\d\d$/.test(v)) { err.textContent = t("Choisis le mois.", "Choose the month."); return; } aller(v); });
+    } else if (k === "semaine") {
+      const dates = [[auj, t("À partir d'aujourd'hui", "From today")], [C.plus(auj, 1), t("À partir de demain", "From tomorrow")], [C.plus(C.debutSemaine(auj, B.weekStart), 7), t("Au début de la semaine prochaine", "At the start of next week")]];
+      zone.innerHTML = dates.map(([d, lib], i) => `<label class="bud-check"><input type="radio" name="chSem" value="${d}"${i === 0 ? " checked" : ""}> ${lib} · <b>${jourCourt(d)} → ${jourCourt(finSemaine(d))}</b>${finSemaine(d) !== C.plus(d, 6) ? " " + t("(fin du mois ; tu feras le mois suivant ensuite)", "(end of month; you will do the next month afterwards)") : ""}</label>`).join("") + `<button type="button" class="btn-primary" id="chGo" style="margin-top:8px;">${t("Continuer", "Continue")}</button>`;
+      zone.querySelector("#chGo").addEventListener("click", () => { const d = zone.querySelector("[name=chSem]:checked").value; aller(C.moisDe(d), d, finSemaine(d)); });
+    } else {
+      zone.innerHTML = `<label class="field"><span>${t("Du", "From")}</span><input class="text-input" id="chDeb" type="date" value="${esc(auj)}"></label><label class="field"><span>${t("Au", "To")}</span><input class="text-input" id="chFin" type="date" value="${esc(finDuMois(cleAuj))}"></label><button type="button" class="btn-primary" id="chGo">${t("Continuer", "Continue")}</button>`;
+      zone.querySelector("#chGo").addEventListener("click", () => {
+        const d = zone.querySelector("#chDeb").value, f = zone.querySelector("#chFin").value, re = /^\d{4}-\d\d-\d\d$/;
+        if (!re.test(d) || !re.test(f)) { err.textContent = t("Choisis le début et la fin.", "Choose the start and the end."); return; }
+        if (f < d) { err.textContent = t("La fin doit venir après le début.", "The end must come after the start."); return; }
+        if (C.moisDe(d) !== C.moisDe(f)) { err.textContent = t("Une période reste dans un même mois. Fais d'abord le budget jusqu'au " + jourCourt(finDuMois(C.moisDe(d))) + ", puis un budget pour le mois suivant.", "A period stays within one month. First budget until " + jourCourt(finDuMois(C.moisDe(d))) + ", then a budget for the next month."); return; }
+        aller(C.moisDe(d), d, f);
+      });
+    }
+  }));
+}
 export async function ouvrirMois(cle, opts) {
   opts = opts || {};
   const prev = C.moisPrecedent(cle);
   await charger([cle, ...moisAvant(cle, 6)]);
-  if (!opts.sansBilan && aActivite(prev)) { etapeBilan(prev, () => etapePlan(cle)); return; }
-  etapePlan(cle);
+  if (!opts.sansBilan && !opts.debut && aActivite(prev)) { etapeBilan(prev, () => etapePlan(cle)); return; }
+  etapePlan(cle, opts.debut ? { debut: opts.debut, fin: opts.fin } : null);
 }
 function mensualiteProjets(cle) {
   return B.projets.reduce((s, p) => {
@@ -416,8 +464,9 @@ function mensualiteProjets(cle) {
     return s + reste / n;
   }, 0);
 }
-function etapePlan(cle) {
-  const prevKey = C.moisPrecedent(cle), plan = B.mois[cle], planPrev = B.mois[prevKey] || planPour(cle);
+function etapePlan(cle, per) {
+  const prevKey = C.moisPrecedent(cle), plan = B.mois[cle], planPrev = (B.mois[prevKey] && !estPartiel(prevKey)) ? B.mois[prevKey] : planPour(cle);
+  const perio = per || (plan && plan.debut ? { debut: plan.debut, fin: plan.fin } : null), lib = perio ? libellePlan(cle, perio) : nomMois(cle);
   const s = D().settings;
   const dernier = depensesVie(prevKey + "-01", prevKey + "-" + String(C.joursDuMois(prevKey)).padStart(2, "0")).par;
   const revenuInit = plan ? plan.revenu : (planPrev ? planPrev.revenu : (revenusRecus(prevKey) || ""));
@@ -435,9 +484,9 @@ function etapePlan(cle) {
       <label class="bud-check"><input type="radio" name="budBase" value="attendu"${baseRev === "attendu" ? " checked" : ""}> ${t("Je pars de ce que j'attends", "I start from what I expect")}</label>
       <label class="bud-check"><input type="radio" name="budBase" value="prudent"${baseRev === "prudent" ? " checked" : ""}> ${t("Je pars de mon revenu prudent", "I start from my cautious income")}</label>
     </div>` : `<p class="settings-hint">${t("Quand tu auras noté tes revenus pendant 3 mois, l'application te proposera un revenu prudent pour bâtir ton budget.", "Once you have recorded your income for 3 months, the app will offer a cautious income to build your budget on.")}</p>`;
-  const m = ouvrir(`${entete(t("Budget de ", "Budget for ") + esc(nomMois(cle)))}
+  const m = ouvrir(`${entete(perio ? t("Budget du ", "Budget ") + esc(lib) : t("Budget de ", "Budget for ") + esc(nomMois(cle)))}
     <p class="settings-hint">${t("Écris ce que tu comptes recevoir, et ce que tu prévois pour chaque besoin. Pour chaque besoin, dis quand il se paie : chaque semaine, à une date, ou au besoin. L'application en fera ton budget de chaque semaine.", "Write what you expect to receive and what you plan for each need. For each need, say when it is paid: every week, on a date, or as needed. The app will turn it into your weekly budget.")}</p>
-    <label class="field"><span>${t("Revenu que j'attends ce mois-ci", "Income I expect this month")} (${esc(cur())})</span><input id="budRev" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(revenuInit)}" placeholder="${t("Ex. 150000", "E.g. 150000")}"></label>
+    <label class="field"><span>${perio ? t("Revenu que j'attends sur cette période", "Income I expect in this period") : t("Revenu que j'attends ce mois-ci", "Income I expect this month")} (${esc(cur())})</span><input id="budRev" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(revenuInit)}" placeholder="${t("Ex. 150000", "E.g. 150000")}"></label>
     ${blocPrudent}
     <div class="bud-envel" id="budEnvel"></div>
     <p class="eyebrow" style="margin-top:12px;">${t("Ma vie courante, besoin par besoin", "My living costs, need by need")}</p>
@@ -477,14 +526,14 @@ function etapePlan(cle) {
   m.querySelector("#budValider").addEventListener("click", () => {
     const r = num(rev.value); if (!r) { m.querySelector("#budErr").textContent = t("Écris d'abord le revenu que tu attends.", "First write the income you expect."); return; }
     const lignes = {}, modes = {}; champs.forEach((c, i) => { const v = num(c.value); if (!v) return; lignes[cats[i]] = Math.round(v); const md = m.querySelector(`[data-mode="${i}"]`).value; modes[cats[i]] = md === "date" ? { mode: md, jour: Number(m.querySelector(`[data-jour="${i}"]`).value) || 1 } : { mode: md }; });
-    B.mois[cle] = { revenu: Math.round(r), lignes, modes, creeLe: (plan && plan.creeLe) || X.todayStr(), ...(prud ? { base: baseRev, attendu: Math.round(num(attendu)) || undefined } : {}) };
+    B.mois[cle] = { revenu: Math.round(r), lignes, modes, creeLe: (plan && plan.creeLe) || X.todayStr(), ...(perio ? { debut: perio.debut, fin: perio.fin } : {}), ...(prud ? { base: baseRev, attendu: Math.round(num(attendu)) || undefined } : {}) };
     sauver(); etapeFin(cle);
   });
 }
 function repartitionMois(cle) {
-  const plan = B.mois[cle], nj = C.joursDuMois(cle), du = cle + "-01", au = cle + "-" + String(nj).padStart(2, "0");
+  const plan = B.mois[cle], nj = joursPlan(cle), du = debutPlan(cle), au = finPlan(cle);
   const quotMois = lignesVie().reduce((a, c) => a + (modeDe(c, plan) === "semaine" ? (plan.lignes[c] || 0) : 0), 0);
-  const ech = lignesVie().filter((c) => modeDe(c, plan) === "date" && plan.lignes[c]).map((c) => ({ cat: c, montant: plan.lignes[c], date: cle + "-" + String(Math.min(jourDe(c, plan), nj)).padStart(2, "0") }));
+  const ech = lignesVie().filter((c) => modeDe(c, plan) === "date" && plan.lignes[c]).map((c) => ({ cat: c, montant: plan.lignes[c], date: cle + "-" + String(Math.min(jourDe(c, plan), C.joursDuMois(cle))).padStart(2, "0") }));
   const semaines = [];
   for (let s0 = C.debutSemaine(du, B.weekStart); s0 <= au; s0 = C.plus(s0, 7)) {
     const a = s0 < du ? du : s0, f = C.plus(s0, 6), b = f > au ? au : f;
@@ -496,7 +545,7 @@ function repartitionMois(cle) {
 }
 function etapeFin(cle) {
   const plan = B.mois[cle], auj = X.todayStr(), r = repartitionMois(cle);
-  const parSem = arrondi(r.quotMois * 7 / C.joursDuMois(cle)), parJour = arrondi(r.quotMois / C.joursDuMois(cle));
+  const parSem = arrondi(r.quotMois * 7 / joursPlan(cle)), parJour = arrondi(r.quotMois / joursPlan(cle));
   const s0 = C.debutSemaine(auj, B.weekStart), semaineDue = cle === C.moisDe(auj) && !B.semaines[s0];
   const lignesSem = r.semaines.map((w) => `<div class="ledger-row"><span>${jourCourt(w.a)} → ${jourCourt(w.b)}</span><span class="num">${X.fmtNum(w.total)}</span></div>${w.dates.length ? `<p class="settings-hint" style="margin:0 0 6px;">${t("dont ", "incl. ")}${w.dates.map((x) => esc(catNom(x.cat).toLowerCase()) + " " + X.fmtNum(x.montant) + t(" le ", " on the ") + C.lire(x.date).getDate()).join(", ")}</p>` : ""}`).join("");
   const m = ouvrir(`${entete(t("Budget enregistré ✓", "Budget saved ✓"))}
@@ -1671,7 +1720,7 @@ function rendreTendances() {
   chargerTendances();
   const cles = clesTendances(), courant = C.moisDe(X.todayStr());
   const mois = cles.map((cle) => {
-    const du = cle + "-01", au = cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0"), plan = B.mois[cle];
+    const du = debutPlan(cle), au = finPlan(cle), plan = B.mois[cle];
     const tx = txPerso().filter((x) => x.date >= du && x.date <= au);
     const revenus = tx.filter((x) => x.type === "revenu" && !X.nonRevenu.includes(x.category)).reduce((a, x) => a + x.amount, 0);
     const epargne = tx.filter((x) => x.type === "depense" && x.category === "Épargne").reduce((a, x) => a + x.amount, 0);
@@ -1703,7 +1752,8 @@ function rendreTendances() {
 function carteSemaine() {
   const e = etatSemaine();
   if (!e.prepare) {
-    return `<div class="card bud-card"><p>${t("Pas encore de budget pour la semaine du ", "No budget yet for the week of ")}${jourCourt(e.s0)}.</p><button class="btn-primary" data-bud-open="semaine" data-cle="${e.s0}">${t("Préparer ma semaine", "Prepare my week")}</button></div>`;
+    const sansMois = !B.mois[C.moisDe(X.todayStr())];
+    return `<div class="card bud-card"><p>${sansMois ? t("Tu n'as pas encore de budget.", "You have no budget yet.") : t("Pas encore de budget pour la semaine du ", "No budget yet for the week of ") + jourCourt(e.s0) + "."}</p><button class="btn-primary" ${sansMois ? `data-bud-choix="${C.moisDe(X.todayStr())}"` : `data-bud-open="semaine" data-cle="${e.s0}"`}>${sansMois ? t("Préparer mon budget", "Prepare my budget") : t("Préparer ma semaine", "Prepare my week")}</button></div>`;
   }
   const pct = e.budget > 0 ? Math.min(100, Math.round(e.depense / e.budget * 100)) : 100, col = COULEUR[e.statut];
   const dest = e.aujourdhui > e.objectifJour && e.objectifJour >= 0 ? "var(--brick)" : "var(--ink)";
@@ -1719,12 +1769,12 @@ function carteSemaine() {
     <button class="link-btn" data-bud-open="semaine" data-cle="${e.s0}">${t("Modifier ma semaine", "Edit my week")}</button></div>`;
 }
 function carteMois() {
-  const cle = X.viewKey(), plan = B.mois[cle], auj = X.todayStr(), du = cle + "-01", au = cle + "-" + String(C.joursDuMois(cle)).padStart(2, "0");
+  const cle = X.viewKey(), plan = B.mois[cle], auj = X.todayStr(), du = debutPlan(cle), au = finPlan(cle);
   const passe = cle < C.moisDe(auj), bilan = B.bilans[cle];
   const bilanHtml = bilan ? `<div class="bud-bilan"><p class="eyebrow">${t("Mon bilan", "My review")}</p>${bilan.bien ? `<p>👍 ${esc(bilan.bien)}</p>` : ""}${bilan.derapage ? `<p>⚠ ${esc(bilan.derapage)}</p>` : ""}${bilan.corriger ? `<p>🔧 ${esc(bilan.corriger)}</p>` : ""}</div>` : "";
   const boutonBilan = `<button class="link-btn" data-bud-bilan="${cle}">${bilan ? t("Modifier mon bilan", "Edit my review") : t("Faire le bilan de ce mois", "Review this month")}</button>`;
   if (!plan) {
-    return `<div class="card bud-card"><p class="eyebrow">${t("Mon budget de ", "My budget for ")}${esc(nomMois(cle))}</p><p>${t("Aucun budget écrit pour ce mois.", "No budget written for this month.")}</p><button class="btn-primary" data-bud-open="mois" data-cle="${cle}">${t("Préparer ce budget", "Prepare this budget")}</button>${bilanHtml}${aActivite(cle) ? boutonBilan : ""}</div>`;
+    return `<div class="card bud-card"><p class="eyebrow">${t("Mon budget de ", "My budget for ")}${esc(nomMois(cle))}</p><p>${t("Aucun budget écrit pour ce mois.", "No budget written for this month.")}</p><button class="btn-primary" data-bud-choix="${cle}">${t("Préparer ce budget", "Prepare this budget")}</button>${bilanHtml}${aActivite(cle) ? boutonBilan : ""}</div>`;
   }
   const dep = depensesVie(du, au), recu = revenusRecus(cle), s = D().settings;
   const cats = lignesVie().filter((c) => plan.lignes[c] || dep.par[c]);
@@ -1736,7 +1786,7 @@ function carteMois() {
   const env = [["Dîme", "Tithe", s.tithe, totalCat(cle, "Dîme")], ["Épargne", "Savings", s.savings, totalCat(cle, "Épargne")], ["Générosité", "Generosity", s.generosity, totalCat(cle, X.generosityCats)]]
     .map(([fr, en, pc, fait]) => `<div class="ledger-row"><span>${t(fr, en)} (${t("prévu", "planned")} ${money(Math.round(plan.revenu * pc / 100))})</span><span class="num">${X.fmtNum(fait)}</span></div>`).join("");
   const moinsRecu = !passe && cle === C.moisDe(auj) && C.lire(auj).getDate() >= 20 && recu < plan.revenu * 0.8;
-  return `<div class="card bud-card"><p class="eyebrow">${t("Mon budget de ", "My budget for ")}${esc(nomMois(cle))}</p>
+  return `<div class="card bud-card"><p class="eyebrow">${plan && plan.debut ? t("Mon budget du ", "My budget ") : t("Mon budget de ", "My budget for ")}${esc(libellePlan(cle))}</p>
     <div class="ledger-row"><span>${t("Revenu attendu", "Expected income")}</span><span class="num">${money(plan.revenu)}</span></div>
     <div class="ledger-row"><span>${t("Revenu reçu", "Income received")}</span><span class="num">${money(recu)}</span></div>
     ${moinsRecu ? `<p class="settings-hint" style="color:var(--brick);">${t("Tu as reçu moins que prévu : ajuste tes postes pour ne pas dépasser.", "You received less than planned: adjust your items so you don't overspend.")}</p>` : ""}
@@ -1838,11 +1888,11 @@ export function rendreAccueil() {
   const adopte = Object.keys(B.mois).length + Object.keys(B.semaines).length > 0;
   c.hidden = false;
   if (!adopte) {
-    c.innerHTML = `<p class="eyebrow">${t("Vivre avec un budget", "Live on a budget")}</p><p>${t("Écris ce que tu comptes recevoir et dépenser : l'application t'aide à tenir, semaine après semaine.", "Write what you expect to receive and spend: the app helps you stay on track, week after week.")}</p><button class="btn-primary" data-bud-open="mois" data-cle="${C.moisDe(X.todayStr())}">${t("Préparer mon budget", "Prepare my budget")}</button>`;
+    c.innerHTML = `<p class="eyebrow">${t("Vivre avec un budget", "Live on a budget")}</p><p>${t("Écris ce que tu comptes recevoir et dépenser : l'application t'aide à tenir, semaine après semaine.", "Write what you expect to receive and spend: the app helps you stay on track, week after week.")}</p><button class="btn-primary" data-bud-choix="${C.moisDe(X.todayStr())}">${t("Préparer mon budget", "Prepare my budget")}</button>`;
     return;
   }
   const e = etatSemaine();
-  if (!e.prepare) { c.innerHTML = `<p class="eyebrow">${t("Ma semaine", "My week")}</p><p>${t("Ta semaine n'a pas encore de budget.", "Your week has no budget yet.")}</p><button class="btn-primary" data-bud-open="semaine" data-cle="${e.s0}">${t("Préparer ma semaine", "Prepare my week")}</button>`; return; }
+  if (!e.prepare) { const sansMois = !B.mois[C.moisDe(X.todayStr())]; c.innerHTML = `<p class="eyebrow">${t("Ma semaine", "My week")}</p><p>${sansMois ? t("Tu n'as pas encore de budget.", "You have no budget yet.") : t("Ta semaine n'a pas encore de budget.", "Your week has no budget yet.")}</p><button class="btn-primary" ${sansMois ? `data-bud-choix="${C.moisDe(X.todayStr())}"` : `data-bud-open="semaine" data-cle="${e.s0}"`}>${sansMois ? t("Préparer mon budget", "Prepare my budget") : t("Préparer ma semaine", "Prepare my week")}</button>`; return; }
   const pct = e.budget > 0 ? Math.min(100, Math.round(e.depense / e.budget * 100)) : 100, col = COULEUR[e.statut];
   c.innerHTML = `<p class="eyebrow">${t("Ma semaine", "My week")}</p>${voyantReste(e, col)}
     <div class="budget-bar-track bud-jauge"><span class="budget-bar-fill" style="width:${pct}%;background:${col};"></span></div>
