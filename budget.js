@@ -30,7 +30,7 @@ let charge = false;      // le budget a-t-il été reçu au moins une fois ?
 let budgetServeur = false; // le document du serveur est-il arrivé ? (les écritures automatiques attendent, pour ne jamais écraser le serveur avec une copie ancienne du téléphone)
 const WS_CLE = "abba_budget_ws";
 
-function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], comptes: [], virements: [], credits: [], situationRef: null, planDettes: null, situation: {} }; }
+function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], comptes: [], virements: [], credits: [], budgetAct: {}, situationRef: null, planDettes: null, situation: {} }; }
 const t = (fr, en) => (X && X.en ? en : fr);
 const D = () => X.data();
 const cur = () => D().settings.currency;
@@ -55,6 +55,11 @@ export function initBudget(ctx) {
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-entrecaisses]")) { e.preventDefault(); ouvrirEntreCaisses(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-activer]")) { e.preventDefault(); ouvrirActivation(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-retirer]")) { e.preventDefault(); ouvrirRetrait(); } });
+  document.addEventListener("click", (e) => {   // K5 : budget et charges d'une activité
+    const c = e.target.closest && e.target.closest("[data-ba-new],[data-ba-obj],[data-ba-del]"); if (!c) return;
+    e.preventDefault();
+    if (c.dataset.baNew) ouvrirChargeAct(c.dataset.baNew); else if (c.dataset.baObj) ouvrirObjectifAct(c.dataset.baObj); else supprimerChargeAct(c.dataset.baDel);
+  });
   document.addEventListener("click", (e) => {   // K4 : clients et fournisseurs
     const c = e.target.closest && e.target.closest("[data-cr-new],[data-cr-pay],[data-cr-del]"); if (!c) return;
     e.preventDefault();
@@ -141,7 +146,7 @@ export function assurerCaisses(b, a) {
 }
 export function setBudget(doc, uid) {
   B = { ...vide(), ...(doc || {}) };
-  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = []; if (!Array.isArray(B.favoris)) B.favoris = []; if (!Array.isArray(B.virements)) B.virements = []; if (!Array.isArray(B.credits)) B.credits = [];
+  if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = []; if (!Array.isArray(B.favoris)) B.favoris = []; if (!Array.isArray(B.virements)) B.virements = []; if (!Array.isArray(B.credits)) B.credits = []; if (!B.budgetAct || typeof B.budgetAct !== "object") B.budgetAct = {};
   if (!Number.isInteger(B.weekStart)) B.weekStart = 1;
   migrerActivites(B);
   charge = true; budgetServeur = true;
@@ -970,6 +975,7 @@ function rendreActivite() {
   if (sc) sc.textContent = X.fmtNum(caisse);
   if (sm) sm.textContent = tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
   try { rendreClients(); } catch (err) { console.error("Clients et fournisseurs :", err); }
+  try { rendreBudgetAct(cle, D().transactions); } catch (err) { console.error("Budget d'activité :", err); }
 }
 
 
@@ -1107,6 +1113,91 @@ function supprimerCredit(id) {
 }
 
 /* ============================================================
+   BUDGET ET CHARGES D'UNE ACTIVITÉ (étape K5 du chantier Finance)
+   Plus léger que le budget personnel (pas de répartition 10/10/10/70) : un objectif de bénéfice du mois, des charges fixes (loyer, ouvrier,
+   électricité, communication…) et une réserve (ce qu'on veut toujours garder en caisse). Données : B.budgetAct = { [idActivité]: { objectif, reserve,
+   charges: [{ id, nom, montant, cat }] } }. Rien n'est enregistré comme mouvement : une charge se « coche » toute seule quand on note la dépense
+   de la même catégorie avec + Mouvement (aucun double comptage, aucun effet sur le bénéfice ni sur l'argent personnel).
+   ============================================================ */
+export function beneficeActivite(a, cle, txs) {
+  const ids = caissesDe(a), l = (txs || []).filter((x) => x.date && x.date.slice(0, 7) === cle && ids.includes(compteDe(x)));
+  const entrees = l.filter((x) => x.type === "revenu").reduce((s, x) => s + x.amount, 0), sorties = l.filter((x) => x.type === "depense" && x.category !== CAT_PAIE).reduce((s, x) => s + x.amount, 0);
+  return { entrees, sorties, benef: entrees - sorties };
+}
+export function suiviCharges(a, cle, txs) {
+  const bg = (B.budgetAct || {})[a.id] || {}, ids = caissesDe(a);
+  const pool = {};   // dépenses du mois par catégorie ; si deux charges ont la même catégorie, ce qui est payé s'applique dans l'ordre
+  (txs || []).filter((x) => x.type === "depense" && x.category !== CAT_PAIE && x.date && x.date.slice(0, 7) === cle && ids.includes(compteDe(x))).forEach((x) => { pool[x.category] = (pool[x.category] || 0) + x.amount; });
+  const lignes = (bg.charges || []).map((c) => { const p = Math.min(c.montant, pool[c.cat] || 0); pool[c.cat] = (pool[c.cat] || 0) - p; return { ...c, paye: p, reste: c.montant - p }; });
+  return { lignes, total: lignes.reduce((s, c) => s + c.montant, 0), reste: lignes.reduce((s, c) => s + c.reste, 0), objectif: bg.objectif || 0, reserve: bg.reserve || 0 };
+}
+function blocBudgetAct(a, cle, txs, bande) {
+  const s = suiviCharges(a, cle, txs), bf = beneficeActivite(a, cle, txs), sol = soldeActivite(a);
+  const barre = (pct, cls) => `<div class="dette-progress-track" style="margin:6px 0;"><div class="dette-progress-fill ${cls || ""}" style="width:${Math.max(0, Math.min(100, pct))}%;"></div></div>`;
+  const obj = s.objectif ? `<p class="eyebrow">${t("Objectif de bénéfice", "Profit goal")} · ${nomMois(cle)}</p>${barre(bf.benef / s.objectif * 100)}
+    <div class="ledger-row"><span>${t("Bénéfice du mois", "Profit of the month")}</span><span class="num">${X.fmtNum(bf.benef)} / ${X.fmtNum(s.objectif)}</span></div>
+    <p class="settings-hint" style="margin:6px 0 0;">${bf.benef >= s.objectif ? t("Objectif atteint ✓ Bravo.", "Goal reached ✓ Well done.") : t("Il te reste ", "You still need ") + money(s.objectif - Math.max(0, bf.benef)) + t(" à gagner ce mois-ci.", " to reach it this month.")}</p>`
+    : `<p class="settings-hint" style="margin:0 0 6px;">${t("Pas encore d'objectif de bénéfice pour ce mois. Fixe-t'en un : ce qui se mesure s'améliore.", "No profit goal yet. Set one: what is measured improves.")}</p>`;
+  const ch = `<p class="eyebrow" style="margin-top:12px;">${t("Charges fixes du mois", "Fixed costs of the month")}${s.total ? " · " + money(s.total) : ""}</p>`
+    + (s.lignes.length ? s.lignes.map((c) => `<div class="ledger-row"><span>${esc(c.nom)}<small style="display:block;opacity:.7;">${esc(c.cat)} · ${money(c.montant)}</small></span><span class="num">${c.reste > 0 ? (c.paye > 0 ? t("reste ", "left ") : "") + X.fmtNum(c.reste) : "✓"} <button type="button" class="poste-del" data-ba-del="${esc(a.id)}|${esc(c.id)}" title="${t("Supprimer", "Delete")}" aria-label="${t("Supprimer", "Delete")}">🗑</button></span></div>`).join("")
+      + `<p class="settings-hint" style="margin:6px 0 0;">${s.reste > 0 ? t("Encore à payer : ", "Still to pay: ") + money(s.reste) + ". " : t("Toutes les charges du mois sont payées ✓ ", "All the month's costs are paid ✓ ")}${t("Note la dépense avec « + Mouvement » (même catégorie) : la ligne se coche toute seule.", "Record the expense with “+ Entry” (same category): the line ticks itself.")}</p>`
+      : `<p class="settings-hint">${t("Aucune charge fixe. Ajoute le loyer, l'ouvrier, l'électricité, la communication : tu sauras toujours ce qu'il faut couvrir.", "No fixed costs yet. Add rent, worker, electricity, communication: you will always know what must be covered.")}</p>`);
+  const res = s.reserve ? `<p class="eyebrow" style="margin-top:12px;">${t("Réserve de l'activité", "Business reserve")}</p>${barre(sol / s.reserve * 100, sol >= s.reserve ? "" : "creance")}
+    <div class="ledger-row"><span>${t("Dans la caisse", "In the till")}</span><span class="num">${X.fmtNum(sol)} / ${X.fmtNum(s.reserve)}</span></div>
+    <p class="settings-hint" style="margin:6px 0 0;">${sol >= s.reserve ? t("Ta réserve est là ✓ : ton activité peut tenir en cas de mauvais mois.", "Your reserve is there ✓: your business can hold on through a bad month.") : t("Il manque ", "Missing: ") + money(s.reserve - sol) + t(" pour ta réserve : ne le sors pas de la caisse.", " for your reserve: do not take it out of the till.")}</p>` : "";
+  return `${bande ? `<p class="eyebrow caisse-act"><span>${esc(a.nom)}</span><span class="num"></span></p>` : ""}${obj}${ch}${res}
+    <div class="bud-liens" style="margin:10px 0 4px;"><button type="button" class="link-btn" data-ba-new="${esc(a.id)}">+ ${t("Charge fixe", "Fixed cost")}</button><button type="button" class="link-btn" data-ba-obj="${esc(a.id)}">${t("Objectif et réserve", "Goal and reserve")}</button></div>`;
+}
+function rendreBudgetAct(cle, txs) {
+  const w = document.getElementById("budActBudgetWrap"), sm = document.getElementById("finActBudgetSum"); if (!w) return;
+  const sel = activiteSel(), acts = sel ? [sel] : vivesActs();
+  w.innerHTML = `<section class="vue-bloc vue-activite"><h3 class="vue-titre">${t("Budget et charges", "Budget and costs")}</h3><div class="vue-corps">${acts.map((a) => blocBudgetAct(a, cle, txs, !sel && acts.length > 1)).join("")}</div></section>`;
+  const reste = acts.reduce((s, a) => s + suiviCharges(a, cle, txs).reste, 0), objs = acts.filter((a) => suiviCharges(a, cle, txs).objectif);
+  if (sm) sm.textContent = reste > 0 ? t("Charges à payer : ", "Costs to pay: ") + X.fmtNum(reste) : objs.length ? t("Objectif : ", "Goal: ") + X.fmtNum(objs.reduce((s, a) => s + suiviCharges(a, cle, txs).objectif, 0)) : t("À régler", "To set up");
+}
+function enregistrerBudgetAct(actId, f) {
+  if (!B.budgetAct || typeof B.budgetAct !== "object") B.budgetAct = {};
+  const b = B.budgetAct[actId] || { charges: [] }; f(b);
+  if (!b.objectif) delete b.objectif; if (!b.reserve) delete b.reserve;
+  if (!(b.charges || []).length) delete b.charges;
+  if (Object.keys(b).length) B.budgetAct[actId] = b; else delete B.budgetAct[actId];
+  sauver(); rendreActivite();
+}
+function ouvrirObjectifAct(actId) {
+  const a = vivesActs().find((x) => x.id === actId); if (!a) return;
+  const bg = (B.budgetAct || {})[a.id] || {};
+  const m = ouvrir(`${entete(t("Objectif et réserve", "Goal and reserve") + " · " + esc(a.nom))}
+    <label class="field"><span>${t("Objectif de bénéfice par mois (0 = aucun)", "Monthly profit goal (0 = none)")}</span><input class="text-input" id="baObj" type="number" inputmode="numeric" min="0" value="${bg.objectif || ""}" placeholder="0"></label>
+    <label class="field"><span>${t("Réserve à toujours garder en caisse (0 = aucune)", "Reserve to always keep in the till (0 = none)")}</span><input class="text-input" id="baRes" type="number" inputmode="numeric" min="0" value="${bg.reserve || ""}" placeholder="0"></label>
+    <p class="settings-hint">${t("La réserve est l'argent de sécurité de l'activité (stock à racheter, mauvais mois). Elle reste dans la caisse : ce n'est pas une dépense.", "The reserve is the safety money of the business (stock to rebuy, bad months). It stays in the till: it is not an expense.")}</p>
+    <div class="bud-actions"><button class="btn-primary" id="baOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  m.querySelector("#baOk").addEventListener("click", () => { const o = Math.round(num(m.querySelector("#baObj").value)), r = Math.round(num(m.querySelector("#baRes").value)); fermer(); enregistrerBudgetAct(a.id, (b) => { b.objectif = o; b.reserve = r; }); });
+}
+function ouvrirChargeAct(actId) {
+  const a = vivesActs().find((x) => x.id === actId); if (!a) return;
+  const cats = CATS_MODELE[modeleDe(a)].depense;
+  const m = ouvrir(`${entete(t("Nouvelle charge fixe", "New fixed cost") + " · " + esc(a.nom))}
+    <label class="field"><span>${t("Nom (ex. Loyer de l'atelier)", "Name (e.g. Workshop rent)")}</span><input class="text-input" id="bcNom" maxlength="60" autocomplete="off"></label>
+    <label class="field"><span>${t("Montant par mois", "Amount per month")}</span><input class="text-input" id="bcMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    <label class="field"><span>${t("Catégorie (celle que tu choisiras en notant la dépense)", "Category (the one you will pick when recording the expense)")}</span><select class="text-input" id="bcCat">${cats.map((c) => `<option>${esc(c)}</option>`).join("")}</select></label>
+    <p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="bcOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  m.querySelector("#bcOk").addEventListener("click", () => {
+    const nom = m.querySelector("#bcNom").value.trim(), mt = Math.round(num(m.querySelector("#bcMt").value)), cat = m.querySelector("#bcCat").value;
+    if (!nom) { m.querySelector("#budErr").textContent = t("Écris le nom.", "Write the name."); return; }
+    if (!mt) { m.querySelector("#budErr").textContent = t("Écris le montant.", "Write the amount."); return; }
+    fermer(); enregistrerBudgetAct(a.id, (b) => { b.charges = b.charges || []; b.charges.push({ id: "ch_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5), nom, montant: mt, cat }); });
+  });
+}
+function supprimerChargeAct(clef) {
+  const [aid, cid] = String(clef).split("|"), c = (((B.budgetAct || {})[aid] || {}).charges || []).find((x) => x.id === cid); if (!c) return;
+  if (!confirm(t("Supprimer la charge « " + c.nom + " » ? Les dépenses déjà notées restent dans ta caisse.", "Delete the cost “" + c.nom + "”? Expenses already recorded stay in your till."))) return;
+  enregistrerBudgetAct(aid, (b) => { b.charges = (b.charges || []).filter((x) => x.id !== cid); });
+}
+
+/* ============================================================
    RETIRER UNE ACTIVITÉ (étape K2 bis du chantier Finance)
    L'argent de la caisse ne disparaît jamais sans destination : vers une autre activité, vers une nouvelle activité, ou « Je me paie ».
    Historique : « garder » (conseillé : l'activité est rangée, ses mouvements restent) ou « effacer » (l'activité, ses mouvements et son compte disparaissent).
@@ -1156,6 +1247,7 @@ export async function retirerActivite(o) {
     B.comptes = B.comptes.filter((c) => !idsCaisses.includes(c.id));
     B.activites = B.activites.filter((a) => a.id !== act.id);
     B.credits = (B.credits || []).filter((c) => c.activiteId !== act.id);
+    if (B.budgetAct) delete B.budgetAct[act.id];
     if (!B.comptes.some((c) => c.type === "activite") && B.situationRef) {   // plus aucune activité : le disponible reprend l'ancienne formule, sur les endroits personnels seulement
       B.situationRef.total = B.comptes.reduce((a, c) => a + (c.solde || 0), 0);
     }
