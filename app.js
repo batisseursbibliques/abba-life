@@ -247,7 +247,7 @@ const NON_REVENU = ["Emprunt reçu", "Remboursement reçu", "Retrait d'épargne"
 const INCOME_CATEGORIES_DICTEE = [...INCOME_CATEGORIES, "Retrait d'épargne"];   // seule la dictée gère le lien avec un projet d'épargne
 
 const GENEROSITY_CATS = ["Offrandes / Missions", "Aide aux pauvres / Générosité"];
-const LIVING_EXCLUDE = ["Dîme", "Épargne", ...GENEROSITY_CATS, "Prêt accordé"];
+const LIVING_EXCLUDE = ["Dîme", "Épargne", ...GENEROSITY_CATS, "Prêt accordé", "Apport à mon activité"];
 
 const EN_ = !!(window.I18N && window.I18N.lang === "en");
 const MONTHS_FR = EN_ ? ["January","February","March","April","May","June","July","August","September","October","November","December"] : ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
@@ -1939,7 +1939,7 @@ function deleteTx(id) {
   const tx = DATA.transactions.find(t => t.id === id);
   // « Je me paie » : le mouvement de l'activité et celui de l'argent personnel vont ensemble
   const liees = tx && tx.paie ? DATA.transactions.filter(t => t.paie === tx.paie) : (tx ? [tx] : []);
-  const msg = tx && tx.paie ? "Supprimer ce paiement « Je me paie » ? Les deux mouvements (l'activité et ton argent) seront supprimés." : `Supprimer ce mouvement (${tx ? fmtNum(tx.amount) + " " + DATA.settings.currency : "?"}) ?`;
+  const msg = tx && tx.paie ? (/^Apport/.test(tx.category) ? "Supprimer cet apport ? Les deux mouvements (ton argent et l'activité) seront supprimés." : "Supprimer ce paiement « Je me paie » ? Les deux mouvements (l'activité et ton argent) seront supprimés.") : `Supprimer ce mouvement (${tx ? fmtNum(tx.amount) + " " + DATA.settings.currency : "?"}) ?`;
   if (!confirm(msg)) return;
   const ids = new Set(liees.map(t => t.id)); ids.add(id);
   DATA.transactions = DATA.transactions.filter(t => !ids.has(t.id));
