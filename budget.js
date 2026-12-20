@@ -1494,11 +1494,39 @@ function majCoussin() {
   const p = coussinProjet(); if (!p) return;
   chargerCoussin();
   if (!coussinPret || !budgetServeur) return;
-  const cur = C.moisDe(X.todayStr()); if (p.cibleMois === cur && p.depenseMois) return;
+  const cur = C.moisDe(X.todayStr()), niv = p.niveau || 1;
+  if (p.source === "manuel" && p.depenseMois) { if (p.cible !== niv * p.depenseMois) { p.cible = niv * p.depenseMois; setTimeout(() => sauver(), 0); } return; }   // N : saisi par la personne, on n'y touche jamais
+  const r = calculerDepenseVie();   // N : jamais figé : recalculé à chaque affichage (3 mois entiers passés, ou budget du mois), effacé s'il n'y a plus rien
+  if (!r) { if (p.depenseMois) { p.depenseMois = 0; p.cible = 0; p.source = ""; p.nbMois = 0; p.cibleMois = cur; setTimeout(() => sauver(), 0); } return; }
+  if (p.depenseMois !== r.montant || p.source !== r.source || p.nbMois !== r.n || p.cible !== niv * r.montant) {
+    p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = cur; p.cible = niv * r.montant;
+    setTimeout(() => sauver(), 0);
+  }
+}
+const origineCoussin = (source, n) => source === "manuel" ? t("ce que tu as écrit", "what you wrote") : source === "reel" ? t("d'après tes dépenses des ", "based on your spending of the last ") + (n || 3) + t(" derniers mois", " months") : t("d'après ton budget du mois", "based on your monthly budget");
+/* N : si la personne a écrit son montant et que ses dépenses réelles (au moins 2 mois) s'en écartent de plus de 15 %, on le lui signale, sans jamais le changer à sa place */
+function suggestionReelle(p) {
+  if (!p || p.source !== "manuel" || !p.depenseMois) return null;
   const r = calculerDepenseVie();
-  if (!r) { if (p.depenseMois) { p.depenseMois = 0; p.cible = 0; p.source = ""; p.nbMois = 0; p.cibleMois = cur; setTimeout(() => sauver(), 0); } return; }   // plus de budget ni de dépenses : on n'invente pas un chiffre
-  p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = cur; p.cible = (p.niveau || 1) * r.montant;
-  setTimeout(() => sauver(), 0);
+  return (r && r.source === "reel" && Math.abs(r.montant - p.depenseMois) / p.depenseMois > 0.15) ? r : null;
+}
+function definirDepenseMois() {
+  const p = coussinProjet(); if (!p) return;
+  const sug = calculerDepenseVie(), mois0 = C.moisDe(X.todayStr());
+  const m = ouvrir(`${entete(t("Mes dépenses du mois", "My monthly spending"))}
+    <p class="settings-hint">${t("Environ combien dépenses-tu par mois ? Logement, nourriture, transport, santé… tout ce qu'il faut pour vivre. Ce montant sert à calculer ton coussin ; change-le quand ta situation change.", "About how much do you spend per month? Housing, food, transport, health… everything you need to live. This amount is used to size your cushion; change it when your situation changes.")}</p>
+    <label class="field"><span>${t("Dépenses par mois", "Spending per month")} (${esc(cur())})</span><input id="cdMt" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(String(p.depenseMois || (sug ? sug.montant : "") || ""))}" placeholder="0"></label>
+    ${sug ? `<p class="settings-hint">${t("Ce que l'application calcule : ", "What the app calculates: ")}${money(sug.montant)} (${origineCoussin(sug.source, sug.n)}).</p>` : ""}
+    <p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="cdOk">${t("Enregistrer", "Save")}</button>${p.source === "manuel" ? `<button class="btn-secondary" id="cdAuto">${t("Utiliser le calcul automatique", "Use the automatic calculation")}</button>` : ""}<button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  m.querySelector("#cdOk").addEventListener("click", () => {
+    const v = Math.round(Number(m.querySelector("#cdMt").value) || 0);
+    if (v <= 0) { m.querySelector("#budErr").textContent = t("Écris un montant.", "Write an amount."); return; }
+    p.depenseMois = v; p.source = "manuel"; p.nbMois = 0; p.cibleMois = mois0; p.cible = (p.niveau || 1) * v;
+    sauver(); fermer(); X.rerender();
+  });
+  const au = m.querySelector("#cdAuto"); if (au) au.addEventListener("click", () => { p.source = ""; p.depenseMois = 0; p.cible = 0; p.nbMois = 0; p.cibleMois = ""; sauver(); fermer(); X.rerender(); });
 }
 const NIVEAU_LIB = (n) => n === 1 ? t("Premier coussin : 1 mois de dépenses", "First cushion: 1 month of spending") : n === 3 ? t("3 mois de dépenses", "3 months of spending") : t("6 mois de dépenses, le plus prudent quand les revenus varient", "6 months of spending, the safest when income varies");
 function carteCoussin() {
@@ -1506,12 +1534,13 @@ function carteCoussin() {
   majCoussin();
   const niveau = NIVEAUX.includes(p.niveau) ? p.niveau : 1, dm = p.depenseMois || 0, cible = dm ? niveau * dm : 0, deja = p.deja || 0;
   const pct = cible ? Math.min(100, Math.round(deja / cible * 100)) : 0, atteint = cible > 0 && deja >= cible, suivant = NIVEAUX[NIVEAUX.indexOf(niveau) + 1];
-  const origine = p.source === "reel" ? t("d'après tes dépenses des ", "based on your spending of the last ") + (p.nbMois || 3) + t(" derniers mois", " months") : p.source === "budget" ? t("d'après ton budget du mois", "based on your monthly budget") : t("d'après ton dernier mois", "based on your last month");
+  const origine = p.source === "manuel" ? t("ce que tu as écrit", "what you wrote") : p.source === "reel" ? t("d'après tes dépenses des ", "based on your spending of the last ") + (p.nbMois || 3) + t(" derniers mois", " months") : p.source === "budget" ? t("d'après ton budget du mois", "based on your monthly budget") : t("d'après ton dernier mois", "based on your last month");
   let corps;
   if (!dm) {
     corps = `<p class="plan-total">${money(deja)}<small>${t("mis de côté", "set aside")}</small></p>
-      <div class="plan-bande plan-attention"><p>${coussinPret ? t("Pour calculer ton objectif, l'application a besoin de tes dépenses du quotidien : prépare ton budget du mois, ou note tes dépenses pendant quelques semaines.", "To work out your target, the app needs your day-to-day spending: prepare your monthly budget, or record your spending for a few weeks.") : t("Calcul de ton objectif…", "Working out your target…")}</p></div>
-      ${coussinPret ? `<button class="btn-secondary" data-bud-open="mois" data-cle="${C.moisDe(X.todayStr())}">${t("Préparer mon budget", "Prepare my budget")}</button>` : ""}`;
+      <div class="plan-bande plan-attention"><p>${t("Environ combien dépenses-tu par mois ? Écris-le : ton objectif de coussin s'appuie dessus. Tu pourras le changer quand tu veux.", "About how much do you spend per month? Write it: your cushion target is based on it. You can change it whenever you like.")}</p></div>
+      <button class="btn-primary" data-bud-cou-dm="1">${t("Écrire mes dépenses du mois", "Write my monthly spending")}</button>
+      ${coussinPret ? `<button class="btn-secondary" style="margin-top:8px;" data-bud-open="mois" data-cle="${C.moisDe(X.todayStr())}">${t("Ou préparer mon budget", "Or prepare my budget")}</button>` : ""}`;
   } else {
     const j = joursTenus(deja, dm);
     const bande = deja > 0 ? `<div class="plan-bande"><small>${t("Tu tiens", "You can last")}</small><b>${esc(phraseTenue(j))}</b><small>${t("sans aucun revenu", "with no income at all")}</small></div>` : `<div class="plan-bande plan-attention"><p>${t("Tu n'as pas encore de coussin. Mets de côté une première somme, même petite : chaque jour tenu compte.", "You have no cushion yet. Set aside a first amount, even a small one: every day counts.")}</p></div>`;
@@ -1521,7 +1550,8 @@ function carteCoussin() {
       <p class="plan-hint">${pct} %</p>
       ${bande}${fin}
       <div class="plan-prochaine"><span>${t("Objectif", "Target")}</span><b>${esc(NIVEAU_LIB(niveau))}</b></div>
-      <p class="plan-petit">${t("Un mois de dépenses : ", "One month of spending: ")}${money(dm)} (${origine}).</p>`;
+      <p class="plan-petit">${t("Un mois de dépenses : ", "One month of spending: ")}${money(dm)} (${origine}). <button class="link-btn" data-bud-cou-dm="1">${t("Modifier", "Edit")}</button></p>
+      ${(() => { const sg = suggestionReelle(p); return sg ? `<div class="plan-bande plan-attention"><p>${t("Tes dépenses réelles des ", "Your real spending of the last ")}${sg.n}${t(" derniers mois : ", " months: ")}<b>${money(sg.montant)}</b>${t(" par mois. ", " per month. ")}<button class="link-btn" data-bud-cou-use="1">${t("Utiliser ce montant", "Use this amount")}</button></p></div>` : ""; })()}`;
   }
   return `<section class="vue-bloc vue-coussin"><h3 class="vue-titre">${t("Coussin de sécurité", "Safety cushion")}</h3><div class="vue-corps">${corps}
     <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-ret="${esc(p.id)}">${t("− Retirer une somme", "− Withdraw an amount")}</button><button class="link-btn" data-bud-proj-fix="${esc(p.id)}">${t("Corriger le montant", "Correct the amount")}</button></div>
@@ -1881,6 +1911,8 @@ export function rendreFinance() {
   }));
   const aj = document.getElementById("budProjAjout"); if (aj) aj.addEventListener("click", ouvrirProjet);
   w.querySelectorAll("[data-bud-proj-add]").forEach((b) => b.addEventListener("click", () => ajouterSomme(b.dataset.budProjAdd)));
+  w.querySelectorAll("[data-bud-cou-dm]").forEach((b) => b.addEventListener("click", () => definirDepenseMois()));
+  w.querySelectorAll("[data-bud-cou-use]").forEach((b) => b.addEventListener("click", () => { const r = calculerDepenseVie(), p = coussinProjet(); if (!r || !p) return; p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = C.moisDe(X.todayStr()); p.cible = (p.niveau || 1) * r.montant; sauver(); X.rerender(); }));
   w.querySelectorAll("[data-bud-proj-ret]").forEach((b) => b.addEventListener("click", () => { if (X.ouvrirRetrait) X.ouvrirRetrait(b.dataset.budProjRet); }));
   w.querySelectorAll("[data-bud-proj-fix]").forEach((b) => b.addEventListener("click", () => corrigerSomme(b.dataset.budProjFix)));
   w.querySelectorAll("[data-bud-proj-del]").forEach((b) => b.addEventListener("click", () => {
