@@ -30,7 +30,7 @@ let charge = false;      // le budget a-t-il été reçu au moins une fois ?
 let budgetServeur = false; // le document du serveur est-il arrivé ? (les écritures automatiques attendent, pour ne jamais écraser le serveur avec une copie ancienne du téléphone)
 const WS_CLE = "abba_budget_ws";
 
-function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], comptes: [], virements: [], credits: [], budgetAct: {}, situationRef: null, planDettes: null, situation: {} }; }
+function vide() { return { weekStart: 1, invitations: true, mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], comptes: [], virements: [], credits: [], budgetAct: {}, situationRef: null, planDettes: null, situation: {}, corrections: [], virementsAnciens: [] }; }
 const t = (fr, en) => (X && X.en ? en : fr);
 const D = () => X.data();
 const cur = () => D().settings.currency;
@@ -52,6 +52,7 @@ export function initBudget(ctx) {
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-paie]")) { e.preventDefault(); ouvrirJePaie(); } });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-apport]")) { e.preventDefault(); ouvrirApport(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-entrecaisses]")) { e.preventDefault(); ouvrirEntreCaisses(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-activer]")) { e.preventDefault(); ouvrirActivation(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-retirer]")) { e.preventDefault(); ouvrirRetrait(); } });
@@ -394,6 +395,7 @@ async function etapeBilan(cle, suite) {
   const m = ouvrir(`${entete(t("Regard sur ", "Looking back at ") + esc(nomMois(cle)))}
     <p class="settings-hint">${t("Trois questions, une minute. C'est ici qu'on apprend vraiment à gérer son argent.", "Three questions, one minute. This is where you really learn to manage money.")}</p>
     ${tableauBilan(cle)}
+    ${(() => { const cs = (B.corrections || []).filter((c) => String(c.date).slice(0, 7) === cle); return cs.length ? `<p class="eyebrow">${t("Mes corrections de ce mois", "My corrections this month")}</p>${cs.map((c) => `<div class="ledger-row"><span>${esc(RAISONS()[c.raison] || "")}${c.lecon ? `<small style="display:block;"><b>${t("Je retiens : ", "I take: ")}</b>${esc(c.lecon)}</small>` : ""}</span><span class="num">${c.ecart > 0 ? "+" : c.ecart < 0 ? "−" : ""}${X.fmtNum(Math.abs(c.ecart || 0))}</span></div>`).join("")}` : ""; })()}
     ${q("budQ1", "Qu'est-ce qui a bien marché ?", "What worked well?", b.bien)}
     ${q("budQ2", "Où est-ce que ça a dérapé ?", "Where did it go off track?", b.derapage)}
     ${q("budQ3", "Qu'est-ce que je change le mois prochain ?", "What will I change next month?", b.corriger)}
@@ -711,6 +713,7 @@ function rendreSituation() {
   if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
   if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
 }
+const RAISONS = () => ({ perdu: t("J'ai perdu de l'argent", "I lost money"), depenses: t("J'ai oublié d'enregistrer des dépenses", "I forgot to record expenses"), entrees: t("J'ai oublié d'enregistrer des entrées", "I forgot to record income"), virement: t("Un virement non noté", "An unrecorded transfer"), erreur: t("Erreur de saisie", "Entry mistake"), autre: t("Autre", "Other") });
 async function ouvrirSoldes() {
   await charger(moisDepuisRef());
   const calcules = soldesParCompte();
@@ -750,15 +753,38 @@ async function ouvrirSoldes() {
       ? persoNeuf.reduce((a, c) => a + c.solde - (avantComptes[c.id] || 0), 0)   // avec de l'activité : l'écart ne regarde que le personnel
       : tot - avant;
     const diffs = persoNeuf.filter((c) => avantComptes[c.id] != null && c.solde !== avantComptes[c.id]).map((c) => ({ nom: c.nom, d: c.solde - avantComptes[c.id] }));
-    B.comptes = comptes; B.virements = []; B.situationRef = { date: X.todayStr(), ts: Date.now(), total: tot, ecart: ecart || null };
-    prendreInstantane();
-    sauver();
-    if (!ecart && !diffs.length) { fermer(); return; }
+    // Les virements déjà faits restent visibles dans « Mes virements » (mis de côté, sans effet sur le calcul des soldes) ; cor = la raison de la correction
+    const enregistrer = (cor) => {
+      if ((B.virements || []).length) B.virementsAnciens = (B.virementsAnciens || []).concat(B.virements.map((v) => ({ ...v, deNom: nomCompte(v.de), versNom: nomCompte(v.vers) })));
+      B.comptes = comptes; B.virements = []; B.situationRef = { date: X.todayStr(), ts: Date.now(), total: tot, ecart: ecart || null };
+      if (cor) B.corrections = (B.corrections || []).concat([{ id: "cor_" + Date.now(), date: X.todayStr(), ts: Date.now(), ecart: ecart || 0, diffs, ...cor }]);
+      prendreInstantane();
+      sauver();
+    };
+    if (avant === null || (!ecart && !diffs.length)) { enregistrer(null); fermer(); return; }
     const detail = diffs.length ? `<div>${diffs.map((x) => `<div class="ledger-row"><span>${esc(x.nom)}</span><span class="num">${x.d > 0 ? "+" : "−"}${X.fmtNum(Math.abs(x.d))}</span></div>`).join("")}</div>` : "";
-    ouvrir(`${entete(t("Soldes enregistrés ✓", "Balances saved ✓"))}
-      ${!ecart ? `<p>${t("Le total est juste, mais l'argent n'était pas là où l'application le croyait : un virement non noté ?", "The total is right, but the money was not where the app thought: an unrecorded transfer?")}</p>${detail}<div class="bud-actions"><button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button></div>` : `${detail}<p>${ecart < 0 ? t("Tu as ", "You have ") + "<b>" + money(-ecart) + "</b>" + t(" de moins que ce que l'application attendait.", " less than the app expected.") : t("Tu as ", "You have ") + "<b>" + money(ecart) + "</b>" + t(" de plus que ce que l'application attendait.", " more than the app expected.")}</p>
-      <p class="settings-hint">${ecart < 0 ? t("Une dépense n'a peut-être pas été saisie. Pense à la noter avec « + Mouvement » ou la dictée.", "An expense may not have been recorded. Add it with “+ Movement” or dictation.") : t("Un revenu n'a peut-être pas été saisi. Pense à le noter avec « + Mouvement » ou la dictée.", "An income may not have been recorded. Add it with “+ Movement” or dictation.")}</p>
-      <div class="bud-actions"><button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button></div>`}`);
+    const phrase = !ecart ? t("Le total est juste, mais l'argent n'était pas là où l'application le croyait.", "The total is right, but the money was not where the app thought.")
+      : ecart < 0 ? t("Tu as ", "You have ") + "<b>" + money(-ecart) + "</b>" + t(" de moins que ce que l'application attendait.", " less than the app expected.")
+      : t("Tu as ", "You have ") + "<b>" + money(ecart) + "</b>" + t(" de plus que ce que l'application attendait.", " more than the app expected.");
+    const choix = ecart < 0 ? ["perdu", "depenses", "erreur", "autre"] : ecart > 0 ? ["entrees", "erreur", "autre"] : ["virement", "erreur", "autre"];
+    const m2 = ouvrir(`${entete(t("Pourquoi cette correction ?", "Why this correction?"))}
+      ${detail}<p>${phrase}</p>
+      <p class="settings-hint">${t("L'application est là pour t'aider à voir clair dans ton argent. Dis ce qui s'est passé : ça reste noté dans « Mouvements › Mes corrections de soldes ».", "The app is here to help you see clearly with your money. Say what happened: it stays recorded in “Movements › My balance corrections”.")}</p>
+      <label class="field"><span>${t("Qu'est-ce qui s'est passé ?", "What happened?")}</span><select id="coRaison"><option value="">${t("Choisis…", "Choose…")}</option>${choix.map((k) => `<option value="${k}">${RAISONS()[k]}</option>`).join("")}</select></label>
+      <label class="field"><span>${t("Précise en une phrase (obligatoire si « Autre »)", "Explain in one sentence (required for “Other”)")}</span><input id="coDetail" class="text-input" maxlength="140"></label>
+      <label class="field"><span>${t("Qu'est-ce que je retiens ? (facultatif)", "What do I take from this? (optional)")}</span><input id="coLecon" class="text-input" maxlength="140"></label>
+      <div class="bud-actions"><button class="btn-primary" id="coOk">${t("Enregistrer la correction", "Save the correction")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>
+      <p class="auth-error" id="coErr"></p>`);
+    m2.querySelector("#coOk").addEventListener("click", () => {
+      const raison = m2.querySelector("#coRaison").value, dt = m2.querySelector("#coDetail").value.trim(), lecon = m2.querySelector("#coLecon").value.trim(), err = m2.querySelector("#coErr");
+      if (!raison) { err.textContent = t("Choisis ce qui s'est passé.", "Choose what happened."); return; }
+      if (raison === "autre" && !dt) { err.textContent = t("Écris en une phrase ce qui s'est passé.", "Write in one sentence what happened."); return; }
+      enregistrer({ raison, detail: dt, lecon });
+      ouvrir(`${entete(t("Soldes enregistrés ✓", "Balances saved ✓"))}
+        <p>${t("Ta correction est notée dans « Mouvements › Mes corrections de soldes ».", "Your correction is recorded in “Movements › My balance corrections”.")}</p>
+        ${ecart ? `<p class="settings-hint">${ecart < 0 ? t("Si une dépense n'avait pas été saisie, note-la avec « + Mouvement » ou la dictée.", "If an expense was not recorded, add it with “+ Movement” or dictation.") : t("Si un revenu n'avait pas été saisi, note-le avec « + Mouvement » ou la dictée.", "If an income was not recorded, add it with “+ Movement” or dictation.")}</p>` : ""}
+        <div class="bud-actions"><button class="btn-primary" data-bud-x>${t("Fermer", "Close")}</button></div>`);
+    });
   });
 }
 
@@ -853,6 +879,7 @@ function ouvrirVirement() {
    Les deux mouvements portent le même champ « paie » : supprimer l'un supprime l'autre (voir deleteTx dans app.js).
    ============================================================ */
 export const CAT_PAIE = "Je me paie";
+export const CAT_APPORT_PERSO = "Apport à mon activité", CAT_APPORT_ACT = "Apport du propriétaire";   // paire liée (champ « paie ») : sortie de mon argent + entrée dans la caisse, jamais un gain ni une dépense de vie courante
 const peutMePayer = () => B.comptes.some((c) => c.type === "activite" && !c.archive) && B.comptes.some((c) => c.type !== "activite");
 function ouvrirJePaie() {
   if (!peutMePayer()) return;
@@ -882,6 +909,39 @@ function ouvrirJePaie() {
 }
 
 /* ============================================================
+   APPORT DANS MON ACTIVITÉ (étape O2 du chantier Finance)
+   Mettre de l'argent personnel dans la caisse d'une activité. Deux mouvements liés (champ « paie », comme « Je me paie » : supprimer l'un supprime
+   l'autre) : une sortie de l'argent personnel (« Apport à mon activité », hors vie courante) et une entrée dans la caisse (« Apport du propriétaire »,
+   hors bénéfice). Ce n'est ni un revenu ni une dépense ordinaire : ça ne touche ni le bénéfice, ni la dîme, ni le voyant de la semaine.
+   ============================================================ */
+function ouvrirApport() {
+  if (!peutMePayer()) return;
+  const act = B.comptes.filter((c) => c.type === "activite" && !c.archive), pers = B.comptes.filter((c) => c.type !== "activite"), sol = soldesParCompte();
+  const opts = (l, lib) => l.map((c) => `<option value="${esc(c.id)}">${esc(lib(c))}</option>`).join("");
+  const m = ouvrir(`${entete(t("Mettre de l'argent dans mon activité", "Put money into my business"))}
+    <p class="settings-hint">${t("Tu mets de ton argent personnel dans la caisse de l'activité. Ce n'est pas un gain pour l'activité : ça n'entre pas dans son bénéfice. Ton argent disponible baisse du même montant.", "You put your own money into the business till. It is not a gain for the business: it does not enter its profit. Your available money goes down by the same amount.")}</p>
+    <label class="field"><span>${t("Pris sur (ton argent)", "Taken from (your money)")}</span><select id="apDe">${opts(pers, (c) => c.nom)}</select></label>
+    <label class="field"><span>${t("Mis dans (la caisse de l'activité)", "Put into (the business till)")}</span><select id="apVers">${opts(act, (c) => libCaisse(c))}</select></label>
+    <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="apMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="apDate" type="date" value="${X.todayStr()}"></label>
+    <p class="settings-hint" id="apInfo"></p><p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="apOk">${t("Mettre dans l'activité", "Put into the business")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  const info = () => { const id = m.querySelector("#apDe").value, mt = Math.round(num(m.querySelector("#apMt").value)), v = sol[id] || 0; m.querySelector("#apInfo").textContent = t("Dans ", "In ") + nomCompte(id) + " : " + money(v) + (mt > v ? t(" — tu mets plus que ce que l'application voit à cet endroit.", " — you are putting in more than the app sees in this place.") : ""); };
+  m.querySelector("#apDe").addEventListener("change", info); m.querySelector("#apMt").addEventListener("input", info); info();
+  m.querySelector("#apOk").addEventListener("click", async () => {
+    const de = m.querySelector("#apDe").value, vers = m.querySelector("#apVers").value, mt = Math.round(num(m.querySelector("#apMt").value)), date = m.querySelector("#apDate").value || X.todayStr();
+    if (!mt) { m.querySelector("#budErr").textContent = t("Écris le montant.", "Write the amount."); return; }
+    const ts = Date.now(), gid = "apport_" + ts + "_" + Math.random().toString(36).slice(2, 5), alea = () => Math.random().toString(36).slice(2, 7);
+    const cv = B.comptes.find((c) => c.id === vers);
+    const sortie = { id: "tx_" + ts + "_" + alea(), type: "depense", category: CAT_APPORT_PERSO, date, note: t("Apport → ", "Put into → ") + libCaisse(cv), amount: mt, compte: de, paie: gid };
+    const entree = { id: "tx_" + (ts + 1) + "_" + alea(), type: "revenu", category: CAT_APPORT_ACT, date, note: t("Apport (depuis ", "Put in (from ") + nomCompte(de) + ")", amount: mt, compte: vers, paie: gid };
+    m.querySelector("#apOk").disabled = true;
+    await X.ajouterMouvement(sortie); await X.ajouterMouvement(entree);
+    fermer();
+  });
+}
+
+/* ============================================================
    BASE DE LA DÎME AVEC UNE ACTIVITÉ (étape J4 du chantier Finance, voir CHANTIER-FINANCE.md)
    B.activite = { dimeSur: "verse" | "benefice" } (défaut « verse », champ facultatif).
    « verse » : base = revenus personnels, « Je me paie » compris (comportement de tout le reste de l'app).
@@ -895,7 +955,7 @@ export function dimeBaseDuMois(txs) {
   if (!aEndroitActivite() || dimeSur() !== "benefice") return tot;
   const paie = rev.filter((x) => x.category === CAT_PAIE).reduce((a, x) => a + x.amount, 0);
   const act = txs.filter(estActivite);
-  const benef = act.filter((x) => x.type === "revenu").reduce((a, x) => a + x.amount, 0) - act.filter((x) => x.type === "depense" && x.category !== CAT_PAIE).reduce((a, x) => a + x.amount, 0);
+  const benef = act.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT).reduce((a, x) => a + x.amount, 0) - act.filter((x) => x.type === "depense" && x.category !== CAT_PAIE).reduce((a, x) => a + x.amount, 0);
   return tot - paie + Math.max(0, benef);
 }
 const dimeBaseMois = (cle) => dimeBaseDuMois(D().transactions.filter((x) => x.date.slice(0, 7) === cle));
@@ -988,7 +1048,7 @@ function habillerEspace() {
   band.innerHTML = `<p class="fb-titre">${t("Mon activité", "My business")} · ${esc(sel ? sel.nom : (acts.length > 1 ? t("Toutes mes activités", "All my businesses") : (acts[0] ? acts[0].nom : "")))}</p>
     <p class="fb-aide">${t("Tu es dans l'argent de ton activité, à part de ton argent personnel.", "You are in your business money, apart from your personal money.")}</p>
     ${acts.length > 1 ? `<div class="act-pastilles" role="group" aria-label="${t("Choisir une activité", "Choose a business")}">${acts.map((x) => `<button type="button" class="act-pastille${actSel === x.id ? " actif" : ""}" data-act-sel="${esc(x.id)}">${esc(x.nom)}</button>`).join("")}<button type="button" class="act-pastille${actSel === "tout" ? " actif" : ""}" data-act-sel="tout">${t("Tout", "All")}</button></div>` : ""}
-    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activer aria-label="${t("Ajouter une activité", "Add a business")}">+ ${t("Activité", "Business")}</button><button type="button" class="act-lien" data-bud-retirer aria-label="${t("Retirer une activité", "Remove a business")}">− ${t("Activité", "Business")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button>` : ""}</div>`;
+    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activer aria-label="${t("Ajouter une activité", "Add a business")}">+ ${t("Activité", "Business")}</button><button type="button" class="act-lien" data-bud-retirer aria-label="${t("Retirer une activité", "Remove a business")}">− ${t("Activité", "Business")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button><button type="button" class="act-lien" data-bud-apport>${t("Mon apport", "My input")}</button>` : ""}</div>`;
 }
 let moisAct = null, moisActCharge = "";
 function rendreActivite() {
@@ -1000,11 +1060,11 @@ function rendreActivite() {
   if (moisActCharge !== cle) { moisActCharge = cle; charger([cle]).then(() => rendreActivite()); }
   const tx = D().transactions.filter((x) => txEspace(x) && x.date.slice(0, 7) === cle).sort((a, b) => b.date.localeCompare(a.date) || (b.id > a.id ? 1 : -1));
   const somme = (f) => tx.filter(f).reduce((a, x) => a + x.amount, 0);
-  const entrees = somme((x) => x.type === "revenu"), sorties = somme((x) => x.type === "depense" && x.category !== CAT_PAIE), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
+  const entrees = somme((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT), apports = somme((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT), sorties = somme((x) => x.type === "depense" && x.category !== CAT_PAIE), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
   const benef = entrees - sorties, sol = soldesParCompte(), cais = caissesEspace();
   const act1 = activiteSel(), mod = act1 ? modeleDe(act1) : "tout", ids1 = act1 ? caissesDe(act1) : [];
   // Mobile Money : dépôts, retraits et recharges = déplacements entre les deux caisses du mois (jamais des gains)
-  const vm = mod === "momo" ? (B.virements || []).filter((v) => v.nature && ids1.includes(v.de) && ids1.includes(v.vers) && String(v.date).slice(0, 7) === cle).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0)) : [];
+  const vm = mod === "momo" ? [...(B.virements || []), ...(B.virementsAnciens || [])].filter((v) => v.nature && ids1.includes(v.de) && ids1.includes(v.vers) && String(v.date).slice(0, 7) === cle).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0)) : [];
   const sumNat = (nat) => vm.filter((v) => v.nature === nat).reduce((a, v) => a + v.montant, 0);
   const libEntrees = mod === "momo" ? t("Commissions et autres gains", "Commissions and other gains") : mod === "service" ? t("Encaissé des clients", "Received from clients") : t("Entrées", "Money in");
   const phraseModele = mod === "commerce" ? t("Bénéfice = ce que tu as encaissé − ce que tu as dépensé ce mois-ci. Du stock acheté mais pas encore vendu fait baisser le bénéfice du mois ; il le fera remonter quand tu le vendras. ", "Profit = what you collected − what you spent this month. Stock bought but not yet sold lowers this month's profit; it will raise it when you sell it. ")
@@ -1022,6 +1082,7 @@ function rendreActivite() {
     <div class="ledger-row"><span>${libEntrees}</span><span class="num">${X.fmtNum(entrees)}</span></div>
     <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
     <div class="ledger-row"><span>${t("Ce que je me suis payé", "What I paid myself")}</span><span class="num">${X.fmtNum(paye)}</span></div>
+    ${apports ? `<div class="ledger-row"><span>${t("Mon argent mis dans l'activité (pas un gain)", "My money put into the business (not a gain)")}</span><span class="num">${X.fmtNum(apports)}</span></div>` : ""}
     ${tc.clients ? `<div class="ledger-row"><span>${t("Clients à encaisser", "Clients to collect from")}</span><span class="num">${X.fmtNum(tc.clients)}</span></div>` : ""}
     ${tc.fournisseurs ? `<div class="ledger-row"><span>${t("À payer aux fournisseurs", "To pay suppliers")}</span><span class="num">${X.fmtNum(tc.fournisseurs)}</span></div>` : ""}
     ${dimeSur() === "benefice" && !activiteSel() ? `<div class="ledger-row"><span>${t("Dîme sur ce bénéfice", "Tithe on this profit")}</span><span class="num">${X.fmtNum(Math.round(Math.max(0, benef) * (D().settings.tithe || 0) / 100))}</span></div>` : ""}
@@ -1041,7 +1102,7 @@ function rendreActivite() {
   const subAcc = (id, titre, hint, corps) => `<details class="card acc" id="${id}"><summary><span class="acc-title">${titre}</span><span class="acc-hint">${hint}</span></summary><div class="acc-body">${corps}</div></details>`;
   const ouvertsAct = ["actMouvListe", "actMouvVir"].filter((k) => { const e = document.getElementById(k); return e && e.open; });
   wm.innerHTML = bloc(t("Mouvements de l'activité", "Business movements"), subAcc("actMouvListe", nomMois(cle), tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement")), tx.length ? tx.map(ligne).join("") : `<p class="settings-hint">${t("Rien noté ce mois-ci pour l'activité.", "Nothing recorded this month for the business.")}</p>`)
-    + (vm.length ? subAcc("actMouvVir", t("Dépôts, retraits et recharges", "Deposits, withdrawals and top-ups"), String(vm.length), vm.map((v) => `<div class="ledger-row"><span>${jourCourt(v.date)} · ${esc(NATURES()[v.nature] || "")}<small style="display:block;opacity:.7;">${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))}</small></span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")) : ""));
+    + (vm.length ? subAcc("actMouvVir", t("Dépôts, retraits et recharges", "Deposits, withdrawals and top-ups"), String(vm.length), vm.map((v) => `<div class="ledger-row"><span>${jourCourt(v.date)} · ${esc(NATURES()[v.nature] || "")}<small style="display:block;opacity:.7;">${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))}</small></span><span class="num">${X.fmtNum(v.montant)}${(B.virements || []).some((x) => x.id === v.id) ? ` <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button>` : ""}</span></div>`).join("")) : ""));
   ouvertsAct.forEach((k) => { const e = document.getElementById(k); if (e) e.open = true; });
   const sv = document.getElementById("finActVueSum"), sc = document.getElementById("finActCaisseSum"), sm = document.getElementById("finActMouvSum");
   if (sv) sv.textContent = t("Bénéfice : ", "Profit: ") + X.fmtNum(benef);
@@ -1194,7 +1255,7 @@ function supprimerCredit(id) {
    ============================================================ */
 export function beneficeActivite(a, cle, txs) {
   const ids = caissesDe(a), l = (txs || []).filter((x) => x.date && x.date.slice(0, 7) === cle && ids.includes(compteDe(x)));
-  const entrees = l.filter((x) => x.type === "revenu").reduce((s, x) => s + x.amount, 0), sorties = l.filter((x) => x.type === "depense" && x.category !== CAT_PAIE).reduce((s, x) => s + x.amount, 0);
+  const entrees = l.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT).reduce((s, x) => s + x.amount, 0), sorties = l.filter((x) => x.type === "depense" && x.category !== CAT_PAIE).reduce((s, x) => s + x.amount, 0);
   return { entrees, sorties, benef: entrees - sorties };
 }
 export function suiviCharges(a, cle, txs) {
@@ -1554,7 +1615,7 @@ function carteCoussin() {
       ${(() => { const sg = suggestionReelle(p); return sg ? `<div class="plan-bande plan-attention"><p>${t("Tes dépenses réelles des ", "Your real spending of the last ")}${sg.n}${t(" derniers mois : ", " months: ")}<b>${money(sg.montant)}</b>${t(" par mois. ", " per month. ")}<button class="link-btn" data-bud-cou-use="1">${t("Utiliser ce montant", "Use this amount")}</button></p></div>` : ""; })()}`;
   }
   return `<section class="vue-bloc vue-coussin"><h3 class="vue-titre">${t("Coussin de sécurité", "Safety cushion")}</h3><div class="vue-corps">${corps}
-    <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-ret="${esc(p.id)}">${t("− Retirer une somme", "− Withdraw an amount")}</button><button class="link-btn" data-bud-proj-fix="${esc(p.id)}">${t("Corriger le montant", "Correct the amount")}</button></div>
+    <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-ret="${esc(p.id)}">${t("− Retirer une somme", "− Withdraw an amount")}</button></div>
     <p class="settings-hint" style="margin-top:8px;">${t("Un coussin t'évite de t'endetter quand ton revenu baisse ou qu'un imprévu arrive.", "A cushion keeps you out of debt when your income drops or the unexpected happens.")}</p></div></section>`;
 }
 
@@ -1844,7 +1905,7 @@ function carteProjets() {
     return `<div class="bud-projet"><div class="ledger-row bud-projet-tete"><span><b>${esc(p.nom)}</b>${p.date ? " · " + t("pour", "by") + " " + esc(nomMois(p.date.slice(0, 7))) : ""}</span><span class="num">${X.fmtNum(p.deja || 0)}${cible ? " / " + X.fmtNum(cible) : ""}</span></div>
       <div class="budget-bar-track"><span class="budget-bar-fill" style="width:${pct}%;background:var(--sage);"></span></div>
       ${info ? `<p class="settings-hint">${info}</p>` : ""}
-      <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-ret="${esc(p.id)}">${t("− Retirer une somme", "− Withdraw an amount")}</button><button class="link-btn" data-bud-proj-fix="${esc(p.id)}">${t("Corriger le montant", "Correct the amount")}</button><button class="link-btn" data-bud-proj-del="${esc(p.id)}">${t("Supprimer", "Delete")}</button></div></div>`;
+      <div class="bud-liens"><button class="link-btn" data-bud-proj-add="${esc(p.id)}">${t("+ Ajouter une somme", "+ Add an amount")}</button><button class="link-btn" data-bud-proj-ret="${esc(p.id)}">${t("− Retirer une somme", "− Withdraw an amount")}</button><button class="link-btn" data-bud-proj-del="${esc(p.id)}">${t("Supprimer", "Delete")}</button></div></div>`;
   }).join("");
   return `${carteCoussin()}<section class="vue-bloc vue-projets"><h3 class="vue-titre">${t("Mes autres projets", "My other projects")}</h3><div class="vue-corps">
     <p class="settings-hint" style="margin-top:0;">${t("Rentrée scolaire, fêtes, tontine, cérémonie, moto… Ce qu'on prévoit à l'avance ne fait plus exploser le budget. Ces projets durent plusieurs mois : ils ne dépendent pas du mois affiché.", "School fees, holidays, savings circle, ceremony, motorbike… What you plan ahead no longer blows up the budget. These projects last several months: they do not depend on the month shown.")}</p>${lignes || `<p class="empty-hint">${t("Aucun projet pour l'instant.", "No project yet.")}</p>`}
@@ -1892,14 +1953,20 @@ function rendreMouvSpeciaux() {
   const cle = X.viewKey(), mois = txPerso().filter((x) => String(x.date).slice(0, 7) === cle);
   const nbm = (n, fr1, frn, en1, enn) => n + " " + (n > 1 ? t(frn, enn) : t(fr1, en1));
   const sM = document.getElementById("finMouvMoisSum"); if (sM) sM.textContent = nbm(mois.length, "mouvement", "mouvements", "movement", "movements");
-  const virs = (B.virements || []).filter((v) => String(v.date).slice(0, 7) === cle && nomCompte(v.de) && nomCompte(v.vers) && !estActiviteId(v.de) && !estActiviteId(v.vers)).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0));
-  lv.innerHTML = virs.length ? virs.map((v) => `<div class="ledger-row"><span>${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))} · ${jourCourt(v.date)}</span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")
+  const vivants = new Set((B.virements || []).map((v) => v.id));
+  const nomV = (id, memo) => nomCompte(id) || memo || "";
+  const virs = [...(B.virements || []), ...(B.virementsAnciens || [])].filter((v) => String(v.date).slice(0, 7) === cle && nomV(v.de, v.deNom) && nomV(v.vers, v.versNom) && !estActiviteId(v.de) && !estActiviteId(v.vers)).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0));
+  lv.innerHTML = virs.length ? virs.map((v) => `<div class="ledger-row"><span>${esc(nomV(v.de, v.deNom))} → ${esc(nomV(v.vers, v.versNom))} · ${jourCourt(v.date)}</span><span class="num">${X.fmtNum(v.montant)}${vivants.has(v.id) ? ` <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button>` : ""}</span></div>`).join("")
     : `<p class="settings-hint">${t("Aucun virement ce mois-ci. Pour déplacer de l'argent d'un endroit à l'autre : Ma situation › Déplacer de l'argent.", "No transfer this month. To move money between places: My situation › Move money.")}</p>`;
   const sV = document.getElementById("finMouvVirSum"); if (sV) sV.textContent = nbm(virs.length, "virement", "virements", "transfer", "transfers");
   const ep = mois.filter((x) => (x.type === "depense" && x.category === "Épargne") || (x.type === "revenu" && x.category === "Retrait d'épargne")).sort((x, y) => String(y.date).localeCompare(String(x.date)));
   const ajouts = ep.filter((x) => x.type === "depense").reduce((a, x) => a + x.amount, 0), retraits = ep.filter((x) => x.type === "revenu").reduce((a, x) => a + x.amount, 0);
   le.innerHTML = ep.length ? ep.map((x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${x.type === "depense" ? t("Ajout", "Added") : t("Retrait", "Withdrawn")}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.type === "depense" ? "+" : "−"}${X.fmtNum(x.amount)}</span></div>`).join("")
     : `<p class="settings-hint">${t("Aucun ajout ni retrait d'épargne ce mois-ci.", "No savings added or withdrawn this month.")}</p>`;
+  const lc = document.getElementById("finMouvCorrList"), cors = (B.corrections || []).slice().sort((x, y) => (y.ts || 0) - (x.ts || 0));
+  if (lc) lc.innerHTML = cors.length ? cors.map((c) => `<div class="ledger-row"><span>${jourCourt(c.date)} · ${esc(RAISONS()[c.raison] || c.raison || "")}${c.detail ? `<small style="display:block;opacity:.7;">${esc(c.detail)}</small>` : ""}${c.lecon ? `<small style="display:block;"><b>${t("Je retiens : ", "I take: ")}</b>${esc(c.lecon)}</small>` : ""}</span><span class="num"${c.ecart < 0 ? ' style="color:var(--brick);"' : ""}>${c.ecart > 0 ? "+" : c.ecart < 0 ? "−" : ""}${X.fmtNum(Math.abs(c.ecart || 0))}</span></div>`).join("")
+    : `<p class="settings-hint">${t("Aucune correction pour l'instant. Quand tu corriges tes soldes, tu dis pourquoi, et ça reste noté ici pour t'aider à apprendre.", "No correction yet. When you correct your balances you say why, and it stays recorded here to help you learn.")}</p>`;
+  const sC = document.getElementById("finMouvCorrSum"); if (sC) sC.textContent = nbm(cors.length, "correction", "corrections", "correction", "corrections");
   const sE = document.getElementById("finMouvEpargneSum"); if (sE) sE.textContent = ep.length ? t("Ajouts ", "Added ") + X.fmtNum(ajouts) + (retraits ? " · " + t("retraits ", "withdrawn ") + X.fmtNum(retraits) : "") : t("Aucun ce mois-ci", "None this month");
 }
 export function rendreFinance() {
@@ -1933,7 +2000,6 @@ export function rendreFinance() {
   w.querySelectorAll("[data-bud-cou-dm]").forEach((b) => b.addEventListener("click", () => definirDepenseMois()));
   w.querySelectorAll("[data-bud-cou-use]").forEach((b) => b.addEventListener("click", () => { const r = calculerDepenseVie(), p = coussinProjet(); if (!r || !p) return; p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = C.moisDe(X.todayStr()); p.cible = (p.niveau || 1) * r.montant; sauver(); X.rerender(); }));
   w.querySelectorAll("[data-bud-proj-ret]").forEach((b) => b.addEventListener("click", () => { if (X.ouvrirRetrait) X.ouvrirRetrait(b.dataset.budProjRet); }));
-  w.querySelectorAll("[data-bud-proj-fix]").forEach((b) => b.addEventListener("click", () => corrigerSomme(b.dataset.budProjFix)));
   w.querySelectorAll("[data-bud-proj-del]").forEach((b) => b.addEventListener("click", () => {
     const p = B.projets.find((x) => x.id === b.dataset.budProjDel); if (!p) return;
     if (!confirm(t("Supprimer le projet « " + p.nom + " » ?", "Delete the project “" + p.nom + "”?"))) return;
@@ -1983,14 +2049,6 @@ function ouvrirProjet() {
     B.projets.push({ id: "pj_" + Date.now(), nom, cible: Math.round(cible), date: date || "", deja: Math.round(num(m.querySelector("#pjDeja").value)) });
     sauver(); fermer();
   });
-}
-function corrigerSomme(id) {   // M3 : fixe directement la somme mise de côté, sans mouvement (utile pour effacer des données d'essai)
-  const p = B.projets.find((x) => x.id === id); if (!p) return;
-  const m = ouvrir(`${entete(esc(p.nom))}
-    <label class="field"><span>${t("Somme réellement mise de côté pour ce projet", "Amount really set aside for this project")} (${esc(cur())})</span><input id="pjFix" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(String(p.deja || 0))}"></label>
-    <p class="settings-hint">${t("Ça corrige seulement ce chiffre, sans écrire de mouvement. Pour un vrai retrait d'argent, utilise « Retirer une somme ».", "This only corrects the figure, without recording an entry. For a real withdrawal use “Withdraw an amount”.")}</p>
-    <div class="bud-actions"><button class="btn-primary" id="pjFixOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
-  m.querySelector("#pjFixOk").addEventListener("click", () => { const v = Math.max(0, Math.round(Number(m.querySelector("#pjFix").value) || 0)); p.deja = v; sauver(); fermer(); X.rerender(); });
 }
 function ajouterSomme(id) {
   const p = B.projets.find((x) => x.id === id); if (!p) return;
