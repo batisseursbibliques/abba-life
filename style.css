@@ -918,8 +918,13 @@ body.notes-ouvert{overflow:hidden;}
 .note-conf{margin-left:auto;font-size:14px;}
 @media (min-width:641px){#noteBtn{bottom:24px;}#noteSheet{bottom:86px;}}
 [data-theme="dark"] .note-carte,[data-theme="dark"] .note-filtre{background:var(--card,#241f19);}
+/* ---------- Boutons flottants (✏️ notes + bulle guide) : transparents au repos (sans flou), pleins au toucher, cachés quand une fenêtre est ouverte ---------- */
+#noteBtn,#abba-guide-btn{opacity:.45;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:0 1px 4px rgba(0,0,0,.2)!important;transition:opacity .5s ease .8s,transform .2s ease,bottom .2s ease!important;}
 #noteBtn{background:var(--gold)!important;}
-#noteBtn.on{background:var(--navy)!important;}
+#noteBtn.on{background:var(--navy)!important;opacity:.85;}
+#abba-guide-btn{background:var(--hab-fonce,#14246b)!important;border-width:1px!important;}
+#noteBtn:active,#abba-guide-btn:active,#noteBtn:focus-visible,#abba-guide-btn:focus-visible{opacity:1;transition:opacity .08s ease!important;}
+html.fenetre-ouverte #noteBtn,html.fenetre-ouverte #abba-guide-btn{opacity:0!important;pointer-events:none!important;transform:scale(.85);transition:opacity .15s ease,transform .15s ease!important;}
 /* ===== 📝 devant un verset + fenêtre de la note ===== */
 #bibLire .bib-note{border:0;background:transparent;padding:0 3px 0 0;margin:0 2px 0 0;font-size:.8em;line-height:1;cursor:pointer;vertical-align:baseline;opacity:.9;}
 #noteVerset{position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:12px calc(12px + env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px));}
