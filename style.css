@@ -1445,3 +1445,7 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .bud-choix .btn-secondary{text-align:left;padding:12px 14px;font-size:16px;}
 .bud-choix .btn-secondary.on{background:var(--navy);color:#fff;border-color:var(--navy);}
 #chZone .bud-check{display:block;margin:6px 0;}
+
+/* Mouvements : sous-accordéons (tous fermés à l'ouverture) */
+.fin-sec #finSecMouv details.card.acc{margin:8px 0 !important;}
+.fin-sec #finSecMouv .tx-list-wrap{margin:0;}
