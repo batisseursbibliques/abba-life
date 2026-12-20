@@ -703,13 +703,10 @@ function rendreSituation() {
   chargerSituation();
   const col = dispo < 0 ? "var(--brick)" : "var(--ink)", sol = soldesParCompte();
   const lignes = B.comptes.filter((c) => c.type !== "activite").map((c) => { const v = sol[c.id] || 0; return `<div class="ledger-row"><span>${esc(c.nom)}</span><span class="num"${v < 0 ? ' style="color:var(--brick);"' : ""}>${X.fmtNum(v)}</span></div>`; }).join("");
-  const virs = (B.virements || []).filter((v) => apresRef(v.date, v.ts) && nomCompte(v.de) && nomCompte(v.vers) && !estActiviteId(v.de) && !estActiviteId(v.vers)).slice(-3).reverse();
-  const listeVir = virs.length ? `<p class="eyebrow" style="margin-top:12px;">${t("Mes derniers virements", "My latest transfers")}</p>${virs.map((v) => `<div class="ledger-row"><span>${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))} · ${jourCourt(v.date)}</span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")}` : "";
   wrap.innerHTML = `<section class="vue-bloc vue-dispo"><h3 class="vue-titre">${t("Mon argent disponible", "My available money")}</h3><div class="vue-corps">
     <p class="bud-dispo" style="color:${col};">${money(dispo)}</p>
     <p class="eyebrow" style="margin-top:10px;">${t("Où est mon argent", "Where my money is")}</p>${lignes}
     <p class="settings-hint" style="margin:8px 0 0;">${t("Chaque dépense et chaque entrée met à jour l'endroit que tu choisis dans « + Mouvement » ou la dictée. Rien à retaper.", "Every expense and income updates the place you choose in “+ Movement” or dictation. Nothing to retype.")}</p>
-    ${listeVir}
     <div class="bud-liens" style="margin-top:12px;">${B.comptes.filter((c) => c.type !== "activite").length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
   if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
   if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
@@ -832,7 +829,7 @@ function ouvrirVirement() {
   const opts = (sel) => pers.map((c) => `<option value="${esc(c.id)}"${c.id === sel ? " selected" : ""}>${esc(c.nom)}</option>`).join("");
   const sol = soldesParCompte();
   const m = ouvrir(`${entete(t("Déplacer de l'argent", "Move money"))}
-    <p class="settings-hint">${t("Pour un retrait, un dépôt ou un transfert Mobile Money : ton total ne change pas, seul l'endroit change.", "For a withdrawal, a deposit or a Mobile Money transfer: your total does not change, only the place does.")}</p>
+    <p class="settings-hint">${t("Pour un retrait, un dépôt ou un transfert Mobile Money : ton total ne change pas, seul l'endroit change.", "For a withdrawal, a deposit or a Mobile Money transfer: your total does not change, only the place does.")} ${t("Tu le retrouveras dans « Mouvements ».", "You will find it in “Movements”.")}</p>
     <label class="field"><span>${t("Depuis", "From")}</span><select id="virDe">${opts(pers[1].id)}</select></label>
     <label class="field"><span>${t("Vers", "To")}</span><select id="virVers">${opts(pers[0].id)}</select></label>
     <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="virMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
@@ -1041,8 +1038,11 @@ function rendreActivite() {
     <div class="ledger-row"><span><b>${t("Total", "Total")}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>
     <p class="settings-hint" style="margin:8px 0 0;">${t("C'est ce que contient la caisse en ce moment, pas seulement ce mois-ci.", "This is what the till holds right now, not only this month.")}</p>
     ${mod === "momo" ? `<div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-bud-entrecaisses>${t("Dépôt, retrait, recharge", "Deposit, withdrawal, top-up")}</button></div>` : ""}`);
-  wm.innerHTML = bloc(t("Mouvements de l'activité", "Business movements"), `<p class="eyebrow">${nomMois(cle)}</p>${tx.length ? tx.map(ligne).join("") : `<p class="settings-hint">${t("Rien noté ce mois-ci pour l'activité.", "Nothing recorded this month for the business.")}</p>`}
-    ${vm.length ? `<p class="eyebrow" style="margin-top:12px;">${t("Dépôts, retraits et recharges", "Deposits, withdrawals and top-ups")}</p>${vm.map((v) => `<div class="ledger-row"><span>${jourCourt(v.date)} · ${esc(NATURES()[v.nature] || "")}<small style="display:block;opacity:.7;">${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))}</small></span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")}` : ""}`);
+  const subAcc = (id, titre, hint, corps) => `<details class="card acc" id="${id}"><summary><span class="acc-title">${titre}</span><span class="acc-hint">${hint}</span></summary><div class="acc-body">${corps}</div></details>`;
+  const ouvertsAct = ["actMouvListe", "actMouvVir"].filter((k) => { const e = document.getElementById(k); return e && e.open; });
+  wm.innerHTML = bloc(t("Mouvements de l'activité", "Business movements"), subAcc("actMouvListe", nomMois(cle), tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement")), tx.length ? tx.map(ligne).join("") : `<p class="settings-hint">${t("Rien noté ce mois-ci pour l'activité.", "Nothing recorded this month for the business.")}</p>`)
+    + (vm.length ? subAcc("actMouvVir", t("Dépôts, retraits et recharges", "Deposits, withdrawals and top-ups"), String(vm.length), vm.map((v) => `<div class="ledger-row"><span>${jourCourt(v.date)} · ${esc(NATURES()[v.nature] || "")}<small style="display:block;opacity:.7;">${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))}</small></span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")) : ""));
+  ouvertsAct.forEach((k) => { const e = document.getElementById(k); if (e) e.open = true; });
   const sv = document.getElementById("finActVueSum"), sc = document.getElementById("finActCaisseSum"), sm = document.getElementById("finActMouvSum");
   if (sv) sv.textContent = t("Bénéfice : ", "Profit: ") + X.fmtNum(benef);
   if (sc) sc.textContent = X.fmtNum(caisse);
@@ -1884,6 +1884,24 @@ function carteReglages() {
     ${choix("verse", t("Sur ce que je me verse", "On what I pay myself"), t("Ta dîme se calcule sur tes revenus personnels, y compris ce que tu te paies avec « Je me paie ». Le bénéfice de l'activité n'est pas compté en plus.", "Your tithe is calculated on your personal income, including what you pay yourself with “Pay myself”. The business profit is not counted on top."))}
     ${choix("benefice", t("Sur le bénéfice de mon activité", "On my business profit"), t("Ta dîme se calcule sur tes autres revenus personnels, plus le bénéfice du mois de ton activité (jamais en dessous de zéro). Ce que tu te paies n'est alors pas compté une deuxième fois.", "Your tithe is calculated on your other personal income, plus the month's business profit (never below zero). What you pay yourself is then not counted twice."))}</div>` : ""}</div></details>`;
 }
+
+/* « Mouvements » : c'est le seul endroit où des listes peuvent s'allonger, chacune dans son accordéon (fermé à l'ouverture) :
+   mouvements du mois (app.js), mes virements, ajouts et retraits d'épargne. */
+function rendreMouvSpeciaux() {
+  const lv = document.getElementById("finMouvVirList"), le = document.getElementById("finMouvEpargneList"); if (!lv || !le || !X) return;
+  const cle = X.viewKey(), mois = txPerso().filter((x) => String(x.date).slice(0, 7) === cle);
+  const nbm = (n, fr1, frn, en1, enn) => n + " " + (n > 1 ? t(frn, enn) : t(fr1, en1));
+  const sM = document.getElementById("finMouvMoisSum"); if (sM) sM.textContent = nbm(mois.length, "mouvement", "mouvements", "movement", "movements");
+  const virs = (B.virements || []).filter((v) => String(v.date).slice(0, 7) === cle && nomCompte(v.de) && nomCompte(v.vers) && !estActiviteId(v.de) && !estActiviteId(v.vers)).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0));
+  lv.innerHTML = virs.length ? virs.map((v) => `<div class="ledger-row"><span>${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))} · ${jourCourt(v.date)}</span><span class="num">${X.fmtNum(v.montant)} <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button></span></div>`).join("")
+    : `<p class="settings-hint">${t("Aucun virement ce mois-ci. Pour déplacer de l'argent d'un endroit à l'autre : Ma situation › Déplacer de l'argent.", "No transfer this month. To move money between places: My situation › Move money.")}</p>`;
+  const sV = document.getElementById("finMouvVirSum"); if (sV) sV.textContent = nbm(virs.length, "virement", "virements", "transfer", "transfers");
+  const ep = mois.filter((x) => (x.type === "depense" && x.category === "Épargne") || (x.type === "revenu" && x.category === "Retrait d'épargne")).sort((x, y) => String(y.date).localeCompare(String(x.date)));
+  const ajouts = ep.filter((x) => x.type === "depense").reduce((a, x) => a + x.amount, 0), retraits = ep.filter((x) => x.type === "revenu").reduce((a, x) => a + x.amount, 0);
+  le.innerHTML = ep.length ? ep.map((x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${x.type === "depense" ? t("Ajout", "Added") : t("Retrait", "Withdrawn")}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.type === "depense" ? "+" : "−"}${X.fmtNum(x.amount)}</span></div>`).join("")
+    : `<p class="settings-hint">${t("Aucun ajout ni retrait d'épargne ce mois-ci.", "No savings added or withdrawn this month.")}</p>`;
+  const sE = document.getElementById("finMouvEpargneSum"); if (sE) sE.textContent = ep.length ? t("Ajouts ", "Added ") + X.fmtNum(ajouts) + (retraits ? " · " + t("retraits ", "withdrawn ") + X.fmtNum(retraits) : "") : t("Aucun ce mois-ci", "None this month");
+}
 export function rendreFinance() {
   const wsem = document.getElementById("budSemaineWrap"), wm = document.getElementById("budMoisWrap"), wp = document.getElementById("budProjetsWrap"), wr = document.getElementById("budReglagesWrap");
   if (!wsem || !wm || !wp || !wr || !X || !charge) return;
@@ -1891,6 +1909,7 @@ export function rendreFinance() {
   assurerCoussin();
   wsem.innerHTML = carteSemaine(); wm.innerHTML = carteMois(); wp.innerHTML = carteProjets(); wr.innerHTML = carteReglages() + carteFavoris();
   try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
+  try { rendreMouvSpeciaux(); } catch (err) { console.error("Mouvements :", err); }
   try { rendreActivite(); } catch (err) { console.error("Mon activité :", err); }
   try { rendreValeur(); } catch (err) { console.error("Valeur nette :", err); }
   try { rendreParcours(); } catch (err) { console.error("Où j'en suis :", err); }
@@ -1975,6 +1994,7 @@ function corrigerSomme(id) {   // M3 : fixe directement la somme mise de côté,
 }
 function ajouterSomme(id) {
   const p = B.projets.find((x) => x.id === id); if (!p) return;
+  if (X.ouvrirAjout) { X.ouvrirAjout(id); return; }   // même chemin que + Mouvement › Épargne : mouvement écrit, projet avancé, argent disponible diminué
   const m = ouvrir(`${entete(esc(p.nom))}
     <label class="field"><span>${t("Somme mise de côté pour ce projet", "Amount set aside for this project")} (${esc(cur())})</span><input id="pjPlus" class="text-input" type="number" inputmode="numeric" min="0"></label>
     <div class="bud-actions"><button class="btn-primary" id="pjOk">${t("Ajouter", "Add")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);

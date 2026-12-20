@@ -242,14 +242,25 @@
       </details>
 
       <details class="card acc fin-sec" id="finSecMouv">
-        <summary><span class="acc-title">Mouvements</span><span class="acc-hint">Liste du mois</span></summary>
+        <summary><span class="acc-title">Mouvements</span><span class="acc-hint">Du mois, virements, épargne</span></summary>
         <div class="acc-body">
-          <div class="tx-list-wrap">
-            <p class="eyebrow">Mouvements du mois</p>
-            <div class="tx-list" id="txTableBody"></div>
-            <p class="empty-hint" id="txEmptyHint">Aucun mouvement ce mois-ci. Ajoute ton premier revenu ou dépense.</p>
-          </div>
-
+          <details class="card acc" id="finMouvMois">
+            <summary><span class="acc-title">Mouvements du mois</span><span class="acc-hint" id="finMouvMoisSum"></span></summary>
+            <div class="acc-body">
+              <div class="tx-list-wrap">
+                <div class="tx-list" id="txTableBody"></div>
+                <p class="empty-hint" id="txEmptyHint">Aucun mouvement ce mois-ci. Ajoute ton premier revenu ou dépense.</p>
+              </div>
+            </div>
+          </details>
+          <details class="card acc" id="finMouvVir">
+            <summary><span class="acc-title">Mes virements</span><span class="acc-hint" id="finMouvVirSum"></span></summary>
+            <div class="acc-body"><div id="finMouvVirList"></div></div>
+          </details>
+          <details class="card acc" id="finMouvEpargne">
+            <summary><span class="acc-title">Épargne : ajouts et retraits</span><span class="acc-hint" id="finMouvEpargneSum"></span></summary>
+            <div class="acc-body"><div id="finMouvEpargneList"></div></div>
+          </details>
         </div>
       </details>
 
