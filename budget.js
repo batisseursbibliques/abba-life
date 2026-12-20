@@ -52,7 +52,8 @@ export function initBudget(ctx) {
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-paie]")) { e.preventDefault(); ouvrirJePaie(); } });
-  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-apport]")) { e.preventDefault(); ouvrirApport(); } });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-apport]")) { e.preventDefault(); ouvrirApportChoix(); } });
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-activites]")) { e.preventDefault(); ouvrirActivitesChoix(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-entrecaisses]")) { e.preventDefault(); ouvrirEntreCaisses(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-activer]")) { e.preventDefault(); ouvrirActivation(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-retirer]")) { e.preventDefault(); ouvrirRetrait(); } });
@@ -879,7 +880,9 @@ function ouvrirVirement() {
    Les deux mouvements portent le même champ « paie » : supprimer l'un supprime l'autre (voir deleteTx dans app.js).
    ============================================================ */
 export const CAT_PAIE = "Je me paie";
-export const CAT_APPORT_PERSO = "Apport à mon activité", CAT_APPORT_ACT = "Apport du propriétaire";   // paire liée (champ « paie ») : sortie de mon argent + entrée dans la caisse, jamais un gain ni une dépense de vie courante
+export const CAT_APPORT_PERSO = "Apport à mon activité", CAT_APPORT_ACT = "Apport du propriétaire";
+export const CAT_REPRISE_PERSO = "Reprise de mon apport", CAT_REPRISE_ACT = "Reprise par le propriétaire";   // paire inverse : mon argent de départ qui revient (ni revenu, ni dîme, ni perte de l'activité)
+const HORS_SORTIE = [CAT_PAIE, CAT_REPRISE_ACT];   // paire liée (champ « paie ») : sortie de mon argent + entrée dans la caisse, jamais un gain ni une dépense de vie courante
 const peutMePayer = () => B.comptes.some((c) => c.type === "activite" && !c.archive) && B.comptes.some((c) => c.type !== "activite");
 function ouvrirJePaie() {
   if (!peutMePayer()) return;
@@ -914,6 +917,73 @@ function ouvrirJePaie() {
    l'autre) : une sortie de l'argent personnel (« Apport à mon activité », hors vie courante) et une entrée dans la caisse (« Apport du propriétaire »,
    hors bénéfice). Ce n'est ni un revenu ni une dépense ordinaire : ça ne touche ni le bénéfice, ni la dîme, ni le voyant de la semaine.
    ============================================================ */
+/* Fenêtres à deux options (comme « + Mouvement » : revenu / dépense) : la barre de « Mon activité » reste courte. */
+function choixDeux(titre, intro, a, b) {
+  const bt = (cls, id, lib, aide) => `<button class="${cls}" id="${id}" type="button" style="display:block;width:100%;margin:8px 0;text-align:center;">${lib}<small style="display:block;font-weight:400;opacity:.85;margin-top:2px;">${aide}</small></button>`;
+  const m = ouvrir(`${entete(titre)}${intro ? `<p class="settings-hint">${intro}</p>` : ""}${bt("btn-primary", "chA", a.lib, a.aide)}${b ? bt("btn-secondary", "chB", b.lib, b.aide) : ""}<div class="bud-actions"><button class="btn-secondary" data-bud-x>${t("Fermer", "Close")}</button></div>`);
+  m.querySelector("#chA").addEventListener("click", a.fn); if (b) m.querySelector("#chB").addEventListener("click", b.fn);
+}
+function ouvrirActivitesChoix() {
+  choixDeux(t("Mes activités", "My businesses"), "", { lib: t("Ajouter une activité", "Add a business"), aide: t("Une nouvelle activité, avec sa caisse.", "A new business, with its till."), fn: () => ouvrirActivation() },
+    vivesActs().length ? { lib: t("Retirer une activité", "Remove a business"), aide: t("Ranger ou supprimer une activité.", "Archive or delete a business."), fn: () => ouvrirRetrait() } : null);
+}
+function ouvrirApportChoix() {
+  if (!peutMePayer()) return;
+  choixDeux(t("Mon apport", "My capital"), t("Ton apport, c'est l'argent de départ que tu mets dans ton activité. Il reste à toi : tu peux le reprendre.", "Your capital is the starting money you put into your business. It stays yours: you can take it back."),
+    { lib: t("Mettre de l'argent", "Put money in"), aide: t("De ton argent personnel vers la caisse de l'activité.", "From your own money to the business till."), fn: () => ouvrirApport() },
+    { lib: t("Reprendre mon apport", "Take my capital back"), aide: t("Ton argent de départ revient chez toi, sans dîme.", "Your starting money comes back to you, no tithe."), fn: () => ouvrirReprise() });
+}
+/* Total de l'argent mis / repris, depuis le début (mouvements chargés depuis le 1er apport) ; actId vide = toutes les activités. */
+let apportCharge = "";
+function clesApport() {
+  const d = B.apportDepuis || (B.situationRef ? String(B.situationRef.date).slice(0, 7) : C.moisDe(X.todayStr())), cles = [];
+  for (let k = d, fin = C.moisDe(X.todayStr()); k <= fin && cles.length < 36; k = C.moisSuivant(k)) cles.push(k);
+  return cles;
+}
+function totauxApport(actId) {
+  const a = actId ? (B.activites || []).find((x) => x.id === actId) : null, ids = a ? caissesDe(a) : null;
+  const l = D().transactions.filter((x) => x.paie && /^(apport|reprise)_/.test(x.paie) && (!ids || ids.includes(compteDe(x))));
+  const mis = l.filter((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT).reduce((q, x) => q + x.amount, 0), repris = l.filter((x) => x.type === "depense" && x.category === CAT_REPRISE_ACT).reduce((q, x) => q + x.amount, 0);
+  return { mis, repris, reste: Math.max(0, mis - repris) };
+}
+async function ouvrirReprise() {
+  if (!peutMePayer()) return;
+  await charger(clesApport());
+  const act = B.comptes.filter((c) => c.type === "activite" && !c.archive), pers = B.comptes.filter((c) => c.type !== "activite"), sol = soldesParCompte();
+  const opts = (l, lib) => l.map((c) => `<option value="${esc(c.id)}">${esc(lib(c))}</option>`).join("");
+  const m = ouvrir(`${entete(t("Reprendre mon apport", "Take my capital back"))}
+    <p class="settings-hint">${t("Ton apport est ton argent de départ. Tu peux le reprendre quand la caisse a de quoi continuer. Ce que l'activité a gagné, c'est avec « Je me paie ».", "Your capital is your starting money. You can take it back when the till has enough to keep going. What the business has earned goes through “Pay myself”.")}</p>
+    <label class="field"><span>${t("Pris dans (la caisse de l'activité)", "Taken from (the business till)")}</span><select id="rpDe">${opts(act, (c) => libCaisse(c))}</select></label>
+    <label class="field"><span>${t("Reçu sur (ton argent)", "Received on (your money)")}</span><select id="rpVers">${opts(pers, (c) => c.nom)}</select></label>
+    <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="rpMt" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+    <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="rpDate" type="date" value="${X.todayStr()}"></label>
+    <p class="settings-hint" id="rpInfo"></p><p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="rpOk">${t("Reprendre mon apport", "Take it back")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  const actDe = (id) => { const c = B.comptes.find((k) => k.id === id); return c ? c.activiteId : ""; };
+  const info = () => {
+    const id = m.querySelector("#rpDe").value, mt = Math.round(num(m.querySelector("#rpMt").value)), tot = totauxApport(actDe(id)), v = sol[id] || 0, bg = (B.budgetAct || {})[actDe(id)] || {}, res = bg.reserve || 0;
+    let msg = t("Apport à reprendre : ", "Capital left to take back: ") + money(tot.reste) + t(". Dans la caisse : ", ". In the till: ") + money(v) + ".";
+    if (mt > tot.reste && tot.reste >= 0) msg += " " + t("Tu reprends plus que ton apport : le reste vient du bénéfice, utilise « Je me paie ».", "You are taking more than your capital: the rest comes from profit, use “Pay myself”.");
+    else if (mt > v) msg += " " + t("Tu reprends plus que ce que l'application voit dans cette caisse.", "You are taking more than the app sees in this till.");
+    else if (mt && res && v - mt < res) msg += " " + t("Attention : la caisse passerait sous ta réserve (", "Careful: the till would drop below your reserve (") + money(res) + t("). L'activité doit pouvoir continuer.", "). The business must be able to keep going.");
+    m.querySelector("#rpInfo").textContent = msg;
+  };
+  m.querySelector("#rpDe").addEventListener("change", info); m.querySelector("#rpMt").addEventListener("input", info); info();
+  m.querySelector("#rpOk").addEventListener("click", async () => {
+    const de = m.querySelector("#rpDe").value, vers = m.querySelector("#rpVers").value, mt = Math.round(num(m.querySelector("#rpMt").value)), date = m.querySelector("#rpDate").value || X.todayStr(), err = m.querySelector("#budErr");
+    if (!mt) { err.textContent = t("Écris le montant.", "Write the amount."); return; }
+    const tot = totauxApport(actDe(de));
+    if (!tot.reste) { err.textContent = t("Tu n'as pas d'apport à reprendre dans cette activité. Pour prendre du bénéfice : « Je me paie ».", "You have no capital to take back in this business. To take profit: “Pay myself”."); return; }
+    if (mt > tot.reste) { err.textContent = t("Tu reprends plus que ton apport (", "You are taking more than your capital (") + money(tot.reste) + t("). Le reste vient du bénéfice : « Je me paie ».", "). The rest comes from profit: “Pay myself”."); return; }
+    const ts = Date.now(), gid = "reprise_" + ts + "_" + Math.random().toString(36).slice(2, 5), alea = () => Math.random().toString(36).slice(2, 7), cde = B.comptes.find((c) => c.id === de);
+    const sortie = { id: "tx_" + ts + "_" + alea(), type: "depense", category: CAT_REPRISE_ACT, date, note: t("Reprise de l'apport → ", "Capital taken back → ") + nomCompte(vers), amount: mt, compte: de, paie: gid };
+    const entree = { id: "tx_" + (ts + 1) + "_" + alea(), type: "revenu", category: CAT_REPRISE_PERSO, date, note: t("Reprise de mon apport (depuis ", "Capital taken back (from ") + libCaisse(cde) + ")", amount: mt, compte: vers, paie: gid };
+    m.querySelector("#rpOk").disabled = true;
+    await X.ajouterMouvement(sortie); await X.ajouterMouvement(entree);
+    fermer();
+  });
+}
+
 function ouvrirApport() {
   if (!peutMePayer()) return;
   const act = B.comptes.filter((c) => c.type === "activite" && !c.archive), pers = B.comptes.filter((c) => c.type !== "activite"), sol = soldesParCompte();
@@ -937,6 +1007,7 @@ function ouvrirApport() {
     const entree = { id: "tx_" + (ts + 1) + "_" + alea(), type: "revenu", category: CAT_APPORT_ACT, date, note: t("Apport (depuis ", "Put in (from ") + nomCompte(de) + ")", amount: mt, compte: vers, paie: gid };
     m.querySelector("#apOk").disabled = true;
     await X.ajouterMouvement(sortie); await X.ajouterMouvement(entree);
+    const mk = String(date).slice(0, 7); if (!B.apportDepuis || B.apportDepuis > mk) { B.apportDepuis = mk; sauver(); }
     fermer();
   });
 }
@@ -955,7 +1026,7 @@ export function dimeBaseDuMois(txs) {
   if (!aEndroitActivite() || dimeSur() !== "benefice") return tot;
   const paie = rev.filter((x) => x.category === CAT_PAIE).reduce((a, x) => a + x.amount, 0);
   const act = txs.filter(estActivite);
-  const benef = act.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT).reduce((a, x) => a + x.amount, 0) - act.filter((x) => x.type === "depense" && x.category !== CAT_PAIE).reduce((a, x) => a + x.amount, 0);
+  const benef = act.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT).reduce((a, x) => a + x.amount, 0) - act.filter((x) => x.type === "depense" && !HORS_SORTIE.includes(x.category)).reduce((a, x) => a + x.amount, 0);
   return tot - paie + Math.max(0, benef);
 }
 const dimeBaseMois = (cle) => dimeBaseDuMois(D().transactions.filter((x) => x.date.slice(0, 7) === cle));
@@ -1048,7 +1119,7 @@ function habillerEspace() {
   band.innerHTML = `<p class="fb-titre">${t("Mon activité", "My business")} · ${esc(sel ? sel.nom : (acts.length > 1 ? t("Toutes mes activités", "All my businesses") : (acts[0] ? acts[0].nom : "")))}</p>
     <p class="fb-aide">${t("Tu es dans l'argent de ton activité, à part de ton argent personnel.", "You are in your business money, apart from your personal money.")}</p>
     ${acts.length > 1 ? `<div class="act-pastilles" role="group" aria-label="${t("Choisir une activité", "Choose a business")}">${acts.map((x) => `<button type="button" class="act-pastille${actSel === x.id ? " actif" : ""}" data-act-sel="${esc(x.id)}">${esc(x.nom)}</button>`).join("")}<button type="button" class="act-pastille${actSel === "tout" ? " actif" : ""}" data-act-sel="tout">${t("Tout", "All")}</button></div>` : ""}
-    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activer aria-label="${t("Ajouter une activité", "Add a business")}">+ ${t("Activité", "Business")}</button><button type="button" class="act-lien" data-bud-retirer aria-label="${t("Retirer une activité", "Remove a business")}">− ${t("Activité", "Business")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button><button type="button" class="act-lien" data-bud-apport>${t("Mon apport", "My input")}</button>` : ""}</div>`;
+    <div class="fb-actions"><button type="button" class="act-lien" data-bud-activites>${t("Mes activités", "My businesses")}</button>${peutMePayer() ? `<button type="button" class="act-lien" data-bud-paie>${t("Je me paie", "Pay myself")}</button><button type="button" class="act-lien" data-bud-apport>${t("Mon apport", "My capital")}</button>` : ""}</div>`;
 }
 let moisAct = null, moisActCharge = "";
 function rendreActivite() {
@@ -1058,9 +1129,10 @@ function rendreActivite() {
   const wv = document.getElementById("budActVueWrap"), wc = document.getElementById("budActCaisseWrap"), wm = document.getElementById("budActMouvWrap"); if (!wv || !wc || !wm) return;
   const courant = C.moisDe(X.todayStr()), cle = moisAct || courant;
   if (moisActCharge !== cle) { moisActCharge = cle; charger([cle]).then(() => rendreActivite()); }
+  const clesAp = clesApport(); if (clesAp.length && apportCharge !== clesAp.join()) { apportCharge = clesAp.join(); charger(clesAp).then(() => rendreActivite()); }
   const tx = D().transactions.filter((x) => txEspace(x) && x.date.slice(0, 7) === cle).sort((a, b) => b.date.localeCompare(a.date) || (b.id > a.id ? 1 : -1));
   const somme = (f) => tx.filter(f).reduce((a, x) => a + x.amount, 0);
-  const entrees = somme((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT), apports = somme((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT), sorties = somme((x) => x.type === "depense" && x.category !== CAT_PAIE), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
+  const entrees = somme((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT), apports = somme((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT), sorties = somme((x) => x.type === "depense" && !HORS_SORTIE.includes(x.category)), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
   const benef = entrees - sorties, sol = soldesParCompte(), cais = caissesEspace();
   const act1 = activiteSel(), mod = act1 ? modeleDe(act1) : "tout", ids1 = act1 ? caissesDe(act1) : [];
   // Mobile Money : dépôts, retraits et recharges = déplacements entre les deux caisses du mois (jamais des gains)
@@ -1091,13 +1163,17 @@ function rendreActivite() {
     <div class="ledger-row"><span>${t("Dépôts des clients", "Client deposits")}</span><span class="num">${X.fmtNum(sumNat("depot"))}</span></div>
     <div class="ledger-row"><span>${t("Retraits des clients", "Client withdrawals")}</span><span class="num">${X.fmtNum(sumNat("retrait"))}</span></div>
     <div class="ledger-row"><span>${t("Recharges de mon Mobile Money", "Top-ups of my Mobile Money")}</span><span class="num">${X.fmtNum(sumNat("recharge"))}</span></div>` : ""}
-    <p class="settings-hint" style="margin:8px 0 0;">${phraseModele}${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible, ta valeur nette ni ton budget (sauf ce que tu te paies).", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money, net worth or budget (except what you pay yourself).")}</p>`);
+    <p class="settings-hint" style="margin:8px 0 0;">${phraseModele}${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible ni dans ton budget (sauf ce que tu te paies), mais il compte dans ta valeur nette.", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money or budget (except what you pay yourself), but it counts in your net worth.")}</p>`);
   const ligneCaisse = (c) => `<div class="ledger-row"><span>${esc(libCaisse(c))}</span><span class="num">${X.fmtNum(sol[c.id] || 0)}</span></div>`;
   const caissesVivesDe = (x) => caissesDe(x).map((id) => B.comptes.find((c) => c.id === id)).filter((c) => c && !c.archive);
   wc.innerHTML = bloc(t("Dans la caisse", "In the till"), `
     ${(act1 || vivesActs().length === 1) ? cais.map(ligneCaisse).join("") : vivesActs().map((x) => `<p class="eyebrow caisse-act"><span>${esc(x.nom)}</span><span class="num">${X.fmtNum(soldeActivite(x, sol))}</span></p>${caissesVivesDe(x).map(ligneCaisse).join("")}`).join("")}
     <div class="ledger-row"><span><b>${t("Total", "Total")}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>
     <p class="settings-hint" style="margin:8px 0 0;">${t("C'est ce que contient la caisse en ce moment, pas seulement ce mois-ci.", "This is what the till holds right now, not only this month.")}</p>
+    ${(() => { const ap = totauxApport(act1 ? act1.id : ""); return (ap.mis || ap.repris) ? `<p class="eyebrow" style="margin-top:12px;">${t("Mon argent dans l'activité (mon apport)", "My money in the business (my capital)")}</p>
+    <div class="ledger-row"><span>${t("Mis", "Put in")}</span><span class="num">${X.fmtNum(ap.mis)}</span></div>
+    <div class="ledger-row"><span>${t("Repris", "Taken back")}</span><span class="num">${X.fmtNum(ap.repris)}</span></div>
+    <div class="ledger-row"><span><b>${t("Reste à reprendre", "Left to take back")}</b></span><span class="num"><b>${X.fmtNum(ap.reste)}</b></span></div>` : ""; })()}
     ${mod === "momo" ? `<div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-bud-entrecaisses>${t("Dépôt, retrait, recharge", "Deposit, withdrawal, top-up")}</button></div>` : ""}`);
   const subAcc = (id, titre, hint, corps) => `<details class="card acc" id="${id}"><summary><span class="acc-title">${titre}</span><span class="acc-hint">${hint}</span></summary><div class="acc-body">${corps}</div></details>`;
   const ouvertsAct = ["actMouvListe", "actMouvVir"].filter((k) => { const e = document.getElementById(k); return e && e.open; });
@@ -1154,7 +1230,7 @@ function ouvrirEntreCaisses() {
 /* ============================================================
    CLIENTS ET FOURNISSEURS (étape K4 du chantier Finance)
    Données : B.credits = [{ id, activiteId, sens: "client"|"fournisseur", nom, montantInitial, montantRestant, echeance?, creeLe }]
-   Séparé des dettes personnelles (DATA.dettes) : aucun effet sur le plan de dettes, la valeur nette ni le budget personnel.
+   Séparé des dettes personnelles (DATA.dettes) : aucun effet sur le plan de dettes ni sur le budget personnel (les clients et fournisseurs comptent dans la valeur nette de l'activité).
    Une vente à crédit n'entre dans le bénéfice qu'au moment où l'argent arrive (bénéfice de caisse).
    ============================================================ */
 export function totauxCredits(actId) {
@@ -1255,13 +1331,13 @@ function supprimerCredit(id) {
    ============================================================ */
 export function beneficeActivite(a, cle, txs) {
   const ids = caissesDe(a), l = (txs || []).filter((x) => x.date && x.date.slice(0, 7) === cle && ids.includes(compteDe(x)));
-  const entrees = l.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT).reduce((s, x) => s + x.amount, 0), sorties = l.filter((x) => x.type === "depense" && x.category !== CAT_PAIE).reduce((s, x) => s + x.amount, 0);
+  const entrees = l.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT).reduce((s, x) => s + x.amount, 0), sorties = l.filter((x) => x.type === "depense" && !HORS_SORTIE.includes(x.category)).reduce((s, x) => s + x.amount, 0);
   return { entrees, sorties, benef: entrees - sorties };
 }
 export function suiviCharges(a, cle, txs) {
   const bg = (B.budgetAct || {})[a.id] || {}, ids = caissesDe(a);
   const pool = {};   // dépenses du mois par catégorie ; si deux charges ont la même catégorie, ce qui est payé s'applique dans l'ordre
-  (txs || []).filter((x) => x.type === "depense" && x.category !== CAT_PAIE && x.date && x.date.slice(0, 7) === cle && ids.includes(compteDe(x))).forEach((x) => { pool[x.category] = (pool[x.category] || 0) + x.amount; });
+  (txs || []).filter((x) => x.type === "depense" && !HORS_SORTIE.includes(x.category) && x.date && x.date.slice(0, 7) === cle && ids.includes(compteDe(x))).forEach((x) => { pool[x.category] = (pool[x.category] || 0) + x.amount; });
   const lignes = (bg.charges || []).map((c) => { const p = Math.min(c.montant, pool[c.cat] || 0); pool[c.cat] = (pool[c.cat] || 0) - p; return { ...c, paye: p, reste: c.montant - p }; });
   return { lignes, total: lignes.reduce((s, c) => s + c.montant, 0), reste: lignes.reduce((s, c) => s + c.reste, 0), objectif: bg.objectif || 0, reserve: bg.reserve || 0 };
 }
@@ -1448,12 +1524,13 @@ async function ouvrirRetrait() {
    le mois en cours est toujours dessiné avec la valeur du moment. La courbe montre les 6 derniers mois.
    ============================================================ */
 /* Pure : à partir de l'argent disponible, des projets d'épargne et des dettes. */
-export function calculerValeur(dispo, projets, dettes) {
+export function calculerValeur(dispo, projets, dettes, activite) {
   const epargne = (projets || []).reduce((a, p) => a + (p.deja || 0), 0);
   const ouvertes = (dettes || []).filter((d) => !d.abandon && d.montantRestant > 0);
   const somme = (sens) => ouvertes.filter((d) => (d.sens === "du" ? "du" : "dois") === sens).reduce((a, d) => a + d.montantRestant, 0);
   const creances = somme("du"), dues = somme("dois");
-  return { dispo: Math.round(dispo), epargne: Math.round(epargne), creances: Math.round(creances), dettes: Math.round(dues), net: Math.round(dispo + epargne + creances - dues) };
+  const act = Math.round(activite || 0);   // valeur de mes activités : caisse + clients − fournisseurs (0 sans activité)
+  return { dispo: Math.round(dispo), epargne: Math.round(epargne), creances: Math.round(creances), dettes: Math.round(dues), activite: act, net: Math.round(dispo + epargne + creances - dues + act) };
 }
 /* Pure : les n derniers mois (du plus ancien au plus récent) ; net = null si le mois n'a pas d'instantané ; le mois en cours prend la valeur du moment. */
 export function pointsValeur(snap, cleCourante, netVivant, n) {
@@ -1467,7 +1544,12 @@ export function tendanceValeur(points) {
   const [y1, m1] = a.cle.split("-").map(Number), [y2, m2] = b.cle.split("-").map(Number), mois = (y2 - y1) * 12 + (m2 - m1);
   return mois >= 1 ? (b.net - a.net) / mois : null;
 }
-function valeurNette() { const d = disponible(); return d === null ? null : calculerValeur(d, B.projets, D().dettes); }
+function valeurActivites() {
+  const vives = vivesActs(); if (!vives.length) return 0;
+  const sol = soldesParCompte(), tc = totauxCredits("");
+  return vives.reduce((q, a) => q + soldeActivite(a, sol), 0) + tc.clients - tc.fournisseurs;
+}
+function valeurNette() { const d = disponible(); return d === null ? null : calculerValeur(d, B.projets, D().dettes, valeurActivites()); }
 function prendreInstantane() {
   const v = valeurNette(); if (!v) return;
   if (!B.situation) B.situation = {};
@@ -1505,7 +1587,7 @@ function rendreValeur() {
     <p class="plan-total" style="color:${v.net < 0 ? "var(--brick)" : "var(--ink)"};">${money(v.net)}<small>${t("ce que je possède moins ce que je dois", "what I own minus what I owe")}</small></p>
     ${bande}
     ${courbeValeur(points)}
-    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
+    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${vivesActs().length ? ligne(t("Mon activité", "My business"), Math.abs(v.activite), v.activite < 0 ? "− " : "+ ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
     </div></section>`;
 }
 
