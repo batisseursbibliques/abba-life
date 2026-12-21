@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, ouvrirDicteeActivite } from "./budget.js";
 import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock, oublierTx } from "./stock.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
@@ -2363,7 +2363,7 @@ async function dicteeEnregistrer() {
   dEl("dicteeEtat").textContent = "";
 }
 function setupDictee() {
-  dEl("openDictee").addEventListener("click", dicteeOuvrir);
+  dEl("openDictee").addEventListener("click", () => (espaceActivite() ? ouvrirDicteeActivite() : dicteeOuvrir()));
   dEl("closeDictee").addEventListener("click", dicteeFermer);
   dEl("dicteeOverlay").addEventListener("click", (e) => { if (e.target === dEl("dicteeOverlay")) dicteeFermer(); });
   dEl("dicteeAnalyser").addEventListener("click", dicteeAnalyser);

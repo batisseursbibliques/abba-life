@@ -1388,8 +1388,14 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .fin-espace .btn-secondary{min-height:44px;padding:10px 22px;}
 #panel-finance:not(.espace-activite) .esp-act{display:none;}
 #panel-finance.espace-activite .fin-sec:not(.esp-act):not(#finSecReglages),
-#panel-finance.espace-activite .fin-mois-nav,
-#panel-finance.espace-activite #openDictee{display:none;}
+#panel-finance.espace-activite .fin-mois-nav{display:none;}
+/* Espace activité : la dictée n'est qu'un micro, pour tenir sur la ligne du titre */
+#panel-finance.espace-activite #openDictee{font-size:0;width:40px;height:40px;padding:0;flex:none;}
+#panel-finance.espace-activite #openDictee::before{content:"🎤";font-size:18px;}
+#panel-finance.espace-activite .fin-actions{gap:6px;flex-wrap:nowrap;margin-left:auto;}
+#panel-finance.espace-activite .panel-head{column-gap:6px;}
+#panel-finance.espace-activite .panel-head h1{flex:1;min-width:0;font-size:clamp(18px,5.6vw,26px);white-space:nowrap;margin:0;}
+#panel-finance.espace-activite #openTxModal{padding-left:10px;padding-right:10px;white-space:nowrap;}
 #panel-finance.espace-activite{border-top:6px solid var(--gold);padding-top:8px;}
 .fin-bandeau{margin:0 0 14px;border-radius:12px;background:var(--gold);color:#241F18;padding:10px 14px;font-weight:600;}
 .fin-bandeau .fb-titre{margin:0;font-size:16px;}
