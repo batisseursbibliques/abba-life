@@ -1,4 +1,4 @@
-const CACHE_NAME = "abba-life-v138";
+const CACHE_NAME = "abba-life-v139";
 const ASSETS = [
   "./", "./index.html", "./style.css", "./i18n.js", "./lang/en.json", "./bible.js", "./notes.js", "./fenetres.js", "./declaration.js", "./dictee.js", "./lecture.js", "./plans.js", "./voixNative.js", "./rappelsAgenda.js", "./app.js", "./budget.js", "./stock.js", "/abba-batisseur/budget-cible.js", "./sync.js", "./firebase-config.js",
   "./manifest.json", "/bible/index.json", "./logo.png", "./icon-192.png", "./icon-512.png",

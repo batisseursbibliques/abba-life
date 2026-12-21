@@ -863,6 +863,9 @@ function ouvrirAchat(compteId, montant) {
   const m = ouvrir(`${entete(t("Achat de stock", "Buy stock"))}
     ${acts.length > 1 ? `<label class="field"><span>${t("Activité", "Business")}</span><select id="asAct">${acts.map((a) => `<option value="${esc(a.id)}">${esc(a.nom)}</option>`).join("")}</select></label>` : ""}
     <label class="field"><span>${t("Payé avec", "Paid from")}</span><select id="asCaisse"></select></label>
+    <div id="asCredit" hidden><p class="settings-hint">${t("Le stock monte tout de suite et ta dette s'inscrit chez le fournisseur. Quand tu paieras, seul l'argent sortira : le bénéfice ne bougera pas.", "The stock goes up now and your debt is recorded with the supplier. When you pay, only the money leaves: profit does not change.")}</p>
+      <label class="field"><span>${t("Nom du fournisseur", "Supplier name")}</span><input class="text-input" id="asFour" maxlength="60" autocomplete="off" list="asFours"></label><datalist id="asFours"></datalist>
+      <label class="field"><span>${t("Échéance (facultatif)", "Due date (optional)")}</span><input class="text-input" id="asEch" type="date"></label></div>
     <datalist id="stArts">${articlesDe(acts.map((a) => a.id)).map((a) => `<option value="${esc(a.nom)}">`).join("")}</datalist>
     <div id="asListe">${ligneStock()}</div><button class="btn-secondary" id="asPlus" type="button">${t("+ Un autre article", "+ Another item")}</button>
     <p><b id="asTotal"></b></p>
@@ -871,8 +874,14 @@ function ouvrirAchat(compteId, montant) {
     <div class="bud-actions"><button class="btn-primary" id="asOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
   m.classList.add("ret-fen");
   const act = () => { const s = m.querySelector("#asAct"); return s ? acts.find((a) => a.id === s.value) : acts[0]; };
-  const caisses = () => { m.querySelector("#asCaisse").innerHTML = caissesOuvertes(act()).map((c) => `<option value="${esc(c.id)}"${c.id === compteId ? " selected" : ""}>${esc(libCaisse(c))}</option>`).join(""); };
+  const caisses = () => {
+    m.querySelector("#asCaisse").innerHTML = caissesOuvertes(act()).map((c) => `<option value="${esc(c.id)}"${c.id === compteId ? " selected" : ""}>${esc(libCaisse(c))}</option>`).join("") + `<option value="__credit">${t("Je paierai plus tard (à crédit)", "I will pay later (on credit)")}</option>`;
+    m.querySelector("#asFours").innerHTML = [...new Set((B.credits || []).filter((c) => c.activiteId === act().id && c.sens === "fournisseur").map((c) => c.nom))].map((n) => `<option value="${esc(n)}">`).join("");
+    majCredit();
+  };
+  const majCredit = () => { m.querySelector("#asCredit").hidden = m.querySelector("#asCaisse").value !== "__credit"; };
   caisses();
+  m.querySelector("#asCaisse").addEventListener("change", majCredit);
   const s = m.querySelector("#asAct"); if (s) s.addEventListener("change", caisses);
   m.addEventListener("input", () => { m.querySelector("#asTotal").textContent = t("Total : ", "Total: ") + money(lireStock(m).reduce((q, l) => q + l.somme, 0) || Math.round(num(m.querySelector("#asSeul").value))); });
   m.querySelector("#asPlus").addEventListener("click", () => m.querySelector("#asListe").insertAdjacentHTML("beforeend", ligneStock()));
@@ -881,7 +890,16 @@ function ouvrirAchat(compteId, montant) {
     if (l.length && seul && seul !== l.reduce((q, x) => q + x.somme, 0)) { err.textContent = t("Le total ne correspond pas aux articles : efface-le ou corrige.", "The total does not match the items: clear it or fix it."); return; }
     if (!l.length && seul > 0) l = [{ nom: t("Divers", "Miscellaneous"), qte: 1, unite: "", somme: seul }];
     if (!l.length || !stockValide(l)) { err.textContent = t("Pour chaque article : nom, quantité et somme.", "For each item: name, quantity and total."); return; }
+    const aCredit = m.querySelector("#asCaisse").value === "__credit", four = m.querySelector("#asFour").value.trim();
+    if (aCredit && !four) { err.textContent = t("Écris le nom du fournisseur.", "Write the supplier name."); return; }
     m.querySelector("#asOk").disabled = true;
+    if (aCredit) {   // achat à crédit : aucune sortie d'argent, le stock monte, la dette s'inscrit chez le fournisseur
+      const a0 = act(), ech = m.querySelector("#asEch").value, total = l.reduce((q, x) => q + x.somme, 0), auj = X.todayStr();
+      const cr = { id: "cr_" + Date.now() + "_" + alea5(), activiteId: a0.id, sens: "fournisseur", nom: four, montantInitial: total, montantRestant: total, creeLe: auj, achatStock: true, ...(ech ? { echeance: ech } : {}) };
+      if (!entrerStock(a0.id, l, "achat", auj)) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); m.querySelector("#asOk").disabled = false; return; }
+      if (!Array.isArray(B.credits)) B.credits = [];
+      B.credits.push(cr); sauver(); fermer(); X.rerender(); rendreActivite(); return;
+    }
     const a = act(), tx = { id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: "depense", category: modeleDe(a) === "service" ? CATS_STOCK[1] : CATS_STOCK[0], date: X.todayStr(), note: l.map((x) => x.nom).join(", ").slice(0, 80), amount: l.reduce((q, x) => q + x.somme, 0), compte: m.querySelector("#asCaisse").value, stock: true };
     if (!entrerStock(a.id, l, "achat", tx.date, tx.id)) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); m.querySelector("#asOk").disabled = false; return; }
     await X.ajouterMouvement(tx); fermer(); X.rerender(); rendreActivite();
@@ -1517,7 +1535,8 @@ function ouvrirPaiementCredit(id) {
     <p class="settings-hint">${esc(c.nom)} · ${t("reste ", "left ")}${money(c.montantRestant)}</p>
     <label class="field"><span>${t("Montant", "Amount")}</span><input class="text-input" id="cpMt" type="number" inputmode="numeric" min="0" placeholder="${esc(String(c.montantRestant))}"></label>
     <label class="field"><span>${client ? t("Reçu sur", "Received on") : t("Payé avec", "Paid with")}</span><select class="text-input" id="cpCaisse">${cs.map((x) => `<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join("")}</select></label>
-    ${client ? "" : `<label class="field"><span>${t("Catégorie", "Category")}</span><select class="text-input" id="cpCat">${cats.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>`}
+    ${client || c.achatStock ? "" : `<label class="field"><span>${t("Catégorie", "Category")}</span><select class="text-input" id="cpCat">${cats.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>`}
+    ${c.achatStock ? `<p class="settings-hint">${t("Ce stock est déjà dans ton stock : payer fait seulement sortir l'argent, le bénéfice ne change pas.", "This stock is already in your stock: paying only moves the money out, profit does not change.")}</p>` : ""}
     <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="cpDate" type="date" value="${esc(X.todayStr())}"></label>
     <p class="bud-err" id="budErr"></p>
     <div class="bud-actions"><button class="btn-primary" id="cpOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
@@ -1528,13 +1547,13 @@ function ouvrirPaiementCredit(id) {
     if (mt > c.montantRestant) { err.textContent = t("Le montant dépasse le reste (", "The amount is more than what is left (") + money(c.montantRestant) + ")."; return; }
     m.querySelector("#cpOk").disabled = true;
     c.montantRestant -= mt; sauver();
-    await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + alea5(), type: client ? "revenu" : "depense", category: client ? catPaiementClient(a) : m.querySelector("#cpCat").value, date, note: (client ? t("Paiement — ", "Payment — ") : t("Payé à ", "Paid to ")) + c.nom, amount: mt, compte: m.querySelector("#cpCaisse").value, credit: c.id });
+    await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + alea5(), type: client ? "revenu" : "depense", category: client ? catPaiementClient(a) : c.achatStock ? (modeleDe(a) === "service" ? CATS_STOCK[1] : CATS_STOCK[0]) : m.querySelector("#cpCat").value, date, note: (client ? t("Paiement — ", "Payment — ") : t("Payé à ", "Paid to ")) + c.nom, amount: mt, compte: m.querySelector("#cpCaisse").value, credit: c.id, ...(c.achatStock ? { stock: true } : {}) });
     fermer(); X.rerender(); rendreActivite();
   });
 }
 function supprimerCredit(id) {
   const c = (B.credits || []).find((x) => x.id === id); if (!c) return;
-  if (!confirm(t("Supprimer « " + c.nom + " » de la liste ? Les mouvements déjà enregistrés restent dans ta caisse.", "Delete “" + c.nom + "” from the list? Movements already recorded stay in your till."))) return;
+  if (!confirm(t("Supprimer « " + c.nom + " » de la liste ? Les mouvements déjà enregistrés restent dans ta caisse." + (c.achatStock ? " Le stock entré à cet achat reste aussi : corrige-le dans le stock si besoin." : ""), "Delete “" + c.nom + "” from the list? Movements already recorded stay in your till." + (c.achatStock ? " The stock entered with this purchase stays too: fix it in stock if needed." : "")))) return;
   B.credits = B.credits.filter((x) => x.id !== id); sauver(); rendreActivite();
 }
 
