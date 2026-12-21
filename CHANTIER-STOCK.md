@@ -19,11 +19,14 @@ Date du plan : 20 décembre 2026.
 
 | # | Point | Proposition | État |
 |---|---|---|---|
-| P1 | Rien n'est prévu pour le **stock et le matériel déjà possédés** avant l'activation : les ventes feraient un stock négatif et un bénéfice trop haut | Un bouton « Ajouter ce que j'ai déjà » : aucune sortie de caisse, bénéfice inchangé | **à valider avant N1** |
+| P1 | Rien n'est prévu pour le **stock et le matériel déjà possédés** avant l'activation : les ventes feraient un stock négatif et un bénéfice trop haut | Un bouton « Ajouter ce que j'ai déjà » : aucune sortie de caisse, bénéfice inchangé | **validé le 21/12** (voir sous le tableau) |
 | P2 | Les catégories « Achats de stock » (commerce, autre) et « Matières et fournitures » (service) **existent déjà** | Les réutiliser, sans doublon ; les anciens mouvements restent des dépenses | à confirmer avant N2 |
 | P3 | **Achat ou vente à crédit** non décrit (stock qui bouge sans argent) | Vérifier le code des crédits, puis proposer | à étudier avant N2 |
 | P4 | Marchandise **prise pour la maison** | Ni perte ni vente : la noter à part | à discuter avant N4 |
 | P5 | « Retirer une activité » doit aussi traiter son stock et son matériel (sauvegarde et restauration : fait en N0) | À traiter avec le matériel | N1 |
+
+**P1, décision du 21/12** : bouton « Ajouter ce que j'ai déjà » validé. Demande de l'utilisateur : quand on **ajoute une activité de commerce**, l'écran pour ajouter ce qu'on possède déjà **s'ouvre à la suite**, avec le choix de le faire tout de suite ou **« Plus tard »** (le bouton reste disponible dans « Stock et matériel »).
+Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; en N2, on y ajoute les **marchandises**. Proposition de Claude : l'ouvrir pour **tous les types d'activité** (Mobile Money : matériel seulement).
 
 ## 1. Le but
 
