@@ -24,7 +24,7 @@
    ============================================================ */
 import * as C from "/abba-batisseur/budget-cible.js";
 import { analyserActivite } from "./dictee-act.js";
-import { rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe, coutDe, vendreStock } from "./stock.js";
+import { stockActuel, oublierTx, rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe, coutDe, vendreStock } from "./stock.js";
 
 let X = null;            // contexte fourni par app.js (données, outils)
 let B = vide();
@@ -874,6 +874,31 @@ function ajouterDette(actId, nom, total, ech, stock) {
 const phraseAjout = (actId, nom, total, avant = 0) => { const c = nom && fournisseur(actId, nom), r = (c ? c.montantRestant : 0) + avant; return r > 0 ? t("S'ajoute à ta dette chez ", "Adds to your debt with ") + (c ? c.nom : nom) + " : " + money(r) + " → " + money(r + total) : ""; };
 const nomsFournisseurs = (actId) => [...new Set((B.credits || []).filter((c) => c.activiteId === actId && c.sens === "fournisseur").map((c) => c.nom))].map((n) => `<option value="${esc(n)}">`).join("");
 
+/* Vente à crédit : le stock sort tout de suite, la somme s'inscrit chez le client. Le coût de la marchandise (resteCout) n'est compté dans le
+   bénéfice qu'au fur et à mesure que le client paie, avec l'argent reçu : sinon le mois de la vente montrerait une fausse perte. */
+const clientDe = (actId, nom) => { const l = (B.credits || []).filter((c) => c.activiteId === actId && c.sens === "client" && cleNom(c.nom) === cleNom(nom)); return l.find((c) => c.montantRestant > 0) || l[0]; };
+function ajouterCreance(actId, nom, total, ech, cout, ref) {
+  if (!Array.isArray(B.credits)) B.credits = [];
+  let c = clientDe(actId, nom);
+  if (!c) { c = { id: "cr_" + Date.now() + "_" + alea5(), activiteId: actId, sens: "client", nom: nom.trim(), montantInitial: 0, montantRestant: 0, creeLe: X.todayStr() }; B.credits.push(c); }
+  if (c.montantRestant <= 0) { c.montantInitial = 0; c.resteCout = 0; c.ventes = []; delete c.echeance; }
+  c.montantInitial += total; c.montantRestant += total; c.resteCout = (c.resteCout || 0) + cout;
+  c.ventes = [...(c.ventes || []), { id: ref, total }];
+  if (ech) c.echeance = ech;
+}
+const phraseClient = (actId, nom, total, avant = 0) => { const c = nom && clientDe(actId, nom), r = (c ? c.montantRestant : 0) + avant; return r > 0 ? t("S'ajoute à ce que te doit ", "Adds to what you are owed by ") + (c ? c.nom : nom) + " : " + money(r) + " → " + money(r + total) : ""; };
+const nomsClients = (actId) => [...new Set((B.credits || []).filter((c) => c.activiteId === actId && c.sens === "client").map((c) => c.nom))].map((n) => `<option value="${esc(n)}">`).join("");
+/* Un encaissement supprimé dans « Mouvements » : le client doit de nouveau cette somme, et son coût attend de nouveau. */
+export function annulerEncaissements(txs) {
+  let change = false;
+  txs.forEach((x) => {
+    if (!x || !x.credit || x.coutCredit == null) return;
+    const c = (B.credits || []).find((y) => y.id === x.credit); if (!c) return;
+    c.montantRestant += x.amount; c.resteCout = (c.resteCout || 0) + x.coutCredit; c.montantInitial = Math.max(c.montantInitial, c.montantRestant); change = true;
+  });
+  if (change) sauver();
+}
+
 /* Achat de stock : l'argent sort de la caisse, le stock monte, le bénéfice ne bouge pas. */
 function ouvrirAchat(compteId, montant, date) {
   const jour = date || X.todayStr();
@@ -946,9 +971,12 @@ export function ouvrirVente(compteId, montant, date) {
   const c0 = B.comptes.find((c) => c.id === compteId);
   const acts = vivesActs().filter((a) => a.id === (c0 && c0.activiteId)); if (!acts.length) return;
   const a = acts[0], arts = articlesVendables(a.id); if (!arts.length) return;
-  const ligne = () => `<div class="act-ligne" data-vl><select class="text-input" data-va aria-label="${t("Article", "Item")}">${arts.length > 1 ? `<option value="?" selected>${t("Choisis l'article…", "Choose the item…")}</option>${optionsArticles(arts, "?").replace(' value="" selected', ' value=""')}` : optionsArticles(arts, arts[0].id)}</select><div class="st-duo"><input class="text-input" data-vq type="number" inputmode="decimal" min="0" placeholder="${t("Quantité", "Quantity")}"><input class="text-input" data-vs type="number" inputmode="numeric" min="0" placeholder="${t("Somme reçue", "Amount received")}"></div><p class="settings-hint" data-vr></p></div>`;
+  const ligne = () => `<div class="act-ligne" data-vl><select class="text-input" data-va aria-label="${t("Article", "Item")}">${arts.length > 1 ? `<option value="?" selected>${t("Choisis l'article…", "Choose the item…")}</option>${optionsArticles(arts, "?").replace(' value="" selected', ' value=""')}` : optionsArticles(arts, arts[0].id)}</select><div class="st-duo"><input class="text-input" data-vq type="number" inputmode="decimal" min="0" placeholder="${t("Quantité", "Quantity")}"><input class="text-input" data-vs type="number" inputmode="numeric" min="0" placeholder="${t("Somme de la vente", "Sale amount")}"></div><p class="settings-hint" data-vr></p></div>`;
   const m = ouvrir(`${entete(t("Ce que j'ai vendu", "What I sold"))}
-    <label class="field"><span>${t("Reçu sur", "Received on")}</span><select id="veCaisse">${caissesOuvertes(a).map((c) => `<option value="${esc(c.id)}"${c.id === compteId ? " selected" : ""}>${esc(libCaisse(c))}</option>`).join("")}</select></label>
+    <label class="field"><span>${t("Paiement", "Payment")}</span><select id="veCaisse">${caissesOuvertes(a).map((c) => `<option value="${esc(c.id)}"${c.id === compteId ? " selected" : ""}>${esc(libCaisse(c))}</option>`).join("")}<option value="__credit">${t("Le client paiera plus tard (à crédit)", "The customer will pay later (on credit)")}</option></select></label>
+    <div id="veCredit" hidden><p class="settings-hint">${t("Le stock baisse tout de suite et la somme s'inscrit chez le client. L'argent entrera quand il paiera : c'est là que la vente comptera dans ton bénéfice.", "Stock goes down now and the amount is recorded for the customer. The money comes in when they pay: that is when the sale counts in your profit.")}</p>
+      <label class="field"><span>${t("Nom du client", "Customer name")}</span><input class="text-input" id="veClient" maxlength="60" autocomplete="off" list="veClients"></label><datalist id="veClients">${nomsClients(a.id)}</datalist><p class="settings-hint" id="veAjout"></p>
+      <label class="field"><span>${t("Échéance (facultatif)", "Due date (optional)")}</span><input class="text-input" id="veEch" type="date"></label></div>
     <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="veDate" type="date" value="${esc(date || X.todayStr())}"></label>
     <div id="veListe">${ligne()}</div><button class="btn-secondary" id="vePlus" type="button">${t("+ Un autre article", "+ Another item")}</button>
     <p><b id="veTotal"></b></p><p class="settings-hint" id="veGain"></p>
@@ -960,6 +988,8 @@ export function ouvrirVente(compteId, montant, date) {
     const l = lire(), connus = l.filter((x) => x.articleId && x.somme > 0 && x.qte > 0), total = l.reduce((q, x) => q + x.somme, 0);
     l.forEach((x) => { x.r.querySelector("[data-vr]").textContent = phraseReste(x.articleId, x.qte); });
     m.querySelector("#veTotal").textContent = t("Total de la vente : ", "Sale total: ") + money(total);
+    m.querySelector("#veCredit").hidden = m.querySelector("#veCaisse").value !== "__credit";
+    m.querySelector("#veAjout").textContent = phraseClient(a.id, m.querySelector("#veClient").value, total);
     const cout = connus.reduce((q, x) => q + coutDe(x.articleId, x.qte), 0), vendu = connus.reduce((q, x) => q + x.somme, 0);
     m.querySelector("#veGain").textContent = connus.length ? t("Cette marchandise t'a coûté ", "These goods cost you ") + money(cout) + (vendu >= cout ? t(" : tu gagnes ", ": you gain ") + money(vendu - cout) : t(" : tu perds ", ": you lose ") + money(cout - vendu)) : "";
   };
@@ -968,9 +998,17 @@ export function ouvrirVente(compteId, montant, date) {
   m.querySelector("#vePlus").addEventListener("click", () => { m.querySelector("#veListe").insertAdjacentHTML("beforeend", ligne()); maj(); });
   m.querySelector("#veOk").addEventListener("click", async () => {
     const l = lire().filter((x) => x.qte || x.somme), err = m.querySelector("#budErr");
-    if (!l.length || !l.every((x) => x.somme > 0 && (!x.articleId || x.qte > 0))) { err.textContent = t("Pour chaque article : quantité et somme reçue.", "For each item: quantity and amount received."); return; }
+    if (!l.length || !l.every((x) => x.somme > 0 && (!x.articleId || x.qte > 0))) { err.textContent = t("Pour chaque article : quantité et somme.", "For each item: quantity and amount."); return; }
     if (l.some((x) => x.articleId === "?")) { err.textContent = t("Choisis l'article vendu.", "Choose the item sold."); return; }
+    const aCredit = m.querySelector("#veCaisse").value === "__credit", client = m.querySelector("#veClient").value.trim();
+    if (aCredit && !client) { err.textContent = t("Écris le nom du client.", "Write the customer name."); return; }
     m.querySelector("#veOk").disabled = true;
+    if (aCredit) {   // vente à crédit : le stock sort, aucun argent n'entre, la somme s'inscrit chez le client
+      const ref = "vc_" + Date.now() + "_" + alea5(), total = l.reduce((q, x) => q + x.somme, 0);
+      const cout = vendreStock(l.filter((x) => x.articleId), m.querySelector("#veDate").value || X.todayStr(), ref);
+      if (cout === null) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); m.querySelector("#veOk").disabled = false; return; }
+      ajouterCreance(a.id, client, total, m.querySelector("#veEch").value, cout, ref); sauver(); fermer(); X.rerender(); rendreActivite(); return;
+    }
     const noms = l.map((x) => (article(x.articleId) || {}).nom).filter(Boolean).join(", ");
     const tx = { id: "tx_" + Date.now() + "_" + alea5(), type: "revenu", category: "Ventes", date: m.querySelector("#veDate").value || X.todayStr(), note: noms.slice(0, 80), amount: l.reduce((q, x) => q + x.somme, 0), compte: m.querySelector("#veCaisse").value };
     const cout = vendreStock(l.filter((x) => x.articleId), tx.date, tx.id);
@@ -1004,11 +1042,14 @@ export function ouvrirDicteeActivite() {
       ${estVente(l.categorie) && l.article ? `${champ("qte", l.qte, t("Quantité", "Quantity"), 1)}<p class="settings-hint">${esc(phraseReste(l.article, num(l.qte)))}</p>` : champ("nom", l.nom, estStock(l.categorie) ? t("Article", "Item") : t("Détail", "Detail"))}
       ${estStock(l.categorie) ? `<div class="st-duo">${champ("qte", l.qte, t("Quantité", "Quantity"), 1)}${champ("unite", l.unite, t("Unité", "Unit"))}</div>` : ""}
       ${champ("somme", l.somme, t("Somme", "Amount"), 1)}
-      <select class="text-input" data-f="compte" aria-label="${t("Caisse", "Till")}">${cs.map((c) => `<option value="${esc(c.id)}"${c.id === l.compte ? " selected" : ""}>${esc(libCaisse(c))}</option>`).join("")}${estStock(l.categorie) ? `<option value="__credit"${l.compte === "__credit" ? " selected" : ""}>${t("Je paierai plus tard (à crédit)", "I will pay later (on credit)")}</option>` : ""}</select>
+      <select class="text-input" data-f="compte" aria-label="${t("Caisse", "Till")}">${cs.map((c) => `<option value="${esc(c.id)}"${c.id === l.compte ? " selected" : ""}>${esc(libCaisse(c))}</option>`).join("")}${estStock(l.categorie) || estVente(l.categorie) ? `<option value="__credit"${l.compte === "__credit" ? " selected" : ""}>${estStock(l.categorie) ? t("Je paierai plus tard (à crédit)", "I will pay later (on credit)") : t("Le client paiera plus tard (à crédit)", "The customer will pay later (on credit)")}</option>` : ""}</select>
       ${estStock(l.categorie) && l.compte === "__credit" ? `${champ("four", l.four, t("Nom du fournisseur", "Supplier name"))}<p class="settings-hint" data-ajout></p><label class="field"><span>${t("Échéance (facultatif)", "Due date (optional)")}</span><input class="text-input" type="date" data-f="ech" value="${esc(l.ech || "")}"></label>` : ""}
+      ${estVente(l.categorie) && l.compte === "__credit" ? `${champ("client", l.client, t("Nom du client", "Customer name"))}<p class="settings-hint" data-ajout></p><label class="field"><span>${t("Échéance (facultatif)", "Due date (optional)")}</span><input class="text-input" type="date" data-f="ech" value="${esc(l.ech || "")}"></label>` : ""}
       <button type="button" class="link-btn" data-oter="${i}">${t("Enlever", "Remove")}</button></div>`).join("");
     q("#daListe").querySelectorAll('[data-f="four"]').forEach((e) => e.setAttribute("list", "daFours"));
     q("#daListe").insertAdjacentHTML("beforeend", `<datalist id="daFours">${nomsFournisseurs(act().id)}</datalist>`);
+    q("#daListe").querySelectorAll('[data-f="client"]').forEach((e) => e.setAttribute("list", "daClients"));
+    q("#daListe").insertAdjacentHTML("beforeend", `<datalist id="daClients">${nomsClients(act().id)}</datalist>`);
     majAjouts();
     q("#daOk").hidden = !lignes.length;
   };
@@ -1016,12 +1057,13 @@ export function ouvrirDicteeActivite() {
     const vu = {};
     lignes.forEach((l, i) => {
       const p = q(`[data-i="${i}"] [data-ajout]`); if (!p) return;
-      const k = cleNom(l.four), somme = Math.round(num(l.somme)); p.textContent = k ? phraseAjout(act().id, l.four, somme, vu[k] || 0) : ""; vu[k] = (vu[k] || 0) + somme;
+      const vente = estVente(l.categorie), nom = vente ? l.client : l.four, k = cleNom(nom), cle = (vente ? "c:" : "f:") + k, somme = Math.round(num(l.somme));
+      p.textContent = k ? (vente ? phraseClient : phraseAjout)(act().id, nom, somme, vu[cle] || 0) : ""; vu[cle] = (vu[cle] || 0) + somme;
     });
   };
   const analyser = () => {
     const a = act(), cs = caissesOuvertes(a), mm = cs.find((c) => c.role === "momo");
-    lignes = analyserActivite(q("#daTexte").value, { aujourdhui: new Date(X.todayStr() + "T12:00:00"), modele: modeleDe(a) }).map((l) => ({ ...l, compte: l.credit && estStock(l.categorie) ? "__credit" : ((l.momo && mm) || cs[0] || {}).id, article: l.categorie === "Ventes" ? trouver(l.nom) : "" }));
+    lignes = analyserActivite(q("#daTexte").value, { aujourdhui: new Date(X.todayStr() + "T12:00:00"), modele: modeleDe(a) }).map((l) => ({ ...l, compte: l.credit && (estStock(l.categorie) || estVente(l.categorie)) ? "__credit" : ((l.momo && mm) || cs[0] || {}).id, article: l.categorie === "Ventes" ? trouver(l.nom) : "" }));
     q("#budErr").textContent = lignes.length ? "" : t("Je n'ai trouvé aucune somme.", "I found no amount.");
     rendre();
   };
@@ -1035,12 +1077,18 @@ export function ouvrirDicteeActivite() {
     if (l.some((x) => !(x.somme > 0) || (estStock(x.categorie) && !(x.nom && x.qte > 0)))) { err.textContent = t("Complète chaque ligne : somme (et article et quantité pour le stock).", "Complete each line: amount (and item and quantity for stock)."); return; }
     if (l.some((x) => estStock(x.categorie) && x.compte === "__credit" && !String(x.four || "").trim())) { err.textContent = t("Écris le nom du fournisseur.", "Write the supplier name."); return; }
     if (l.some((x) => estVente(x.categorie) && x.article && !(x.qte > 0))) { err.textContent = t("Écris la quantité vendue.", "Write the quantity sold."); return; }
+    if (l.some((x) => estVente(x.categorie) && x.compte === "__credit" && !String(x.client || "").trim())) { err.textContent = t("Écris le nom du client.", "Write the customer name."); return; }
     q("#daOk").disabled = true;
     for (const x of l) {
       const tx = { id: "tx_" + Date.now() + "_" + alea5(), type: CATS_MODELE[modeleDe(a)].revenu.includes(x.categorie) ? "revenu" : "depense", category: x.categorie, date: x.date, note: x.nom, amount: x.somme, compte: x.compte };
       if (x.compte === "__credit" && estStock(x.categorie)) {   // à crédit : le stock monte, aucun argent ne sort
         if (!entrerStock(a.id, [{ nom: x.nom, qte: x.qte, unite: x.unite, somme: x.somme }], "achat", x.date)) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); q("#daOk").disabled = false; return; }
         ajouterDette(a.id, x.four, x.somme, x.ech, true); sauver(); lignes.shift(); continue;
+      }
+      if (x.compte === "__credit" && estVente(x.categorie)) {   // vente à crédit
+        const ref = "vc_" + Date.now() + "_" + alea5(), cout = x.article ? vendreStock([{ articleId: x.article, qte: x.qte }], x.date, ref) : 0;
+        if (cout === null) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); q("#daOk").disabled = false; return; }
+        ajouterCreance(a.id, x.client, x.somme, x.ech, cout, ref); sauver(); lignes.shift(); continue;
       }
       if (x.compte === "__credit") tx.compte = caissesOuvertes(a)[0].id;
       if (estStock(x.categorie)) {
@@ -1461,7 +1509,9 @@ export function caisseParDefaut() {
   return (cs.find((c) => c.id === m) || cs[0] || { id: "" }).id;
 }
 const txEspace = (x) => estActivite(x) && (!activiteSel() || caissesDe(activiteSel()).includes(compteDe(x)));
+export const fermerAccordeons = () => document.querySelectorAll("#panel-finance details[open]").forEach((d) => { d.open = false; });
 export function versEspace(nom) {
+  fermerAccordeons();
   espace = nom === "activite" && aActiviteVive() ? "activite" : "perso";
   rendreActivite();
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1752,17 +1802,47 @@ function ouvrirPaiementCredit(id) {
     m.querySelector("#cpOk").disabled = true;
     const ps = client ? 0 : Math.min(mt, partStock(c)), compte = m.querySelector("#cpCaisse").value, cat = m.querySelector("#cpCat"), catS = modeleDe(a) === "service" ? CATS_STOCK[1] : CATS_STOCK[0];
     if (!client) c.resteStock = partStock(c) - ps;   // le stock est payé en premier
+    const plusClient = {};
+    if (client && c.ventes) {   // vente à crédit : la part du coût qui correspond à l'argent reçu entre dans le bénéfice maintenant
+      const cout = mt >= c.montantRestant ? (c.resteCout || 0) : Math.round((c.resteCout || 0) * mt / c.montantRestant);
+      c.resteCout = (c.resteCout || 0) - cout; plusClient.coutCredit = cout; if (cout) plusClient.coutStock = cout;
+    }
     c.montantRestant -= mt; sauver();
     const noter = (montant, category, plus) => X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + alea5(), type: client ? "revenu" : "depense", category, date, note: (client ? t("Paiement — ", "Payment — ") : t("Payé à ", "Paid to ")) + c.nom, amount: montant, compte, credit: c.id, ...plus });
     if (ps > 0) await noter(ps, catS, { stock: true });
-    if (mt > ps) await noter(mt - ps, client ? catPaiementClient(a) : cat.value, {});
+    if (mt > ps) await noter(mt - ps, client ? catPaiementClient(a) : cat.value, plusClient);
     fermer(); X.rerender(); rendreActivite();
   });
 }
 function supprimerCredit(id) {
   const c = (B.credits || []).find((x) => x.id === id); if (!c) return;
+  if (c.sens === "client" && c.ventes && c.montantRestant > 0) { retirerCreance(c); return; }
   if (!confirm(t("Supprimer « " + c.nom + " » de la liste ? Les mouvements déjà enregistrés restent dans ta caisse." + (c.achatStock ? " Le stock entré à cet achat reste aussi : corrige-le dans le stock si besoin." : ""), "Delete “" + c.nom + "” from the list? Movements already recorded stay in your till." + (c.achatStock ? " The stock entered with this purchase stays too: fix it in stock if needed." : "")))) return;
   B.credits = B.credits.filter((x) => x.id !== id); sauver(); rendreActivite();
+}
+/* Une vente à crédit ne s'efface pas en silence : erreur de saisie (le stock revient) ou client qui ne paiera pas (c'est une perte). */
+function retirerCreance(c) {
+  const intacte = c.montantRestant === c.montantInitial && c.ventes.reduce((s, v) => s + v.total, 0) === c.montantInitial;
+  const a = (B.activites || []).find((x) => x.id === c.activiteId);
+  const m = ouvrir(`${entete(t("Retirer « ", "Remove “") + esc(c.nom) + t(" »", "”"))}
+    <p class="settings-hint">${t("Il reste ", "Still owed: ")}${money(c.montantRestant)}${t(" à recevoir. Que s'est-il passé ?", ". What happened?")}</p>
+    ${intacte ? `<button type="button" class="btn-secondary full" id="rcErreur">${t("Noté par erreur : le stock revient", "Recorded by mistake: stock comes back")}</button>` : ""}
+    <button type="button" class="btn-secondary full" id="rcPerte" style="margin-top:10px;">${t("Il ne paiera pas : c'est une perte", "They will not pay: it is a loss")}</button>
+    <p class="bud-err" id="budErr"></p><div class="bud-actions"><button type="button" class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  const oter = () => { B.credits = B.credits.filter((x) => x.id !== c.id); sauver(); fermer(); X.rerender(); rendreActivite(); };
+  const err = m.querySelector("#rcErreur");
+  if (err) err.addEventListener("click", () => {
+    if (stockActuel() === undefined) { m.querySelector("#budErr").textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); return; }
+    oublierTx(c.ventes.map((v) => v.id)); oter();
+  });
+  m.querySelector("#rcPerte").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    const cout = c.resteCout || 0, caisse = caissesOuvertes(a)[0];
+    // Mouvement à 0 : aucun argent ne bouge, mais le coût de la marchandise partie réduit le bénéfice.
+    if (cout > 0 && caisse) await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + alea5(), type: "revenu", category: "Ventes", date: X.todayStr(), note: (t("Jamais payé — ", "Never paid — ") + c.nom).slice(0, 80), amount: 0, compte: caisse.id, coutStock: cout });
+    oter();
+  });
 }
 
 /* ============================================================
