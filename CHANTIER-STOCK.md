@@ -38,7 +38,27 @@ Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; e
 - **N2, à savoir** : le coût des marchandises vendues n'est compté qu'à partir de N3 : d'ici là le bénéfice est « provisoire » (trop haut). La dictée et les dépenses fréquentes notent encore un achat de stock comme une dépense simple.
 - **P3 validé le 21/12** (achat à crédit, à construire). **P7 encore à décider** : que devient le stock d'une activité qu'on retire ?
 
-## 0 septies. REPRENDRE ICI : P4 en discussion (rien à construire avant sa validation)
+## 0 octies. REPRENDRE ICI (22/12) : cadres Clients/Fournisseurs, puis N4 (validé)
+
+**Ordre de travail : A, puis B. Mettre à jour cette section après chaque publication.**
+
+### A. Cadres de couleur dans « Clients et fournisseurs » (demandé le 22/12, avec captures) — à faire
+On ne repère pas assez vite ce que les clients doivent et ce qu'on doit aux fournisseurs (une activité ou « Tout »). Deux cadres à fond léger : **clients = vert clair (ou bleu ciel)**, **fournisseurs = rouge très doux**.
+
+### B. N4, décision du 22/12 (il est d'accord avec tout) — à faire
+- « J'ai utilisé / perdu » (plan N4) **et** « Pris pour la maison ».
+- **Pris pour la maison** : sort du stock **au prix d'achat**, **ne touche pas au bénéfice**, et la personne **doit choisir** (rien par défaut) :
+  1. **C'est ma paie** : comme « Je me paie » en marchandise ; ni la caisse ni l'argent disponible ne bougent ; **compte pour la dîme** (décision du 22/12).
+  2. **Je reprends mon apport** : diminue l'apport restant à reprendre ; limité à ce qui reste.
+  3. **Je le rendrai à l'activité** : il doit cette somme à son activité. Les apports suivants remboursent d'abord ; seul le surplus est un apport qu'il peut reprendre. Un apport fait avant ne peut pas être repris sans déduire d'abord la dette.
+- **Alerte** (sans bloquer) quand ce qu'il retire (argent et marchandises) dépasse ce que l'activité a gagné sur les 3 derniers mois : « Tu prends plus que ton activité ne gagne. »
+- S'il veut payer la marchandise au prix de vente, c'est une vente ordinaire.
+- Correction d'une phrase dite à l'utilisateur : en dîme « sur le bénéfice », la marchandise prise **n'est pas** déjà dans le bénéfice ; il faut l'ajouter à la base (une seule fois).
+
+### C. À garder pour après (ne pas construire sans lui en parler)
+- Les marchandises et le matériel notés par « Ajouter ce que j'ai déjà » **ne comptent pas comme un apport** : quelqu'un qui a démarré avec du stock ne peut pas utiliser le choix 2.
+
+## 0 septies. P4 : la discussion (tranchée le 22/12, voir 0 octies)
 
 - **v145** : supprimer un paiement dans « Mouvements » (fournisseur, commande, avance) remet la dette sur sa carte. Ses vérifications sur téléphone (v144 et v145) sont encore à faire.
 - **P4, son idée** : rien ne doit partir à la maison sans que ça compte, sinon l'activité s'effondre en silence. La marchandise sort du stock, sans toucher au bénéfice, et la personne choisit : (1) c'est une paie, (2) c'est une reprise de son apport, (3) elle le doit à l'activité (dette personnelle envers l'activité ; les apports suivants la remboursent d'abord et cette part ne peut pas être reprise).
