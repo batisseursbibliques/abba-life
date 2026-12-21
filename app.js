@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi } from "./budget.js";
 import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock, oublierTx } from "./stock.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
@@ -2052,6 +2052,7 @@ function setupTxModal() {
 
   document.getElementById("txFavoris").addEventListener("click", (e) => { const b = e.target.closest("[data-fav]"); if (b) choisirFavori(b.dataset.fav); });
   document.getElementById("txCategory").addEventListener("change", () => { majTxProjet(); majTxDette(); majTxCompte(); });
+  document.getElementById("txCategory").addEventListener("change", (e) => { const c = document.getElementById("txCompte"); if (c && achatStockSiSuivi(e.target.value, c.value)) closeTxModal(); });
   document.getElementById("txAct").addEventListener("change", () => {   // K3 bis : changer d'activité change les caisses (et les catégories)
     document.getElementById("txCompte").innerHTML = ""; majTxCompte();
     const sel = document.getElementById("txCategory"), garde = sel.value;
@@ -2068,6 +2069,8 @@ function setupTxModal() {
   document.getElementById("txProjet").addEventListener("change", () => { document.getElementById("txProjetNouveau").hidden = document.getElementById("txProjet").value !== "nouveau"; });
   document.getElementById("txForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    // Activité qui suit son stock : un achat de stock passe par la fenêtre détaillée (le montant déjà tapé y est repris)
+    if (txType === "depense" && document.getElementById("txCompte") && achatStockSiSuivi(document.getElementById("txCategory").value, document.getElementById("txCompte").value, parseFloat(document.getElementById("txAmount").value))) { closeTxModal(); return; }
     const amount = parseFloat(document.getElementById("txAmount").value);
     if (!amount || amount <= 0) return;
     const sensProjet = txProjetActif(), choix = document.getElementById("txProjet").value;
