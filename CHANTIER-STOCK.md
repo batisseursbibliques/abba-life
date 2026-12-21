@@ -26,6 +26,8 @@ Date du plan : 20 décembre 2026.
 | P5 | « Retirer une activité » doit aussi traiter son stock et son matériel (sauvegarde et restauration : fait en N0) | À traiter avec le matériel | N1 |
 | P6 | « Retirer une activité » en gardant l'historique : son matériel ne compte plus, alors que la personne le possède peut-être encore | Proposer de le déplacer vers une autre activité | à valider avec l'utilisateur |
 
+**P6, en réflexion (21/12, pas encore validé)** : déplacer vers une autre activité ne convient pas toujours (une machine à coudre ne sert pas à l'édition de documents). Proposition de Claude, au moment de retirer une activité, demander ce que devient le matériel : **Je le garde** (hors activité, compte dans la valeur nette) · **Je l'ai vendu** (l'argent entre où la personne choisit, ni bénéfice ni revenu) · **Il sert à une autre activité** · **Je ne l'ai plus**.
+
 **P1, décision du 21/12** : bouton « Ajouter ce que j'ai déjà » validé. Demande de l'utilisateur : quand on **ajoute une activité de commerce**, l'écran pour ajouter ce qu'on possède déjà **s'ouvre à la suite**, avec le choix de le faire tout de suite ou **« Plus tard »** (le bouton reste disponible dans « Stock et matériel »).
 Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; en N2, on y ajoute les **marchandises**. Proposition de Claude : l'ouvrir pour **tous les types d'activité** (Mobile Money : matériel seulement).
 
