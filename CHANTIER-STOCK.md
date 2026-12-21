@@ -42,7 +42,7 @@ Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; e
 
 **Ordre de travail : A, puis B. Mettre à jour cette section après chaque publication.**
 
-### A. Cadres de couleur dans « Clients et fournisseurs » (demandé le 22/12, avec captures) — à faire
+### A. Cadres de couleur dans « Clients et fournisseurs » (demandé le 22/12, avec captures) — **fait, v146, à voir sur téléphone**
 On ne repère pas assez vite ce que les clients doivent et ce qu'on doit aux fournisseurs (une activité ou « Tout »). Deux cadres à fond léger : **clients = vert clair (ou bleu ciel)**, **fournisseurs = rouge très doux**.
 
 ### B. N4, décision du 22/12 (il est d'accord avec tout) — à faire
@@ -316,6 +316,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-22 | Cadres clients / fournisseurs | Clients sur vert clair, fournisseurs sur rouge doux (thème sombre compris). Vu dans un navigateur simulé à 360 px. Dernier commit sain avant : b58b0f3 | v146 | Ouvrir « Clients et fournisseurs » |
 | 2026-12-21 | Paiements supprimés | La dette revient sur sa carte. Testé dans un navigateur simulé : commande avec avance, fournisseur. Pas testé : fournisseur de stock à crédit. Dernier commit sain avant : 5ea9dee | v145 | Encaisser puis supprimer le mouvement : le client doit de nouveau la somme |
 | 2026-12-21 | Vente à crédit, accordéons | P8 construit (fenêtre de vente et dictée) ; Finance s'ouvre avec tous les accordéons fermés. Testé dans un navigateur simulé à 360 px (vente, paiement partiel, perte, erreur, encaissement supprimé, dictée). Pas vu sur un vrai téléphone. Dernier commit sain avant : d00adae | v144 | Vendre à crédit 20 cahiers pour 15 000 : stock −20, bénéfice inchangé ; encaisser 6 000 : bénéfice +2 000 |
 | 2026-12-21 | N3 | Ventes détaillées et vente dictée, coût de la marchandise vendue dans le bénéfice et la dîme, avertissement de quantité, annulation. Testé dans un navigateur simulé (360 px) : exemple des cahiers = bénéfice 5 000. Pas vu sur un vrai téléphone. Dernier commit sain avant : e74c723 | v143 | Vendre 20 cahiers pour 15 000 en détaillant : stock −20, bénéfice +5 000 ; supprimer la vente : le stock revient |
