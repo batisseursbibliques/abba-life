@@ -23,6 +23,7 @@
    La logique « quand inviter » est partagée avec l'accueil : /abba-batisseur/budget-cible.js
    ============================================================ */
 import * as C from "/abba-batisseur/budget-cible.js";
+import { analyserActivite } from "./dictee-act.js";
 import { rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe } from "./stock.js";
 
 let X = null;            // contexte fourni par app.js (données, outils)
@@ -910,6 +911,60 @@ export function achatStockSiSuivi(categorie, compteId, montant) {
   const c = B.comptes.find((x) => x.id === compteId);
   if (!c || c.type !== "activite" || !CATS_STOCK.includes(categorie) || !suit(c.activiteId)) return false;
   ouvrirAchat(compteId, montant); return true;
+}
+/* Dictée dans l'espace activité : un achat de stock dicté entre vraiment dans le stock (même geste que la fenêtre « Achat de stock »). */
+export function ouvrirDicteeActivite() {
+  const acts = vivesActs().filter((a) => !activiteSel() || a.id === activiteSel().id); if (!acts.length) return;
+  const m = ouvrir(`${entete(t("🎤 Dicter pour mon activité", "🎤 Dictate for my business"))}
+    ${acts.length > 1 ? `<label class="field"><span>${t("Activité", "Business")}</span><select id="daAct">${acts.map((a) => `<option value="${esc(a.id)}">${esc(a.nom)}</option>`).join("")}</select></label>` : ""}
+    <p class="settings-hint">${t("Touche la zone, puis le micro 🎤 de ton clavier. Exemple : « J'ai acheté 100 cahiers pour 50 000 et j'ai payé le transport 1 000. »", "Tap the box, then your keyboard microphone 🎤. Dictation is understood best in French.")}</p>
+    <textarea id="daTexte" rows="4" class="text-input"></textarea>
+    <button type="button" class="btn-primary full" id="daLire">${t("Analyser", "Analyse")}</button>
+    <div id="daListe"></div><p class="bud-err" id="budErr"></p>
+    <button type="button" class="btn-primary full" id="daOk" hidden>${t("Enregistrer", "Save")}</button>`);
+  m.classList.add("ret-fen");
+  const q = (s) => m.querySelector(s), act = () => { const s = q("#daAct"); return s ? acts.find((a) => a.id === s.value) : acts[0]; };
+  let lignes = [];
+  const genres = () => { const c = CATS_MODELE[modeleDe(act())]; return [...c.depense, ...c.revenu]; };
+  const estStock = (c) => CATS_STOCK.includes(c);
+  const rendre = () => {
+    const cs = caissesOuvertes(act()), champ = (f, v, ph, num) => `<input class="text-input" data-f="${f}" value="${esc(String(v || ""))}" placeholder="${ph}" aria-label="${ph}"${num ? ' type="number" inputmode="decimal" min="0"' : ""}>`;
+    q("#daListe").innerHTML = lignes.map((l, i) => `<div class="act-ligne" data-i="${i}"><select class="text-input" data-f="categorie">${genres().map((c) => `<option${c === l.categorie ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      ${champ("nom", l.nom, estStock(l.categorie) ? t("Article", "Item") : t("Détail", "Detail"))}
+      ${estStock(l.categorie) ? `<div class="st-duo">${champ("qte", l.qte, t("Quantité", "Quantity"), 1)}${champ("unite", l.unite, t("Unité", "Unit"))}</div>` : ""}
+      ${champ("somme", l.somme, t("Somme", "Amount"), 1)}
+      <select class="text-input" data-f="compte" aria-label="${t("Caisse", "Till")}">${cs.map((c) => `<option value="${esc(c.id)}"${c.id === l.compte ? " selected" : ""}>${esc(libCaisse(c))}</option>`).join("")}</select>
+      ${l.credit ? `<p class="settings-hint">${t("Achat à crédit ? Passe par le bouton « Stock » : ici l'argent sort de la caisse.", "On credit? Use the “Stock” button: here the money leaves the till.")}</p>` : ""}
+      <button type="button" class="link-btn" data-oter="${i}">${t("Enlever", "Remove")}</button></div>`).join("")
+      + (lignes.some((l) => l.categorie === "Ventes") ? `<p class="settings-hint">${t("Les ventes ne font pas encore baisser le stock (prochaine étape).", "Sales do not reduce stock yet (next step).")}</p>` : "");
+    q("#daOk").hidden = !lignes.length;
+  };
+  const analyser = () => {
+    const a = act(), cs = caissesOuvertes(a), mm = cs.find((c) => c.role === "momo");
+    lignes = analyserActivite(q("#daTexte").value, { aujourdhui: new Date(X.todayStr() + "T12:00:00"), modele: modeleDe(a) }).map((l) => ({ ...l, compte: ((l.momo && mm) || cs[0] || {}).id }));
+    q("#budErr").textContent = lignes.length ? "" : t("Je n'ai trouvé aucune somme.", "I found no amount.");
+    rendre();
+  };
+  q("#daLire").addEventListener("click", analyser);
+  m.addEventListener("input", (e) => { const r = e.target.closest("[data-i]"), f = e.target.dataset.f; if (r && f) lignes[r.dataset.i][f] = e.target.value; });
+  m.addEventListener("change", (e) => { if (e.target.id === "daAct" && lignes.length) analyser(); else if (e.target.dataset.f === "categorie") rendre(); });
+  m.addEventListener("click", (e) => { const b = e.target.closest("[data-oter]"); if (b) { lignes.splice(Number(b.dataset.oter), 1); rendre(); } });
+  q("#daOk").addEventListener("click", async () => {
+    const a = act(), err = q("#budErr");
+    const l = lignes.map((x) => ({ ...x, nom: String(x.nom).trim(), somme: Math.round(num(x.somme)), qte: num(x.qte) }));
+    if (l.some((x) => !(x.somme > 0) || (estStock(x.categorie) && !(x.nom && x.qte > 0)))) { err.textContent = t("Complète chaque ligne : somme (et article et quantité pour le stock).", "Complete each line: amount (and item and quantity for stock)."); return; }
+    q("#daOk").disabled = true;
+    for (const x of l) {
+      const tx = { id: "tx_" + Date.now() + "_" + alea5(), type: CATS_MODELE[modeleDe(a)].revenu.includes(x.categorie) ? "revenu" : "depense", category: x.categorie, date: x.date, note: x.nom, amount: x.somme, compte: x.compte };
+      if (estStock(x.categorie)) {
+        tx.stock = true;
+        if (!entrerStock(a.id, [{ nom: x.nom, qte: x.qte, unite: x.unite, somme: x.somme }], "achat", x.date, tx.id)) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); q("#daOk").disabled = false; return; }
+      }
+      await X.ajouterMouvement(tx);
+      lignes.shift();   // déjà enregistrée : jamais deux fois si on réessaie
+    }
+    fermer(); X.rerender(); rendreActivite();
+  });
 }
 function ouvrirArticle(id) {
   const a = article(id); if (!a) return;
