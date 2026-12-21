@@ -35,8 +35,8 @@ export function noterAchats(achats) {
   setTimeout(prevenir, 0);
 }
 /* ---------- Articles : valeur = coût total en stock ; prix moyen = valeur / qte ---------- */
-export const articlesDe = (actIds) => S.articles.filter((a) => actIds.includes(a.actId));
-export const valeurStock = (actIds) => articlesDe(actIds).reduce((s, a) => s + a.valeur, 0);
+export const articlesDe = (actIds) => S.articles.filter((a) => actIds.includes(a.actId) && !a.archive);
+export const valeurStock = (actIds) => articlesDe(actIds).reduce((s, a) => s + Math.max(0, a.valeur), 0);
 export const suit = (actId) => !!S.actif[actId];
 export const mvtsDe = (actIds) => S.mvts.filter((v) => actIds.includes(v.actId));
 const idNeuf = (p) => p + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
@@ -46,21 +46,46 @@ export function entrerStock(actId, lignes, motif, date, txId) {
   lignes.forEach((l) => {
     let a = S.articles.find((x) => x.actId === actId && x.nom.toLowerCase() === l.nom.toLowerCase());
     if (!a) { a = { id: idNeuf("art_"), actId, nom: l.nom, unite: l.unite || "", qte: 0, valeur: 0 }; S.articles.push(a); }
-    a.qte += l.qte; a.valeur += l.somme;
+    delete a.archive; a.qte += l.qte; a.valeur += l.somme;
     S.mvts.push({ id: idNeuf("mv_"), date, actId, articleId: a.id, sens: "entree", qte: l.qte, valeur: l.somme, motif, ...(txId ? { txId } : {}) });
   });
   S.actif[actId] = true; enregistrer(); return true;
 }
 export const article = (id) => S.articles.find((a) => a.id === id);
+/* ---------- Ventes (N3) : le stock sort au prix moyen. Sans quantité connue : le dernier prix d'achat. ---------- */
+export function coutDe(id, qte) {
+  const a = article(id); if (!a || !(qte > 0)) return 0;
+  if (a.qte > 0 && a.valeur > 0) return Math.round(qte === a.qte ? a.valeur : (a.valeur / a.qte) * qte);
+  const der = S.mvts.filter((v) => v.articleId === id && v.sens === "entree" && v.qte > 0).pop();
+  return der ? Math.round((der.valeur / der.qte) * qte) : 0;
+}
+/* lignes : [{ articleId, qte }]. Renvoie le coût total (à figer sur le mouvement de vente), ou null si le registre n'est pas prêt.
+   Vendre plus que le stock connu est permis : la quantité devient négative. */
+export function vendreStock(lignes, date, txId) {
+  if (!pret) return null;
+  let total = 0;
+  lignes.forEach((l) => {
+    const a = article(l.articleId); if (!a) return;
+    const cout = coutDe(a.id, l.qte);
+    a.qte -= l.qte; a.valeur -= cout; total += cout;
+    S.mvts.push({ id: idNeuf("mv_"), date, actId: a.actId, articleId: a.id, sens: "sortie", qte: l.qte, valeur: cout, motif: "vente", txId });
+  });
+  enregistrer(); return total;
+}
 export function corrigerArticle(id, champs) { const a = article(id); if (a) { Object.assign(a, champs); enregistrer(); } }
-export function supprimerArticle(id) { S.articles = S.articles.filter((a) => a.id !== id); S.mvts = S.mvts.filter((v) => v.articleId !== id); enregistrer(); }
+export function supprimerArticle(id) {
+  const a = article(id); if (!a) return;
+  if (S.mvts.some((v) => v.articleId === id && v.sens === "sortie")) Object.assign(a, { archive: true, qte: 0, valeur: 0 });   // déjà vendu : on garde l'histoire
+  else { S.articles = S.articles.filter((x) => x.id !== id); S.mvts = S.mvts.filter((v) => v.articleId !== id); }
+  enregistrer();
+}
 
 export function oublierTx(ids) {
   const set = new Set(ids), avant = S.materiels.length;
   let change = false;
-  S.mvts = S.mvts.filter((v) => {   // achat supprimé : le stock revient comme avant
+  S.mvts = S.mvts.filter((v) => {   // achat ou vente supprimé : le stock revient comme avant
     if (!v.txId || !set.has(v.txId)) return true;
-    const a = article(v.articleId); if (a) { a.qte -= v.qte; a.valeur = Math.max(0, a.valeur - v.valeur); }
+    const a = article(v.articleId), sens = v.sens === "sortie" ? -1 : 1; if (a) { a.qte -= sens * v.qte; a.valeur -= sens * v.valeur; if (v.sens === "sortie") delete a.archive; }
     change = true; return false;
   });
   S.articles = S.articles.filter((a) => a.qte !== 0 || a.valeur !== 0 || S.mvts.some((v) => v.articleId === a.id));
@@ -95,8 +120,8 @@ export function rendreStock(ctx) {
   if (sum) sum.textContent = (actifs.length ? t("Stock ", "Stock ") + money(valeurStock(ids)) + " · " : "") + t("Matériel ", "Equipment ") + money(valeurMateriel(ids));
   const ETATS = { service: t("En service", "In use"), panne: t("En panne", "Broken down"), hors: t("Hors d'usage ou perdu", "Scrapped or lost"), vendu: t("Vendu", "Sold") };
   const ligneMat = (m) => `<div class="st-ligne"><div class="st-nom"><b>${esc(m.nom)}</b><small>${ETATS[m.etat]}</small></div><div class="st-droite"><span class="st-val">${money(m.valeur)}</span><button class="link-btn" data-mat="${esc(m.id)}">${t("Modifier", "Edit")}</button></div></div>`;
-  const unite = (a) => a.qte + (a.unite ? " " + esc(a.unite) : "");
-  const ligneArt = (a) => `<div class="st-ligne"><div class="st-nom"><b>${esc(a.nom)}</b><small>${unite(a)}</small></div><div class="st-droite"><span class="st-val">${money(a.valeur)}</span><button class="link-btn" data-art="${esc(a.id)}">${t("Corriger", "Fix")}</button></div></div>`;
+  const unite = (a) => a.qte + (a.unite ? " " + esc(a.unite) : "") + (a.qte < 0 ? " · " + t("à vérifier", "to check") : "");
+  const ligneArt = (a) => `<div class="st-ligne"><div class="st-nom"><b>${esc(a.nom)}</b><small>${unite(a)}</small></div><div class="st-droite"><span class="st-val">${money(Math.max(0, a.valeur))}</span><button class="link-btn" data-art="${esc(a.id)}">${t("Corriger", "Fix")}</button></div></div>`;
   const ouvert = (id) => (document.getElementById(id) || {}).open ? " open" : "";
   const sous = (titre, resume, corps) => `<p class="st-sous"><b>${titre}</b>${resume ? `<span>${resume}</span>` : ""}</p>${corps}`;
   const accActivite = (a) => {
