@@ -1472,3 +1472,15 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .vente label{font-size:13px;color:var(--ink-soft);}
 .st-duo{display:flex;gap:8px;}
 .st-duo .text-input{flex:1;min-width:0;}
+/* Stock et matériel : boutons du haut, accordéon par activité, onglets (retours du 21/12) */
+.st-haut{display:flex;gap:10px;margin:4px 0 14px;}
+.st-gros{flex:1;min-height:48px;margin:0;}
+.st-act{margin:10px 0 0;}
+.st-sous{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:14px 0 0;padding-bottom:6px;border-bottom:2px solid color-mix(in srgb,var(--gold) 55%,transparent);}
+.st-sous b{font-size:15px;}
+.st-sous span{font-size:12.5px;color:var(--ink-soft);}
+.st-suivi{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0 4px;}
+.st-onglets{display:flex;gap:8px;margin:6px 0 14px;}
+.st-onglet{flex:1;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:transparent;color:inherit;font:inherit;font-weight:600;line-height:1.25;}
+.st-onglet.on{background:var(--navy);color:#fff;border-color:var(--navy);}
+.ret-fen .st-onglet[hidden]{display:none !important;}

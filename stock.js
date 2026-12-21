@@ -85,42 +85,39 @@ export const present = (m) => m.etat !== "hors" && m.etat !== "vendu";
 export const materielsDe = (actIds) => S.materiels.filter((m) => actIds.includes(m.actId));
 export const valeurMateriel = (actIds) => materielsDe(actIds).filter(present).reduce((s, m) => s + m.valeur, 0);
 
-/* ctx : { acts: [{ id, nom, modele }], t, esc } ; acts = activité choisie, ou toutes les activités vivantes. */
+/* ctx : { acts: [{ id, nom, modele }], t, esc, money } ; acts = activité choisie, ou toutes les activités vivantes.
+   Organisation (retours du 21/12) : deux boutons en haut (Matériel, Stock), puis un accordéon par activité (son stock, son matériel, son suivi). */
 export function rendreStock(ctx) {
   dernier = ctx;
   const w = document.getElementById("budActStockWrap"), sum = document.getElementById("finActStockSum"); if (!w) return;
-  const { acts, t, esc } = ctx, avecStock = acts.filter((a) => a.modele !== "momo"), actifs = avecStock.filter((a) => S.actif[a.id]);
-  const { money } = ctx, ids = acts.map((a) => a.id), mats = materielsDe(ids), total = valeurMateriel(ids);
-  if (sum) sum.textContent = (actifs.length ? t("Stock ", "Stock ") + money(valeurStock(ids)) + " · " : "") + t("Matériel ", "Equipment ") + money(total);
+  const { acts, t, esc, money } = ctx, ids = acts.map((a) => a.id);
+  const avecStock = acts.filter((a) => a.modele !== "momo"), actifs = avecStock.filter((a) => S.actif[a.id]);
+  if (sum) sum.textContent = (actifs.length ? t("Stock ", "Stock ") + money(valeurStock(ids)) + " · " : "") + t("Matériel ", "Equipment ") + money(valeurMateriel(ids));
   const ETATS = { service: t("En service", "In use"), panne: t("En panne", "Broken down"), hors: t("Hors d'usage ou perdu", "Scrapped or lost"), vendu: t("Vendu", "Sold") };
-  const ligne = (m) => `<div class="st-ligne"><div class="st-nom"><b>${esc(m.nom)}</b><small>${ETATS[m.etat]}${acts.length > 1 ? " · " + esc((acts.find((a) => a.id === m.actId) || {}).nom || "") : ""}</small></div><div class="st-droite"><span class="st-val">${money(m.valeur)}</span><button class="link-btn" data-mat="${esc(m.id)}">${t("Modifier", "Edit")}</button></div></div>`;
-  const presents = mats.filter(present), partis = mats.filter((m) => !present(m));
-  const ouvert = (id) => (document.getElementById(id) || {}).open ? " open" : "";
-  const carte = (id, titre, resume, corps) => `<details class="card acc" id="${id}"${ouvert(id)}><summary><span class="acc-title">${titre}</span><span class="acc-hint">${resume}</span></summary><div class="acc-body">${corps}</div></details>`;
-  const liste = carte("actMatListe", t("Mon matériel", "My equipment"), money(total), `
-    ${presents.map(ligne).join("") || `<p class="st-aide">${t("Aucun matériel noté.", "No equipment recorded.")}</p>`}
-    ${partis.length ? `<p class="eyebrow st-titre">${t("Retiré (ne compte plus)", "Removed (no longer counted)")}</p>${partis.map(ligne).join("")}` : ""}
-    <button type="button" class="btn-secondary st-bouton" data-stock-deja${pret ? "" : " disabled"}>${t("+ Ajouter ce que j'ai déjà", "+ Add what I already have")}</button>
-    <p class="st-aide">${t("Pour un nouvel achat : + Mouvement, Dépense, Achat de matériel. Écris son nom dans la note.", "For a new purchase: + Movement, Expense, Equipment purchase. Write its name in the note.")}</p>`);
-  const suivi = avecStock.map((a) => `<div class="st-ligne"><div class="st-nom"><b>${esc(a.nom)}</b><small class="st-etat${S.actif[a.id] ? " oui" : ""}">${S.actif[a.id] ? t("✓ Stock suivi", "✓ Stock tracked") : t("Non suivi", "Not tracked")}</small></div><button type="button" class="link-btn" data-stock-act="${esc(a.id)}"${pret ? "" : " disabled"}>${S.actif[a.id] ? t("Arrêter", "Stop") : t("Suivre mon stock", "Track my stock")}</button></div>`).join("");
+  const ligneMat = (m) => `<div class="st-ligne"><div class="st-nom"><b>${esc(m.nom)}</b><small>${ETATS[m.etat]}</small></div><div class="st-droite"><span class="st-val">${money(m.valeur)}</span><button class="link-btn" data-mat="${esc(m.id)}">${t("Modifier", "Edit")}</button></div></div>`;
   const unite = (a) => a.qte + (a.unite ? " " + esc(a.unite) : "");
-  const articles = articlesDe(avecStock.map((a) => a.id)).sort((x, y) => x.nom.localeCompare(y.nom));
-  const rangee = (a) => `<div class="st-ligne"><div class="st-nom"><b>${esc(a.nom)}</b><small>${unite(a)}${acts.length > 1 ? " · " + esc((acts.find((x) => x.id === a.actId) || {}).nom || "") : ""}</small></div><div class="st-droite"><span class="st-val">${money(a.valeur)}</span><button class="link-btn" data-art="${esc(a.id)}">${t("Corriger", "Fix")}</button></div></div>`;
-  const listeArt = actifs.length || articles.length ? `${articles.map(rangee).join("") || `<p class="st-aide">${t("Aucun article pour l'instant.", "No items yet.")}</p>`}
-    <button type="button" class="btn-secondary st-bouton" data-stock-achat${pret && actifs.length ? "" : " disabled"}>${t("+ Acheter du stock", "+ Buy stock")}</button>
-    <button type="button" class="btn-secondary st-bouton" data-stock-deja${pret ? "" : " disabled"}>${t("+ Ajouter ce que j'ai déjà", "+ Add what I already have")}</button>
-    <p class="eyebrow st-titre">${t("Suivi par activité", "Tracking by business")}</p>` : "";
-  const blocStock = avecStock.length ? carte("actStockListe", t("Mon stock", "My stock"), actifs.length ? t("Suivi activé", "Tracking on") : t("Pas encore activé", "Not turned on"), `
-    ${listeArt || `<p class="st-aide">${t("Suivre ton stock te permet de savoir ce que tu as.", "Tracking your stock shows what you have.")}</p>`}
-    ${suivi}`) : "";
-  w.innerHTML = `<section class="vue-bloc vue-activite"><h3 class="vue-titre">${t("Stock et matériel", "Stock and equipment")}</h3><div class="vue-corps">
-    ${liste}${blocStock}
-    <div class="st-regle"><p><b>${t("Stock", "Stock")}</b> : ${t("ce qui se consomme, se revend ou s'use à chaque commande.", "what is used up, resold or consumed with each order.")}</p><p><b>${t("Matériel", "Equipment")}</b> : ${t("ce qui te sert pendant des mois ou des années.", "what serves you for months or years.")}</p></div></div></section>`;
+  const ligneArt = (a) => `<div class="st-ligne"><div class="st-nom"><b>${esc(a.nom)}</b><small>${unite(a)}</small></div><div class="st-droite"><span class="st-val">${money(a.valeur)}</span><button class="link-btn" data-art="${esc(a.id)}">${t("Corriger", "Fix")}</button></div></div>`;
+  const ouvert = (id) => (document.getElementById(id) || {}).open ? " open" : "";
+  const sous = (titre, resume, corps) => `<p class="st-sous"><b>${titre}</b>${resume ? `<span>${resume}</span>` : ""}</p>${corps}`;
+  const accActivite = (a) => {
+    const id = "stAct_" + a.id, momo = a.modele === "momo", mats = materielsDe([a.id]), presents = mats.filter(present), partis = mats.filter((m) => !present(m));
+    const arts = articlesDe([a.id]).sort((x, y) => x.nom.localeCompare(y.nom)), suivi = !!S.actif[a.id];
+    const resume = (momo ? "" : (suivi ? t("Stock ", "Stock ") + money(valeurStock([a.id])) + " · " : "")) + t("Matériel ", "Equipment ") + money(valeurMateriel([a.id]));
+    const blocS = momo ? "" : sous(t("Son stock", "Its stock"), suivi ? t("Suivi activé", "Tracking on") : t("Pas suivi", "Not tracked"),
+      `${arts.map(ligneArt).join("") || `<p class="st-aide">${suivi ? t("Aucun article pour l'instant.", "No items yet.") : t("Suivre ton stock te permet de savoir ce que tu as.", "Tracking your stock shows what you have.")}</p>`}
+       <div class="st-suivi"><span class="st-etat${suivi ? " oui" : ""}">${suivi ? t("✓ Stock suivi", "✓ Stock tracked") : t("Non suivi", "Not tracked")}</span><button type="button" class="link-btn" data-stock-act="${esc(a.id)}"${pret ? "" : " disabled"}>${suivi ? t("Arrêter", "Stop") : t("Suivre mon stock", "Track my stock")}</button></div>`);
+    const blocM = sous(t("Son matériel", "Its equipment"), money(valeurMateriel([a.id])),
+      `${presents.map(ligneMat).join("") || `<p class="st-aide">${t("Aucun matériel noté.", "No equipment recorded.")}</p>`}
+       ${partis.length ? `<p class="eyebrow st-titre">${t("Retiré (ne compte plus)", "Removed (no longer counted)")}</p>${partis.map(ligneMat).join("")}` : ""}`);
+    return `<details class="card acc st-act" id="${id}"${ouvert(id)}><summary><span class="acc-title">${esc(a.nom)}</span><span class="acc-hint">${resume}</span></summary><div class="acc-body">${blocS}${blocM}</div></details>`;
+  };
+  w.innerHTML = `<div class="st-haut"><button type="button" class="btn-primary st-gros" data-st-genre="materiel"${pret ? "" : " disabled"}>${t("Matériel", "Equipment")}</button><button type="button" class="btn-primary st-gros" data-st-genre="stock"${pret && avecStock.length ? "" : " disabled"}>${t("Stock", "Stock")}</button></div>
+    ${acts.map(accActivite).join("") || `<p class="st-aide">${t("Ajoute d'abord une activité.", "Add a business first.")}</p>`}
+    <div class="st-regle"><p><b>${t("Stock", "Stock")}</b> : ${t("ce qui se consomme, se revend ou s'use à chaque commande.", "what is used up, resold or consumed with each order.")}</p><p><b>${t("Matériel", "Equipment")}</b> : ${t("ce qui te sert pendant des mois ou des années.", "what serves you for months or years.")}</p></div>`;
   w.onclick = (e) => {
     const art = e.target.closest("[data-art]"); if (art) { ctx.ouvrirArticle(art.dataset.art); return; }
-    if (e.target.closest("[data-stock-achat]")) { ctx.ouvrirAchat(); return; }
     const mat = e.target.closest("[data-mat]"); if (mat) { ctx.ouvrirMateriel(mat.dataset.mat); return; }
-    if (e.target.closest("[data-stock-deja]")) { ctx.ouvrirDeja(); return; }
+    const g = e.target.closest("[data-st-genre]"); if (g) { ctx.ouvrirChoix(g.dataset.stGenre); return; }
     const b = e.target.closest("[data-stock-act]"); if (!b || !pret) return;
     const id = b.dataset.stockAct; if (S.actif[id]) delete S.actif[id]; else S.actif[id] = true;
     sauver();
