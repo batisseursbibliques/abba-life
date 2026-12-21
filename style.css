@@ -1454,3 +1454,19 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 /* Mouvements : sous-accordéons (tous fermés à l'ouverture) */
 .fin-sec #finSecMouv details.card.acc{margin:8px 0 !important;}
 .fin-sec #finSecMouv .tx-list-wrap{margin:0;}
+
+/* ===== Stock et matériel ===== */
+.st-ligne{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);}
+.st-nom{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere;}
+.st-nom small,.st-aide{font-size:12.5px;color:var(--ink-soft);line-height:1.45;}
+.st-etat.oui{color:var(--sage);font-weight:600;}
+.st-droite{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto;}
+.st-val{font-weight:700;white-space:nowrap;}
+.st-bouton{display:block;width:100%;min-height:44px;margin:16px 0 0;}
+.st-aide{margin:10px 0 0;}
+.st-titre{margin:16px 0 0;}
+.st-regle{margin-top:14px;padding:4px 14px;border-left:4px solid var(--gold);background:color-mix(in srgb,var(--gold) 12%,transparent);border-radius:8px;font-size:13px;line-height:1.45;}
+.st-regle p{margin:8px 0;}
+.ret-fen [hidden]{display:none !important;}
+.vente{display:flex;flex-direction:column;}
+.vente label{font-size:13px;color:var(--ink-soft);}
