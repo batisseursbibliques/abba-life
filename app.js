@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, ouvrirDicteeActivite } from "./budget.js";
+import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, peutDetailler, ouvrirVente, ouvrirDicteeActivite } from "./budget.js";
 import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock, oublierTx } from "./stock.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
@@ -2021,6 +2021,7 @@ function majTxCompte() {
   document.getElementById("txCompteLabel").textContent = (modeAct ? (EN_ ? "Business money · " : "Argent de l'activité · ") : "") + (txType === "depense" ? (EN_ ? "Paid with" : "Payé avec (d'où sort l'argent)") : (EN_ ? "Received on" : "Reçu sur (où entre l'argent)"));
   const defaut = modeAct ? (liste[0] ? liste[0].id : "") : compteParDefaut();
   const garde = sel.value; sel.innerHTML = optionsListe(liste, liste.some((c) => c.id === garde) ? garde : (liste.some((c) => c.id === defaut) ? defaut : (liste[0] ? liste[0].id : "")));
+  majTxDetail();
 }
 
 /* ---------- Modale nouveau mouvement ---------- */
@@ -2066,6 +2067,11 @@ function setupTxModal() {
     if ([...sel.options].some((o) => o.value === garde)) sel.value = garde;
   });
   document.getElementById("txDette").addEventListener("change", majTxDette);
+  document.getElementById("txForm").addEventListener("change", majTxDetail);   // N3 : après les autres écouteurs
+  document.getElementById("txDetail").addEventListener("click", () => {
+    const v = (id) => document.getElementById(id).value;
+    closeTxModal(); ouvrirVente(v("txCompte"), parseFloat(v("txAmount")), v("txDate"));
+  });
   document.getElementById("txProjet").addEventListener("change", () => { document.getElementById("txProjetNouveau").hidden = document.getElementById("txProjet").value !== "nouveau"; });
   document.getElementById("txForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2372,6 +2378,13 @@ function setupDictee() {
   z.addEventListener("click", (e) => { if (e.target.id === "dicteeEnregistrer") dicteeEnregistrer(); else if (e.target.id === "dicteeFermerOk") dicteeFermer(); });
 }
 
+/* N3 : « Détailler les articles vendus » (Revenu > Ventes d'une activité qui suit son stock) */
+function majTxDetail() {
+  const b = document.getElementById("txDetail"); if (!b) return;
+  b.textContent = EN_ ? "Detail the items sold" : "Détailler les articles vendus";
+  b.hidden = !(txType === "revenu" && !document.getElementById("txCompteWrap").hidden && peutDetailler(document.getElementById("txCategory").value, document.getElementById("txCompte").value));
+}
+
 function fillCategorySelect() {
   const sel = document.getElementById("txCategory");
   const cats = modeAct ? categoriesActivite(document.getElementById("txCompte").value)[txType === "revenu" ? "revenu" : "depense"] : (txType === "revenu" ? INCOME_CATEGORIES_DICTEE : EXPENSE_CATEGORIES);
@@ -2461,6 +2474,7 @@ function openTxModal() {
   document.getElementById("txAct").innerHTML = ""; majTxAct();
   document.getElementById("txCompte").innerHTML = ""; majTxCompte();
   if (modeAct) fillCategorySelect();   // les catégories suivent le modèle de la caisse choisie (K3)
+  majTxDetail();
   majTxFavoris();
   document.getElementById("txModalOverlay").classList.add("open");
 }

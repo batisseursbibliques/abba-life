@@ -1494,3 +1494,5 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .st-act > summary{background:var(--navy);border-radius:8px;}
 .st-act > summary .acc-title,.st-act > summary .acc-hint{color:#fff !important;}
 .st-act > summary::marker,.st-act > summary::-webkit-details-marker{color:#fff;}
+#txDetail{display:block;margin:-4px 0 12px;}
+#txDetail[hidden]{display:none;}
