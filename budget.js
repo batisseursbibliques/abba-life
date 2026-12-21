@@ -872,7 +872,25 @@ function ouvrirDeja(actIds) {
     fermer();
   });
 }
-const lieuxVente = (sauf) => B.comptes.filter((c) => !c.archive && !(sauf || []).includes(c.id)).map((c) => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join("");
+/* Bloc « vente » : prix, puis où va l'argent (argent personnel, ou réinvesti dans une activité, puis sa caisse). sauf : l'activité qu'on retire. */
+const optCaisses = (l, lib) => l.map((c) => `<option value="${esc(c.id)}">${esc(lib(c))}</option>`).join("");
+const caissesOuvertes = (a) => caissesDe(a).map((id) => B.comptes.find((c) => c.id === id)).filter((c) => c && !c.archive);
+function blocVente(sauf) {
+  const pers = B.comptes.filter((c) => c.type !== "activite" && !c.archive), acts = vivesActs().filter((a) => a.id !== sauf);
+  return `<div class="vente" hidden><label>${t("Prix de vente", "Sale price")}<input class="text-input" data-v-prix type="number" inputmode="numeric" min="0"></label>
+    <label>${t("Où va l'argent ?", "Where does the money go?")}<select class="text-input" data-v-dest>${pers.length ? `<option value="perso">${t("Dans mon argent personnel", "To my personal money")}</option>` : ""}${acts.length ? `<option value="act">${t("Réinvesti dans une activité", "Reinvested in a business")}</option>` : ""}</select></label>
+    <label data-v-bperso>${t("Dans quoi ?", "Into what?")}<select class="text-input" data-v-perso>${optCaisses(pers, (c) => c.nom)}</select></label>
+    <label data-v-bact>${t("Quelle activité ?", "Which business?")}<select class="text-input" data-v-act>${acts.map((a) => `<option value="${esc(a.id)}">${esc(a.nom)}</option>`).join("")}</select></label>
+    <label data-v-bact>${t("Dans quelle caisse ?", "Which till?")}<select class="text-input" data-v-caisse></select></label></div>`;
+}
+function majVente(v) {
+  const dest = v.querySelector("[data-v-dest]").value, a = vivesActs().find((x) => x.id === v.querySelector("[data-v-act]").value), s = v.querySelector("[data-v-caisse]"), garde = s.value;
+  v.querySelector("[data-v-bperso]").hidden = dest !== "perso";
+  v.querySelectorAll("[data-v-bact]").forEach((e) => { e.hidden = dest !== "act"; });
+  s.innerHTML = a ? optCaisses(caissesOuvertes(a), libCaisse) : "";
+  if ([...s.options].some((o) => o.value === garde)) s.value = garde;
+}
+const lireVente = (v) => ({ prix: Math.round(num(v.querySelector("[data-v-prix]").value)), lieu: v.querySelector(v.querySelector("[data-v-dest]").value === "act" ? "[data-v-caisse]" : "[data-v-perso]").value });
 /* Vente : l'argent entre à l'endroit choisi ; ni bénéfice ni revenu (une chose qu'on avait devient de l'argent). */
 async function vendreMateriel(id, prix, compte) {
   const x = materiel(id), tx = { id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: "revenu", category: CAT_VENTE_MAT, date: X.todayStr(), note: t("Vente : ", "Sale: ") + x.nom, amount: prix, compte };
@@ -888,19 +906,21 @@ function ouvrirMateriel(id) {
     <label class="field"><span>${t("Valeur estimée", "Estimated value")}</span><input class="text-input" id="mtVal" type="number" inputmode="numeric" min="0" value="${x.valeur}"></label>
     <label class="field"><span>${t("Appartient à", "Belongs to")}</span><select id="mtAct">${opt("", t("Aucune activité : je le garde", "No business: I keep it"), x.actId)}${vivesActs().map((a) => opt(a.id, esc(a.nom), x.actId)).join("")}</select></label>
     <label class="field"><span>${t("État", "State")}</span><select id="mtEtat">${opt("service", t("En service", "In use"), x.etat)}${opt("panne", t("En panne", "Broken down"), x.etat)}${opt("hors", t("Je ne l'ai plus (donné, jeté, perdu)", "I no longer have it"), x.etat)}${opt("vendu", t("Je l'ai vendu", "I sold it"), x.etat)}</select></label>
-    <div id="mtVente" hidden><input class="text-input" id="mtPrix" type="number" inputmode="numeric" min="0" placeholder="${t("Prix de vente", "Sale price")}"><label class="field"><span>${t("Où va l'argent ?", "Where does the money go?")}</span><select id="mtLieu">${lieuxVente()}</select></label></div>
+    ${blocVente()}
     <p class="bud-err" id="budErr"></p>
     <div class="bud-actions"><button class="btn-primary" id="mtOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>
     ${x.txId ? `<p class="settings-hint">${t("Achat noté par erreur ? Supprime-le dans « Mouvements ».", "Recorded by mistake? Delete it in “Movements”.")}</p>` : `<button class="link-btn" id="mtSup" type="button">${t("Ajouté par erreur : supprimer", "Added by mistake: delete")}</button>`}`);
-  const etat = m.querySelector("#mtEtat");
-  etat.addEventListener("change", () => { m.querySelector("#mtVente").hidden = etat.value !== "vendu"; });
+  m.classList.add("ret-fen");
+  const etat = m.querySelector("#mtEtat"), v = m.querySelector(".vente");
+  const majEtat = () => { v.hidden = etat.value !== "vendu"; m.querySelector("#mtAct").closest("label").hidden = etat.value === "vendu" || etat.value === "hors"; majVente(v); };
+  m.addEventListener("change", majEtat); majEtat();
   m.querySelector("#mtOk").addEventListener("click", async () => {
     const actId = m.querySelector("#mtAct").value, champs = { nom: m.querySelector("#mtNom").value.trim() || x.nom, valeur: Math.max(0, Math.round(num(m.querySelector("#mtVal").value))), actId };
     if (actId !== x.actId) champs.detache = true;
     if (etat.value === "vendu") {
-      const prix = Math.round(num(m.querySelector("#mtPrix").value));
-      if (!(prix > 0)) { m.querySelector("#budErr").textContent = t("Écris le prix de vente.", "Write the sale price."); return; }
-      m.querySelector("#mtOk").disabled = true; modifierMateriel(id, champs, X.todayStr()); await vendreMateriel(id, prix, m.querySelector("#mtLieu").value);
+      const { prix, lieu } = lireVente(v);
+      if (!(prix > 0 && lieu)) { m.querySelector("#budErr").textContent = t("Écris le prix de vente.", "Write the sale price."); return; }
+      m.querySelector("#mtOk").disabled = true; modifierMateriel(id, champs, X.todayStr()); await vendreMateriel(id, prix, lieu);
     } else modifierMateriel(id, { ...champs, etat: etat.value }, X.todayStr());
     fermer(); X.rerender(); rendreActivite();
   });
@@ -1587,17 +1607,22 @@ async function ouvrirRetrait() {
       const l = materielsDe([a.id]).filter(present);
       box.innerHTML = l.length ? `<p class="reg-question">${t("Que devient ce matériel ?", "What happens to this equipment?")}</p>` + l.map((x) => `<div class="act-ligne" data-rm="${esc(x.id)}"><b>${esc(x.nom)}</b>
         <select class="text-input" data-rm-choix><option value="garde">${t("Je le garde", "I keep it")}</option><option value="vendu">${t("Je l'ai vendu", "I sold it")}</option>${autres.length ? `<option value="autre">${t("Il sert à une autre activité", "Another business uses it")}</option>` : ""}<option value="hors">${t("Je ne l'ai plus", "I no longer have it")}</option></select>
-        <select class="text-input" data-rm-act hidden>${opt(autres)}</select>
-        <input class="text-input" data-rm-prix type="number" inputmode="numeric" min="0" placeholder="${t("Prix de vente", "Sale price")}" hidden>
-        <select class="text-input" data-rm-lieu aria-label="${t("Où va l'argent", "Where the money goes")}" hidden>${lieuxVente(caissesDe(a))}</select></div>`).join("") : "";
+        <select class="text-input" data-rm-act aria-label="${t("Quelle activité", "Which business")}" hidden>${opt(autres)}</select>
+        ${blocVente(a.id)}
+        <p class="st-aide" data-rm-info></p></div>`).join("") : "";
     }
-    box.querySelectorAll("[data-rm]").forEach((r) => { const c = r.querySelector("[data-rm-choix]").value; r.querySelector("[data-rm-act]").hidden = c !== "autre"; r.querySelector("[data-rm-prix]").hidden = r.querySelector("[data-rm-lieu]").hidden = c !== "vendu"; });
+    const INFOS = { garde: t("Il reste à toi et compte dans ta valeur nette.", "It stays yours and counts in your net worth."), hors: t("Il sort de ta liste et ne compte plus. Aucun argent ne bouge.", "It leaves your list and no longer counts. No money moves.") };
+    box.querySelectorAll("[data-rm]").forEach((r) => {
+      const c = r.querySelector("[data-rm-choix]").value, v = r.querySelector(".vente"), info = r.querySelector("[data-rm-info]");
+      r.querySelector("[data-rm-act]").hidden = c !== "autre"; v.hidden = c !== "vendu"; majVente(v);
+      info.textContent = INFOS[c] || ""; info.hidden = !INFOS[c];
+    });
   };
   m.addEventListener("change", () => { maj(); majMat(); }); maj(); majMat();
   m.querySelector("#retOk").addEventListener("click", async () => {
     const err = m.querySelector("#budErr"), a = vives.find((x) => x.id === m.querySelector("#retAct").value), hist = val("retHist"), s = soldeActivite(a, sol);
     if (hist === "effacer" && !confirm(t("Effacer définitivement cette activité et son historique ?", "Permanently erase this business and its history?"))) return;
-    const choix = [...m.querySelectorAll("[data-rm]")].map((r) => ({ id: r.dataset.rm, c: r.querySelector("[data-rm-choix]").value, act: r.querySelector("[data-rm-act]").value, prix: Math.round(num(r.querySelector("[data-rm-prix]").value)), lieu: r.querySelector("[data-rm-lieu]").value }));
+    const choix = [...m.querySelectorAll("[data-rm]")].map((r) => ({ id: r.dataset.rm, c: r.querySelector("[data-rm-choix]").value, act: r.querySelector("[data-rm-act]").value, ...lireVente(r.querySelector(".vente")) }));
     if (choix.some((x) => x.c === "vendu" && !(x.prix > 0 && x.lieu))) { err.textContent = t("Écris le prix de chaque matériel vendu.", "Write the price of each item sold."); return; }
     m.querySelector("#retOk").disabled = true;
     choix.filter((x) => x.c !== "hors").forEach((x) => modifierMateriel(x.id, { detache: true }, X.todayStr()));
