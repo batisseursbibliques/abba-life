@@ -1484,3 +1484,7 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .st-onglet{flex:1;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:transparent;color:inherit;font:inherit;font-weight:600;line-height:1.25;}
 .st-onglet.on{background:var(--navy);color:#fff;border-color:var(--navy);}
 .ret-fen .st-onglet[hidden]{display:none !important;}
+/* Activités rangées (21/12) : le nom de l'activité en blanc sur bleu, partout, y compris sur l'accordéon d'une activité du stock */
+.st-act > summary{background:var(--navy);border-radius:8px;}
+.st-act > summary .acc-title,.st-act > summary .acc-hint{color:#fff !important;}
+.st-act > summary::marker,.st-act > summary::-webkit-details-marker{color:#fff;}
