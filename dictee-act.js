@@ -6,8 +6,8 @@ const UNITE = /^(metres?|m|yards?|kg|kilos?|sacs?|cartons?|paquets?|litres?|bout
 const MATERIEL = /\b(materiel|machine|ordinateur|congelateur|frigo|refrigerateur|moto|fer a repasser|imprimante|groupe electrogene|etagere|comptoir|table|chaise|ciseaux|ventilateur|velo|balance)s?\b/;
 const CHARGES = [["Salaire ouvrier", /\b(salaire|ouvrier|apprenti|employe)/], ["Transport", /\b(transport|taxi|zem|zemidjan|essence|carburant|livraison)\b/], ["Loyer", /\bloyer\b/],
   ["Électricité / eau", /\b(electricite|courant|sbee|soneb|facture d'eau)\b/], ["Communication", /\b(communication|forfait|internet|appels|credit d'appel)\b/], ["Frais et pertes", /\b(frais|perte)/]];
-const ACHAT = /\b(achete\w*|achat|approvisionne\w*|commande|bought)\b/, VENTE = /\b(vendu\w*|vente|encaisse\w*|recu|commission|m'a paye|avance|sold|received)\b/, PAYE = /\b(paye\w*|depense\w*|regle|donne|paid|spent)\b/;
-const VIDE = /^(j'ai|jai|j|ai|je|on|a|nous|avons|aussi|et|puis|ensuite|hier|avant-hier|aujourd'hui|de|des|du|la|le|les|un|une|stock|marchandises?|achete\w*|achat|vendu\w*|vente|paye\w*|depense\w*|recu|encaisse\w*|approvisionne\w*|commande|bought|sold|paid|spent|i)$/;
+const ACHAT = /\b(achete\w*|achat|pris|approvisionne\w*|commande|bought)\b/, VENTE = /\b(vendu\w*|vente|encaisse\w*|recu|commission|m'a paye|avance|sold|received)\b/, PAYE = /\b(paye\w*|depense\w*|regle|donne|paid|spent)\b/;
+const VIDE = /^(j'ai|jai|j|ai|je|on|a|nous|avons|aussi|et|puis|ensuite|hier|avant-hier|aujourd'hui|de|des|du|la|le|les|un|une|stock|marchandises?|achete\w*|achat|pris|vendu\w*|vente|paye\w*|depense\w*|recu|encaisse\w*|approvisionne\w*|commande|bought|sold|paid|spent|i)$/;
 export function analyserActivite(texte, { aujourdhui = new Date(), modele = "commerce" } = {}) {
   let u = String(texte || "").toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, " ").trim();
   u = motsEnChiffres(u).replace(/(\d)[ .\u00a0\u202f](?=\d{3}(?!\d))/g, "$1").replace(/(\d+) mille\b/g, (m, n) => n * 1000);
@@ -26,7 +26,8 @@ export function analyserActivite(texte, { aujourdhui = new Date(), modele = "com
     let somme = prix ? Math.round(prix.n) : 0;
     if (q && /\b(chacun|chacune|l'unite|la piece|piece a|le (metre|sac|carton|paquet|kilo|litre|bidon|yard|rouleau)|la (boite|bouteille|douzaine))\b/.test(s)) somme = Math.round(somme * qte);
     // le nom : les mots qui restent avant le prix (« 12 mètres de tissu à 18000 » → Tissu)
-    let reste = brut.replace(/\b(chez|avec|par mobile|en especes|a credit)\b.*$/, "");
+    const chez = (brut.match(/(?:^|\s)chez ([a-zà-ÿ'-]+)/) || [])[1] || "";
+    let reste = brut.replace(/(^|\s)(à crédit|a credit|chez [a-zà-ÿ'-]+|par mobile money|en espèces)(?=\s|$)/g, "");
     if (prix) reste = reste.replace(new RegExp("\\s*(\\bpour|à|\\ba\\b|à un total de)?\\s*(la somme de )?\\b" + prix.brut.replace(".", "\\.") + "\\b.*$"), (m, a, b, i) => (i > 0 ? "" : m));
     let mots = reste.replace(/\d+(?:[.,]\d+)?|\bf(cfa)?\b|\bfrancs?\b|\bcfa\b/g, " ").replace(/\b(d'|l')/g, "").split(/\s+/).filter(Boolean);
     while (mots.length && (VIDE.test(sans(mots[0])) || /^(pour|à)$/.test(mots[0]))) mots.shift();
@@ -42,6 +43,6 @@ export function analyserActivite(texte, { aujourdhui = new Date(), modele = "com
     else if (v === "achat" && modele !== "momo") { genre = "stock"; categorie = modele === "service" ? "Matières et fournitures" : "Achats de stock"; }
     const d = new Date(aujourdhui.getTime()), su = sans(u);
     if (/avant-?hier/.test(s)) d.setDate(d.getDate() - 2); else if (/\bhier\b/.test(s) || (/^\W*hier\b/.test(su) && !/aujourd/.test(su))) d.setDate(d.getDate() - 1);
-    return { genre, categorie, nom, qte, unite, somme, date: d.toISOString().slice(0, 10), momo: /mobile money|momo/.test(s), credit: /a credit|plus tard/.test(s) };
+    return { genre, categorie, nom, qte, unite, somme, date: d.toISOString().slice(0, 10), momo: /mobile money|momo/.test(s), credit: /a credit|plus tard/.test(s), four: chez.charAt(0).toUpperCase() + chez.slice(1) };
   });
 }
