@@ -1,0 +1,235 @@
+# CHANTIER STOCK ET MATÉRIEL — ABBA Life (document de plan, à relire avant de construire)
+
+> Ce document suit le même esprit que `CHANTIER-FINANCE.md` : tout ce qu'il faut pour reprendre le travail, étape par étape.
+> **État : PLAN VALIDÉ le 21/12/2026** (décisions D1 à D10 : les propositions, pas les alternatives). Étape N0 construite. Lire les sections 0 et 0 bis avant de continuer.
+> Les règles d'organisation de l'onglet Finance (section 2 de `CHANTIER-FINANCE.md`) s'appliquent à tout ce qui est ajouté ici.
+
+Date du plan : 20 décembre 2026.
+
+---
+
+## 0. Consignes de travail (données par l'utilisateur le 21/12, à suivre depuis n'importe quel compte Claude)
+
+- Au fur et à mesure du travail, **lui signaler** tout détail manqué, tout point à réexpliquer ou tout ce qui est important, et **y réfléchir ensemble** avant de trancher.
+- Noter ces échanges et l'avancement **dans ce document**, pour que le travail continue sans problème depuis le compte d'un collègue si les tokens s'épuisent.
+- Après chaque étape : fusionner dans `main`, publier, il teste sur son téléphone ; sinon on revient en arrière (`git revert`).
+- Le reste du cycle (cache, vérifications, jeton jamais écrit nulle part) : section 3 de `CHANTIER-FINANCE.md`.
+
+## 0 bis. Points repérés en lisant le code (à régler ensemble)
+
+| # | Point | Proposition | État |
+|---|---|---|---|
+| P1 | Rien n'est prévu pour le **stock et le matériel déjà possédés** avant l'activation : les ventes feraient un stock négatif et un bénéfice trop haut | Un bouton « Ajouter ce que j'ai déjà » : aucune sortie de caisse, bénéfice inchangé | **à valider avant N1** |
+| P2 | Les catégories « Achats de stock » (commerce, autre) et « Matières et fournitures » (service) **existent déjà** | Les réutiliser, sans doublon ; les anciens mouvements restent des dépenses | à confirmer avant N2 |
+| P3 | **Achat ou vente à crédit** non décrit (stock qui bouge sans argent) | Vérifier le code des crédits, puis proposer | à étudier avant N2 |
+| P4 | Marchandise **prise pour la maison** | Ni perte ni vente : la noter à part | à discuter avant N4 |
+| P5 | « Retirer une activité » doit aussi traiter son stock et son matériel (sauvegarde et restauration : fait en N0) | À traiter avec le matériel | N1 |
+
+## 1. Le but
+
+Aujourd'hui l'application ne connaît d'une activité que **l'argent** : la caisse, les clients, les fournisseurs. Elle ne voit pas ce que la personne **possède** dans son activité : les marchandises, les matières, les outils. Deux conséquences :
+
+1. Quand quelqu'un achète du stock avec 100 000 FCFA, l'application montre une **dépense** de 100 000 et un bénéfice qui s'effondre, alors qu'il n'a rien perdu : il a des marchandises à la place de l'argent.
+2. La **valeur nette** (ce que je possède moins ce que je dois) sous-estime ce que vaut l'activité.
+
+Le but : que l'argent qui sort de la caisse pour du stock ou du matériel **reste visible comme une richesse de l'activité**, que le bénéfice soit **juste**, et que les commerçants puissent **suivre leur stock** (ce qui entre, ce qui sort, ce qui reste).
+
+## 2. Ce que Paul a demandé (résumé fidèle)
+
+1. Dans « Mon activité » > « + Mouvement » > Dépense : de nouvelles catégories **« Achat de stock »** et **« Achat de matériel »**.
+2. Quand on choisit « Achat de stock » : l'argent sort de la caisse, **mais l'application montre que l'argent est toujours dans l'entreprise**, sous « Stock ».
+3. À l'achat, la personne **liste ce qu'elle a acheté** avec la quantité et la somme de chaque chose (tissu : tant de mètres, telle somme ; cahiers, bics…). L'application connaît ainsi son stock.
+4. Quand la personne **vend** (Revenu > Vente), elle peut dire **ce qu'elle a vendu, en quelle quantité, pour quelle somme**. L'application **déduit du stock** et calcule ce qui reste.
+5. À la fin du mois, la personne peut faire un **inventaire** pour ajuster (il y a toujours des choses non notées).
+6. Pour le **service** (couture…) : des matières achetées en quantité et **utilisées de temps en temps**. Quand la personne en prend, elle le note, et l'application **calcule le stock restant**.
+7. Pour **tout le monde** (y compris Mobile Money) : l'**achat de matériel** est déduit de la caisse mais **reste visible comme matériel que l'activité possède**. Si le matériel tombe en panne ou est perdu, la personne le **retire** et l'application comprend qu'**il manque quelque chose**.
+8. Paul demande un **nom** pour les matières utilisées au fil des commandes (ni marchandises, ni matériel durable).
+9. Priorité : le **commerce** est clair et utile ; il faut aussi une solution pour le service et les autres activités, même si c'est plus dur.
+
+## 3. Les mots (vocabulaire à utiliser partout)
+
+| Ce que c'est | Exemples | Nom dans l'application |
+|---|---|---|
+| Ce qu'on **achète pour revendre** | cahiers, riz, crédit téléphonique, boissons | **Marchandises** (activité « Commerce ») |
+| Ce qu'on **achète pour s'en servir au fil des commandes** et qui se consomme | tissu, fil, boutons, farine, peinture, planches | **Matières et fournitures** (activité « Service ») |
+| Ce qu'on **achète pour une activité qui n'a pas de nom plus précis** | tout ce qui se consomme ou se revend | **Stock** (activité « Autre ») |
+| Ce qui **sert longtemps** et ne se consomme pas | machine à coudre, ordinateur, congélateur, moto, fer à repasser | **Matériel** (toutes les activités) |
+
+Le mot **« Stock »** est le mot commun : dans la catégorie de dépense on écrit toujours **« Achat de stock »** et **« Achat de matériel »**, et dans l'accordéon le titre s'adapte au modèle (Marchandises, Matières et fournitures, Stock).
+
+**Règle simple à afficher dans l'application** (quand la personne hésite entre stock et matériel) :
+> *Si ça se consomme, se revend ou s'use à chaque commande : c'est du stock. Si ça te sert pendant des mois ou des années : c'est du matériel.*
+
+Cas de Paul (« j'ai acheté du matériel pour un contrat précis ») : si c'est utilisé **une seule fois** pour ce contrat, c'est une **dépense normale** ; si c'est acheté en quantité et **sorti petit à petit**, c'est du **stock** (matières et fournitures) ; si ça **reste** après le contrat, c'est du **matériel**.
+
+## 4. Les règles de calcul (comment l'application compte)
+
+### 4.1 Le stock
+
+- Chaque article du stock a : un **nom**, une **unité** (pièce, mètre, sac, kg…), une **quantité** en stock et une **valeur** (ce que ça a coûté).
+- Le stock est valorisé **au prix d'achat**, jamais au prix de vente. C'est plus prudent.
+- Prix de revient moyen : si le même article est acheté plusieurs fois à des prix différents, l'application garde **la moyenne** (valeur totale ÷ quantité). Quand on en sort, on sort au prix moyen.
+- **Entrée** : achat de stock. **Sorties** : vente, utilisation pour une commande, perte/casse/don, ajustement d'inventaire.
+- Un achat de stock **sort de la caisse** (l'argent baisse) mais **n'est pas une charge** : il n'entre pas dans le bénéfice **au moment de l'achat**. Il devient un coût **au moment où le stock sort** (vendu, utilisé ou perdu).
+
+**Exemple (commerce)**
+- Achat : 100 cahiers pour 50 000 (500 chacun) et 200 bics pour 10 000 (50 chacun). Caisse : −60 000. Stock : 60 000. Bénéfice : pas touché.
+- Vente : 20 cahiers pour 15 000 (750 chacun). Caisse : +15 000. Le stock baisse de 20 × 500 = 10 000. **Coût du stock vendu : 10 000. Bénéfice sur cette vente : 5 000.**
+- Fin de mois, inventaire : il reste 75 cahiers au lieu de 80. Écart : 5 cahiers × 500 = 2 500, noté comme **perte de stock** (vol, casse, vente non notée). Elle réduit le bénéfice du mois.
+
+### 4.2 Le matériel
+
+- Chaque matériel a : un **nom**, une **valeur estimée** (prix payé au départ, que la personne peut réviser), une **date d'achat** et un **état** : *en service*, *en panne*, *hors d'usage*.
+- Un achat de matériel **sort de la caisse** mais **n'est pas une charge** : c'est un investissement. Il n'entre pas dans le bénéfice.
+- Quand un matériel est déclaré **hors d'usage ou perdu**, sa valeur sort du total « Matériel » : la valeur de l'activité baisse (« il manque quelque chose »). La perte est **notée** (liste des mouvements) mais **n'entre pas dans le bénéfice** : ce n'est pas un mouvement d'argent. (Décision D3 à valider.)
+- Pas de calcul d'usure automatique (amortissement) dans cette version : la personne **réévalue** la valeur une ou deux fois par an si elle le souhaite.
+
+### 4.3 Le bénéfice du mois (quand le suivi du stock est activé)
+
+> **Bénéfice = ventes et entrées − charges (hors achats de stock et de matériel) − coût du stock sorti (vendu, utilisé, perdu, écart d'inventaire)**
+
+- Le suivi du stock est **activé par activité** (interrupteur « Je suis mon stock »). **Tant qu'il n'est pas activé, rien ne change** : les achats restent des dépenses comme aujourd'hui.
+- Tant qu'**aucun inventaire n'a été fait** pour le mois, le bénéfice est étiqueté **« provisoire »** (les ventes non détaillées n'ont pas encore fait baisser le stock).
+- La **dîme sur le bénéfice** (réglage existant) utilise ce bénéfice corrigé.
+- Les **charges du mois** (budget d'activité) ne changent pas : les achats de stock et de matériel n'y entrent pas.
+
+### 4.4 Ce que vaut mon activité (et la valeur nette)
+
+> **Valeur de l'activité = caisse + ce que les clients me doivent + stock (au prix d'achat) + matériel (valeur estimée) − ce que je dois aux fournisseurs**
+
+- Chaque chiffre estimé est marqué **« estimation »**.
+- Cette valeur alimente la ligne **« Mon activité »** de la valeur nette (déjà en place pour caisse, clients et fournisseurs).
+- Ni le stock ni le matériel n'entrent dans **« Mon argent disponible »** : on ne peut pas les dépenser.
+
+## 5. Les écrans (où chaque chose se place)
+
+Principe : **aucun nouvel onglet**, un seul nouvel accordéon, tout le reste dans des endroits existants. Les listes qui grandissent (historiques) vont **uniquement dans « Mouvements »**, chacune dans son accordéon fermé.
+
+### 5.1 Nouvel accordéon « Stock et matériel » (dans Mon activité)
+
+Placé entre « Clients et fournisseurs » et « Budget et charges ». Résumé (`acc-hint`) : *« Stock 120 000 · Matériel 85 000 »*, ou *« Pas encore activé »*.
+
+Contenu, en sous-accordéons **fermés** :
+1. **Mes marchandises** (ou *Mes matières et fournitures*, ou *Mon stock*) : liste des articles (nom, quantité, valeur), recherche, boutons **« J'ai utilisé / perdu »** et **« Faire l'inventaire »**. Absent pour Mobile Money.
+2. **Mon matériel** : liste (nom, valeur, état), bouton **« Retirer un matériel »**, réévaluation de la valeur.
+
+Première ouverture : une courte carte d'explication (« Suivre ton stock te permet de savoir ce qu'il te reste et de voir ton vrai bénéfice ») et un bouton **« Suivre mon stock »** (interrupteur par activité).
+
+### 5.2 « + Mouvement » (dans l'espace activité)
+
+- **Dépense** : deux nouvelles catégories, **« Achat de stock »** et **« Achat de matériel »** (stock absent pour Mobile Money).
+  - *Achat de stock* : la fenêtre propose une **liste de lignes** : *article* (choix dans le stock ou nouvel article), *quantité*, *unité*, *somme*. Le total des lignes devient le montant payé. Lien **« Je ne détaille pas, je mets seulement le total »** (une ligne « Divers »).
+  - *Achat de matériel* : *nom*, *somme*, *date*, *état* (en service par défaut). Un matériel par achat (on peut en ajouter plusieurs).
+  - Dans les deux cas : l'argent sort de l'endroit choisi (espèces, Mobile Money, banque), comme tous les mouvements.
+- **Revenu > Vente** (commerce) : lien facultatif **« Détailler les articles vendus »** : *article*, *quantité*, *somme*. Total des lignes = montant de la vente. Si la quantité dépasse le stock connu, **avertissement** (pas de blocage : des achats ont pu ne pas être notés).
+- Une vente sans détail reste possible et fonctionne comme aujourd'hui.
+
+### 5.3 « Ma caisse »
+
+Sous « Mon argent dans l'activité », un cadre **« Ce que vaut mon activité »** : caisse, clients, stock, matériel, moins fournisseurs, total (chaque ligne d'estimation marquée « estimation »). Il apparaît seulement si le stock ou le matériel est activé.
+
+### 5.4 « Vue d'ensemble » (Mon activité)
+
+Rien de long. Deux lignes au plus, **uniquement si activé** : *« Achats de stock du mois (pas une charge) »* et *« Matériel acheté ce mois (investissement) »*, plus l'étiquette **« provisoire »** sur le bénéfice quand le stock n'a pas été compté.
+
+### 5.5 « Mouvements » (Mon activité)
+
+Un nouveau sous-accordéon fermé **« Stock et matériel »** : la liste des mouvements (achat, vente, utilisation, perte, inventaire, matériel retiré), mois par mois, comme les autres listes.
+
+### 5.6 Bilan de fin de mois
+
+Une étape facultative **« Inventaire du mois »** (« Compte ce qu'il y a vraiment en rayon »), avec le bouton « Plus tard ». Elle réutilise la fenêtre d'inventaire de 5.1.
+
+## 6. Ce que vit l'utilisateur (scénarios)
+
+**Commerçant (papeterie).** Il active le suivi du stock. Il achète des cahiers et des bics : *+ Mouvement > Dépense > Achat de stock*, il liste les articles. L'argent sort de la caisse, le stock monte. Chaque jour il enregistre ses ventes (avec ou sans détail). En fin de mois il compte ce qu'il y a et corrige.
+
+**Couturière.** Elle active « Matières et fournitures ». Elle achète 12 mètres de tissu et du fil. Pour une commande, elle ouvre *Mes matières et fournitures > J'ai utilisé* : tissu 3 mètres (note : « robe de Mme X »). Le stock baisse, le coût de la commande apparaît dans son bénéfice. Elle achète une machine : *Achat de matériel*. Si la machine tombe en panne définitivement, elle la retire.
+
+**Mobile Money.** Pas de stock. Il achète un téléphone ou un comptoir : *Achat de matériel*. La valeur de son activité monte, son bénéfice ne bouge pas.
+
+## 7. Données et code (pour celui qui construit)
+
+### 7.1 Principe
+
+- Les **transactions** (`DATA.transactions`) restent la vérité de l'argent. Elles gardent un champ facultatif qui décrit le détail (`lignes`) et les identifiants des mouvements de stock liés (`stockRef`), comme le champ `paie` relie les deux moitiés d'un « Je me paie ».
+- Les **articles, mouvements de stock et matériels** vivent dans un **registre séparé**, pas dans les transactions, pour ne pas obliger à charger toute l'histoire.
+
+### 7.2 Modèle de données proposé
+
+```
+stock = {
+  actif: { [idActivité]: true },
+  articles: [ { id, actId, nom, unite, qte, valeur, archive? } ],        // valeur = coût total en stock
+  mvts: [ { id, ts, date, actId, articleId, sens, qte, valeur, motif, txId?, note? } ],
+       // sens : "entree" | "sortie" ; motif : achat | vente | usage | perte | inventaire | retour
+  materiels: [ { id, actId, nom, valeur, dateAchat, etat, txId?, note? } ],  // etat : service | panne | hors
+  mois: { [idActivité]: { [aaaa-mm]: { achats, sorti, ecart, inventaireFait } } }  // totaux par mois, pour le bénéfice
+}
+```
+
+- **Prix moyen** d'un article = `valeur / qte`. Une sortie retire `qte × prix moyen`.
+- **Annulation** : supprimer une transaction (achat, vente) **annule** les mouvements de stock liés (via `stockRef`), comme `deleteTx` le fait déjà pour `paie`.
+- **Conservation** : on garde le détail des mouvements sur 24 mois ; les totaux par mois (`mois`) sont gardés sans limite, pour que le bénéfice des anciens mois ne change jamais.
+- **Quantité négative** : autorisée (avec avertissement), parce qu'un achat peut ne pas avoir été noté.
+
+### 7.3 Où le stocker
+
+Recommandation : **un document séparé** (comme les autres données financières de l'utilisateur) plutôt que dans le document du budget, pour éviter qu'un gros commerçant alourdisse chaque enregistrement et approche la limite de taille d'un document. À vérifier à l'étape N0 : comment le budget est enregistré aujourd'hui (`sauver()`, `miroir()`), et **les règles Firestore** (leur seule source est `ABBA-Parcours/firestore.rules`, voir `REGLES-FIRESTORE.md` : si un nouveau chemin est nécessaire, la règle s'ajoute **là**, pas dans ce dépôt).
+
+### 7.4 Fonctions et points d'appui existants
+
+- Catégories d'activité par modèle (K3) : ajouter *Achat de stock*, *Achat de matériel*, *Ventes détaillées*.
+- Exclusion du bénéfice : `HORS_SORTIE` et les calculs de `beneficeActivite`, `suiviCharges`, `dimeBaseDuMois`, `rendreActivite`.
+- Valeur de l'activité : `valeurActivites()` dans `budget.js` (déjà : caisse + clients − fournisseurs).
+- Suppression liée : `deleteTx` dans `app.js`.
+- Sous-accordéons du « Mouvements » : `rendreMouvSpeciaux()` et `rendreActivite()`.
+- Bilan mensuel : `etapeBilan()`.
+
+## 8. Les étapes (cocher au fur et à mesure)
+
+Chaque étape est **publiée seule, testée sur téléphone, puis validée** avant la suivante.
+
+- [x] **N0 — Fondations.** *(construite le 21/12, à vérifier sur téléphone ; stockage : `users/{uid}/priv/stock`, les règles actuelles suffisent ; code : `stock.js`)* Lire `sauver()`/`miroir()` et les règles Firestore ; décider du stockage (7.3) ; modèle de données (7.2) vide ; interrupteur « Suivre mon stock » par activité ; accordéon « Stock et matériel » vide avec sa carte d'explication ; aucun changement de calcul. *Test : l'accordéon apparaît, l'interrupteur s'active et se désactive, rien d'autre ne change.*
+- [ ] **N1 — Matériel (pour toutes les activités, Mobile Money compris).** Catégorie « Achat de matériel » ; liste « Mon matériel » ; retirer un matériel (hors d'usage / perdu) ; réévaluer ; exclusion du bénéfice ; ligne dans « Ce que vaut mon activité » et dans la valeur nette ; mouvements de matériel dans « Mouvements ». *Test : un achat de matériel baisse la caisse, laisse le bénéfice inchangé, apparaît dans le matériel ; le retirer baisse la valeur de l'activité.*
+- [ ] **N2 — Stock simple.** Catégorie « Achat de stock » avec liste de lignes (nom, quantité, unité, somme) ; création des articles ; liste « Mes marchandises » ; achat exclu du bénéfice ; étiquette « provisoire » ; stock dans « Ce que vaut mon activité ». *Test : un achat de 60 000 baisse la caisse de 60 000, le stock monte de 60 000, le bénéfice ne bouge pas.*
+- [ ] **N3 — Ventes détaillées (commerce).** « Détailler les articles vendus » dans Revenu > Vente ; sortie de stock au prix moyen ; coût du stock vendu dans le bénéfice ; avertissement de quantité ; annulation d'une vente qui remet le stock. *Test : l'exemple des cahiers (section 4.1) donne un bénéfice de 5 000.*
+- [ ] **N4 — Utilisation et pertes (service).** « J'ai utilisé / perdu » (article, quantité, motif, note) ; coût dans le bénéfice ; mouvements de stock dans « Mouvements ». *Test : tissu 3 mètres utilisé, stock et bénéfice mis à jour.*
+- [ ] **N5 — Inventaire.** Fenêtre d'inventaire par article (quantité comptée) et mode « seulement la valeur totale » ; écarts notés en perte ou en gain ; étape facultative dans le bilan de fin de mois ; retrait de l'étiquette « provisoire ». *Test : l'exemple des 75 cahiers donne une perte de 2 500.*
+- [ ] **N6 — Finitions.** Stock bas (seuil facultatif par article) ; « ce qui se vend le mieux » et marge par article ; anglais ; vérification de la taille des données ; cache et journal de bord ; relecture complète sur téléphone.
+
+## 9. Décisions à valider par Paul
+
+| # | Décision proposée | Alternative |
+|---|---|---|
+| D1 | Noms : **Marchandises** (commerce), **Matières et fournitures** (service), **Stock** (autre), **Matériel** (durable) | un seul mot « Stock » partout |
+| D2 | Stock valorisé **au prix d'achat moyen** | au prix de vente (déconseillé : surestime) |
+| D3 | Matériel perdu : la valeur **sort de l'activité** mais **n'entre pas dans le bénéfice** | la compter comme perte du mois |
+| D4 | Suivi du stock **facultatif**, activé par activité ; sans activation, rien ne change | toujours actif |
+| D5 | Registre **dans un document séparé** | dans le document du budget |
+| D6 | Quantité négative **autorisée** avec avertissement | bloquer la vente |
+| D7 | Une vente **sans détail** reste possible | détail obligatoire |
+| D8 | Bénéfice **« provisoire »** tant que l'inventaire du mois n'est pas fait | pas d'étiquette |
+| D9 | Pas d'usure automatique du matériel ; réévaluation manuelle | amortissement automatique |
+| D10 | Ordre des étapes : matériel d'abord (simple, utile à tous), puis stock | stock d'abord |
+
+## 10. Ce qui n'entre pas dans ce chantier
+
+Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou catalogue ; factures et TVA ; comparaison de prix entre fournisseurs ; revente de matériel (à voir plus tard) ; amortissement automatique ; stock des activités rangées.
+
+## 11. Ce qui pourrait gêner (à garder en tête)
+
+- **L'effort de saisie.** Lister chaque achat et chaque vente détaillée peut décourager. C'est pourquoi le détail est **toujours facultatif** et que l'inventaire de fin de mois rattrape ce qui manque.
+- **Le sens du bénéfice change** pour ceux qui activent le suivi : leur bénéfice du mois d'activation peut différer de celui qu'ils connaissaient. Un texte clair l'explique à l'activation.
+- **Les chiffres du stock sont des estimations** tant qu'il n'y a pas d'inventaire : ils sont marqués comme tels.
+- **La taille des données** pour un gros commerçant : d'où le registre séparé et la conservation limitée du détail.
+- **Les suppressions** : annuler un achat ou une vente doit remettre le stock correctement ; c'est testé à chaque étape.
+- **Hors connexion** : tout doit fonctionner sans réseau, comme le reste de l'application.
+- **Public** : un commerçant du Bénin tient souvent son stock « dans sa tête » ; les écrans doivent rester **courts, clairs et chaleureux**, avec des exemples du quotidien (cahiers, tissu, riz).
+
+## 12. Journal de bord (le plus récent en haut)
+
+| Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
+|------|-------|-------------------|-------|------------------|
+| 2026-12-21 | N0 | Accordéon « Stock et matériel », interrupteur par activité (pas pour Mobile Money), registre séparé, export/import ; aucun calcul modifié. Dernier commit sain avant : 680a282 | v133 | Mon activité > Stock et matériel : activer puis arrêter le suivi ; les chiffres ne bougent pas |
+| 2026-12-20 | Plan | Idée de Paul, plan écrit pour relecture | — | — |
