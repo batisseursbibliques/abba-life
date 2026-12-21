@@ -45,7 +45,7 @@ Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; e
 ### A. Cadres de couleur dans « Clients et fournisseurs » (demandé le 22/12, avec captures) — **fait, v146, à voir sur téléphone**
 On ne repère pas assez vite ce que les clients doivent et ce qu'on doit aux fournisseurs (une activité ou « Tout »). Deux cadres à fond léger : **clients = vert clair (ou bleu ciel)**, **fournisseurs = rouge très doux**.
 
-### B. N4, décision du 22/12 (il est d'accord avec tout) — à faire
+### B. N4, décision du 22/12 (il est d'accord avec tout) — **construit, v147, à tester sur téléphone**
 - « J'ai utilisé / perdu » (plan N4) **et** « Pris pour la maison ».
 - **Pris pour la maison** : sort du stock **au prix d'achat**, **ne touche pas au bénéfice**, et la personne **doit choisir** (rien par défaut) :
   1. **C'est ma paie** : comme « Je me paie » en marchandise ; ni la caisse ni l'argent disponible ne bougent ; **compte pour la dîme** (décision du 22/12).
@@ -54,6 +54,12 @@ On ne repère pas assez vite ce que les clients doivent et ce qu'on doit aux fou
 - **Alerte** (sans bloquer) quand ce qu'il retire (argent et marchandises) dépasse ce que l'activité a gagné sur les 3 derniers mois : « Tu prends plus que ton activité ne gagne. »
 - S'il veut payer la marchandise au prix de vente, c'est une vente ordinaire.
 - Correction d'une phrase dite à l'utilisateur : en dîme « sur le bénéfice », la marchandise prise **n'est pas** déjà dans le bénéfice ; il faut l'ajouter à la base (une seule fois).
+
+**Comment c'est construit** : bouton « J'ai utilisé, perdu ou pris pour la maison » dans le stock de l'activité (`ouvrirSortie`, `budget.js`). Sortie = mouvement à 0 (`valStock`, `coutStock` si utilisé ou perdu). « Pris pour la maison » = `B.prises` (mode paie / apport / dette) ; la paie ajoute « Paie en marchandise » et « Marchandise pour la maison » sur l'argent personnel. `totauxApport` recalcule apports, reprises et dette dans l'ordre des saisies. Valeur nette : la dette est à la fois due à l'activité et due par la personne (s'annule).
+
+**Limites à connaître** : pas dans la dictée ; la paie en marchandise compte comme un revenu, donc aussi dans les cibles d'épargne et de générosité (à confirmer avec lui) ; on rembourse par un apport seulement (rapporter la marchandise = supprimer le mouvement, en entier) ; la dette d'une activité retirée n'est plus affichée (à voir avec P7).
+
+**Ensuite : N5 (inventaire).**
 
 ### C. À garder pour après (ne pas construire sans lui en parler)
 - Les marchandises et le matériel notés par « Ajouter ce que j'ai déjà » **ne comptent pas comme un apport** : quelqu'un qui a démarré avec du stock ne peut pas utiliser le choix 2.
@@ -279,7 +285,7 @@ Chaque étape est **publiée seule, testée sur téléphone, puis validée** ava
 - [x] **N1 — Matériel (pour toutes les activités, Mobile Money compris).** Catégorie « Achat de matériel » ; liste « Mon matériel » ; retirer un matériel (hors d'usage / perdu) ; réévaluer ; exclusion du bénéfice ; ligne dans « Ce que vaut mon activité » et dans la valeur nette ; mouvements de matériel dans « Mouvements ». *Test : un achat de matériel baisse la caisse, laisse le bénéfice inchangé, apparaît dans le matériel ; le retirer baisse la valeur de l'activité.*
 - [x] **N2 — Stock simple.** Catégorie « Achat de stock » avec liste de lignes (nom, quantité, unité, somme) ; création des articles ; liste « Mes marchandises » ; achat exclu du bénéfice ; étiquette « provisoire » ; stock dans « Ce que vaut mon activité ». *Test : un achat de 60 000 baisse la caisse de 60 000, le stock monte de 60 000, le bénéfice ne bouge pas.*
 - [x] *(construite le 21/12, v143, à tester sur téléphone)* **N3 — Ventes détaillées (commerce).** « Détailler les articles vendus » dans Revenu > Vente ; sortie de stock au prix moyen ; coût du stock vendu dans le bénéfice ; avertissement de quantité ; annulation d'une vente qui remet le stock. *Test : l'exemple des cahiers (section 4.1) donne un bénéfice de 5 000.*
-- [ ] **N4 — Utilisation et pertes (service).** « J'ai utilisé / perdu » (article, quantité, motif, note) ; coût dans le bénéfice ; mouvements de stock dans « Mouvements ». *Test : tissu 3 mètres utilisé, stock et bénéfice mis à jour.*
+- [x] *(construite le 22/12, v147, à tester)* **N4 — Utilisation et pertes (service).** « J'ai utilisé / perdu » (article, quantité, motif, note) ; coût dans le bénéfice ; mouvements de stock dans « Mouvements ». *Test : tissu 3 mètres utilisé, stock et bénéfice mis à jour.*
 - [ ] **N5 — Inventaire.** Fenêtre d'inventaire par article (quantité comptée) et mode « seulement la valeur totale » ; écarts notés en perte ou en gain ; étape facultative dans le bilan de fin de mois ; retrait de l'étiquette « provisoire ». *Test : l'exemple des 75 cahiers donne une perte de 2 500.*
 - [ ] **N6 — Finitions.** Stock bas (seuil facultatif par article) ; « ce qui se vend le mieux » et marge par article ; anglais ; vérification de la taille des données ; cache et journal de bord ; relecture complète sur téléphone.
 
@@ -316,6 +322,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-22 | N4 | Utilisé / perdu / pris pour la maison (paie, apport, à rendre), alerte sur 3 mois, dîme. Testé dans un navigateur simulé à 360 px (tous les cas, suppressions, dîme dans les deux réglages). Pas vu sur un vrai téléphone. Dernier commit sain avant : c4c836e | v147 | Prendre pour 10 000 « à rendre », apporter 6 000 : il reste 4 000 à combler |
 | 2026-12-22 | Cadres clients / fournisseurs | Clients sur vert clair, fournisseurs sur rouge doux (thème sombre compris). Vu dans un navigateur simulé à 360 px. Dernier commit sain avant : b58b0f3 | v146 | Ouvrir « Clients et fournisseurs » |
 | 2026-12-21 | Paiements supprimés | La dette revient sur sa carte. Testé dans un navigateur simulé : commande avec avance, fournisseur. Pas testé : fournisseur de stock à crédit. Dernier commit sain avant : 5ea9dee | v145 | Encaisser puis supprimer le mouvement : le client doit de nouveau la somme |
 | 2026-12-21 | Vente à crédit, accordéons | P8 construit (fenêtre de vente et dictée) ; Finance s'ouvre avec tous les accordéons fermés. Testé dans un navigateur simulé à 360 px (vente, paiement partiel, perte, erreur, encaissement supprimé, dictée). Pas vu sur un vrai téléphone. Dernier commit sain avant : d00adae | v144 | Vendre à crédit 20 cahiers pour 15 000 : stock −20, bénéfice inchangé ; encaisser 6 000 : bénéfice +2 000 |
