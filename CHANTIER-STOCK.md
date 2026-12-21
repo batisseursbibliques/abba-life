@@ -40,7 +40,7 @@ Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; e
 
 ## 0 quater. REPRENDRE ICI : retours du 21/12 après test de la v137
 
-**Avancement (21/12, v138) : points 3, 4, 5 et 6 CONSTRUITS (réorganisation de l'écran, en attente de test sur téléphone). Restent : 1 (achat à crédit), puis 2 (dictée dans l'espace activité), puis N3.**
+**Avancement (21/12, v139) : points 3, 4, 5 et 6 CONSTRUITS (v138), point 1 (achat à crédit) CONSTRUIT (v139) ; en attente de test sur téléphone. Restent : 2 (dictée dans l'espace activité), puis N3.**
 
 Lui expliquer simplement, avec des mots concrets. Relire avec lui si un point est ambigu avant de construire.
 
@@ -268,6 +268,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-21 | Achat à crédit (P3) | Dans « J'achète du stock » : choix « Je paierai plus tard (à crédit) » dans « Payé avec » ; nom du fournisseur obligatoire, échéance facultative ; le stock monte, aucun mouvement d'argent, une dette s'inscrit dans « Clients et fournisseurs » (`B.credits`, `achatStock: true`). « J'ai payé » sur cette dette : seule l'argent sort, mouvement marqué `stock` (hors bénéfice), sans choix de catégorie. Supprimer la dette laisse le stock (le texte le dit). Testé : syntaxe seulement, pas sur un écran. Dernier commit sain avant : 1d4ac19 | v139 | Acheter 30 000 à crédit : caisse inchangée, stock +30 000, fournisseur 30 000 ; payer : la caisse baisse, le bénéfice ne bouge pas |
 | 2026-12-21 | Réorganisation | Points 3 à 6 : cadre intérieur supprimé ; deux boutons Matériel / Stock en haut (chacun : « J'achète » ou « Ajouter ce que j'ai déjà ») ; un accordéon par activité (son stock, son matériel, son suivi ; Mobile Money : matériel seulement) ; achat de matériel par une fenêtre dédiée ; « Ajouter ce que j'ai déjà » à deux onglets (le texte de l'autre onglet est gardé) ; libellé du total clarifié. Testé : affichage dans un navigateur simulé. Les fenêtres n'ont pas été vues sur un vrai écran. Dernier commit sain avant : 75b672c | v138 | Finance > Mon activité > Stock et matériel : les deux boutons, l'accordéon d'une activité, un achat de matériel, puis un « déjà possédé » sur chaque onglet |
 | 2026-12-21 | N2 | Achat de stock par articles, « Mon stock », déjà possédé, achat hors bénéfice (marque `stock` sur le mouvement), valeur de l'activité, « provisoire ». Testé dans un navigateur simulé. Dernier commit sain avant : 7157ec3 | v137 | Acheter 100 cahiers : la caisse baisse, le stock monte, le bénéfice ne bouge pas |
 | 2026-12-21 | Retours N1 | Retrait d'activité : chaque réponse n'affiche que ses champs (défaut : `hidden` écrasé par le style) ; vente : argent personnel ou réinvesti (activité puis caisse) ; « Mon matériel » et « Mon stock » séparés. Testé dans un navigateur simulé (360 px). Dernier commit sain avant : ccbe885 | v136 | Retirer une activité : essayer les quatre réponses |
