@@ -893,6 +893,7 @@ const nomsClients = (actId) => [...new Set((B.credits || []).filter((c) => c.act
 export function annulerPaiements(txs) {
   let change = false;
   txs.forEach((x) => {
+    if (x && x.prise && (B.prises || []).some((p) => p.id === x.prise)) { B.prises = B.prises.filter((p) => p.id !== x.prise); change = true; }
     if (!x || !x.credit) return;
     const c = (B.credits || []).find((y) => y.id === x.credit); if (!c) return;
     const stockAvant = c.sens === "fournisseur" ? partStock(c) : 0;
@@ -1302,7 +1303,11 @@ const CAT_MATERIEL = "Achat de matériel", CAT_VENTE_MAT = "Vente de matériel";
 const HORS_SORTIE = [CAT_PAIE, CAT_REPRISE_ACT];
 const HORS_BENEF = [CAT_PAIE, CAT_REPRISE_ACT, CAT_MATERIEL];
 const CATS_STOCK = ["Achats de stock", "Matières et fournitures"];
-const coutVendu = (l) => l.reduce((s, x) => s + (x.type === "revenu" && x.coutStock ? x.coutStock : 0), 0);   // N3 : coût de la marchandise vendue
+/* N4 : sorties de stock sans argent (mouvement à 0). « Paie en marchandise » est un revenu personnel (il compte pour la dîme), aussitôt consommé. */
+const CAT_USAGE = "Stock utilisé", CAT_PERTE = "Stock perdu", CAT_MAISON = "Pris pour la maison", CAT_PAIE_NATURE = "Paie en marchandise";
+const CAT_CONSO_NATURE = "Marchandise pour la maison";
+const coutVendu = (l) => l.reduce((s, x) => s + (x.coutStock || 0), 0);   // N3/N4 : coût du stock sorti (vendu, utilisé, perdu, jamais payé)
+const libCout = (l) => (l.some((x) => x.coutStock && x.type === "depense") ? t("Coût du stock sorti (vendu, utilisé, perdu)", "Cost of stock out (sold, used, lost)") : t("Coût de la marchandise vendue", "Cost of goods sold"));
 const horsBenef = (x) => HORS_BENEF.includes(x.category) || !!x.stock;   // x.stock : achat entré en stock, figé sur le mouvement   // le matériel sort de la caisse mais n'est pas une charge   // paire liée (champ « paie ») : sortie de mon argent + entrée dans la caisse, jamais un gain ni une dépense de vie courante
 const peutMePayer = () => B.comptes.some((c) => c.type === "activite" && !c.archive) && B.comptes.some((c) => c.type !== "activite");
 function ouvrirJePaie() {
@@ -1361,11 +1366,116 @@ function clesApport() {
   for (let k = d, fin = C.moisDe(X.todayStr()); k <= fin && cles.length < 36; k = C.moisSuivant(k)) cles.push(k);
   return cles;
 }
+/* Tout est recalculé dans l'ordre des saisies, activité par activité : un apport rembourse d'abord ce que la personne doit (marchandise prise
+   « à rendre »), seul le surplus est un apport qu'elle peut reprendre. Supprimer un mouvement recalcule donc tout. */
 function totauxApport(actId) {
-  const a = actId ? (B.activites || []).find((x) => x.id === actId) : null, ids = a ? caissesDe(a) : null;
-  const l = D().transactions.filter((x) => x.paie && /^(apport|reprise)_/.test(x.paie) && (!ids || ids.includes(compteDe(x))));
-  const mis = l.filter((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT).reduce((q, x) => q + x.amount, 0), repris = l.filter((x) => x.type === "depense" && x.category === CAT_REPRISE_ACT).reduce((q, x) => q + x.amount, 0);
-  return { mis, repris, reste: Math.max(0, mis - repris) };
+  const res = { mis: 0, repris: 0, enMarch: 0, rembourse: 0, du: 0, reste: 0 };
+  (B.activites || []).filter((a) => !actId || a.id === actId).forEach((a) => {
+    const ids = caissesDe(a), ev = [];
+    D().transactions.forEach((x) => {
+      if (!x.paie || !ids.includes(compteDe(x))) return;
+      if (/^apport_/.test(x.paie) && x.category === CAT_APPORT_ACT) ev.push({ ts: tsDe(x), k: "mis", v: x.amount });
+      else if (/^reprise_/.test(x.paie) && x.category === CAT_REPRISE_ACT) ev.push({ ts: tsDe(x), k: "repris", v: x.amount });
+    });
+    (B.prises || []).filter((p) => p.actId === a.id && p.mode !== "paie").forEach((p) => ev.push({ ts: p.ts, k: p.mode, v: p.valeur }));
+    let dispo = 0, du = 0;
+    ev.sort((x, y) => x.ts - y.ts).forEach((e) => {
+      if (e.k === "mis") { const r = Math.min(e.v, du); du -= r; res.rembourse += r; res.mis += e.v; dispo += e.v - r; }
+      else if (e.k === "repris") { res.repris += e.v; dispo -= e.v; }
+      else if (e.k === "apport") { res.enMarch += e.v; dispo -= e.v; }
+      else du += e.v;
+    });
+    res.du += du; res.reste += Math.max(0, dispo - du);
+  });
+  return res;
+}
+const duActivites = () => vivesActs().reduce((q, a) => q + totauxApport(a.id).du, 0);
+/* Les apports des mois passés doivent être chargés pour savoir ce qui est remboursé. */
+let priseCharge = "";
+function chargerPrises() {
+  if (!(B.prises || []).length) return;
+  const cles = clesApport(); if (!cles.length || priseCharge === cles.join()) return;
+  priseCharge = cles.join(); charger(cles).then(() => X.rerender());
+}
+
+/* « J'ai utilisé, perdu ou pris pour la maison » : le stock sort au prix d'achat, aucun argent ne bouge.
+   Utilisé ou perdu : le coût réduit le bénéfice. Pris pour la maison : le bénéfice ne bouge pas, et la personne DOIT dire ce que c'est. */
+function ouvrirSortie(actId) {
+  const a = (B.activites || []).find((x) => x.id === actId); if (!a) return;
+  const arts = articlesDe([a.id]).sort((x, y) => x.nom.localeCompare(y.nom)); if (!arts.length) return;
+  const choix = (v, titre, aide) => `<label style="display:flex;gap:10px;align-items:flex-start;margin:10px 0;"><input type="radio" name="soMode" value="${v}" style="margin-top:4px;"><span><b>${titre}</b><small style="display:block;opacity:.8;">${aide}</small></span></label>`;
+  const m = ouvrir(`${entete(t("Sortir du stock", "Take out of stock"))}
+    <label class="field"><span>${t("Article", "Item")}</span><select class="text-input" id="soArt">${arts.map((x) => `<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join("")}</select></label>
+    <label class="field"><span>${t("Quantité", "Quantity")}</span><input class="text-input" id="soQte" type="number" inputmode="decimal" min="0"></label>
+    <p class="settings-hint" id="soInfo"></p>
+    <label class="field"><span>${t("Pourquoi ?", "Why?")}</span><select class="text-input" id="soMotif"><option value="">${t("Choisis…", "Choose…")}</option><option value="usage">${t("Utilisé pour un travail", "Used for a job")}</option><option value="perte">${t("Perdu, cassé ou donné", "Lost, broken or given away")}</option>${peutMePayer() ? `<option value="maison">${t("Pris pour la maison", "Taken home")}</option>` : ""}</select></label>
+    <div id="soMaison" hidden><p><b>${t("Ce que tu as pris, c'est quoi ?", "What is what you took?")}</b></p>
+      ${choix("paie", t("C'est ma paie", "It is my pay"), t("Comme « Je me paie », en marchandise. Ça compte pour la dîme.", "Like “Pay myself”, in goods. It counts for the tithe."))}
+      ${choix("apport", t("Je reprends mon apport", "I take back my capital"), t("Ton apport à reprendre diminue.", "The capital you can take back goes down."))}
+      ${choix("dette", t("Je le rendrai à l'activité", "I will give it back"), t("Tu le dois à ton activité. Ton prochain apport rembourse d'abord.", "You owe it to your business. Your next capital repays it first."))}</div>
+    <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="soDate" type="date" value="${X.todayStr()}"></label>
+    <label class="field"><span>${t("Note (facultatif)", "Note (optional)")}</span><input class="text-input" id="soNote" maxlength="60" autocomplete="off"></label>
+    <p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="soOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  const q = (s) => m.querySelector(s);
+  const maj = () => {
+    const id = q("#soArt").value, n = num(q("#soQte").value), motif = q("#soMotif").value;
+    q("#soMaison").hidden = motif !== "maison";
+    q("#soInfo").textContent = phraseReste(id, n) + (n > 0 ? " · " + t("valeur au prix d'achat : ", "value at cost: ") + money(coutDe(id, n)) : "");
+  };
+  maj(); m.addEventListener("input", maj); m.addEventListener("change", maj);
+  q("#soOk").addEventListener("click", async () => {
+    const err = q("#budErr"), bouton = q("#soOk"), id = q("#soArt").value, n = num(q("#soQte").value), motif = q("#soMotif").value, date = q("#soDate").value || X.todayStr(), mode = motif === "maison" ? (m.querySelector('[name="soMode"]:checked') || {}).value : "";
+    const stop = (msg) => { err.textContent = msg; bouton.disabled = false; };
+    if (!(n > 0)) return stop(t("Écris la quantité.", "Write the quantity."));
+    if (!motif) return stop(t("Choisis pourquoi.", "Choose why."));
+    if (motif === "maison" && !mode) return stop(t("Choisis ce que c'est : paie, apport ou à rendre.", "Choose: pay, capital or to give back."));
+    const art = article(id), valeur = coutDe(id, n), caisse = caissesOuvertes(a)[0];
+    if (!art || !caisse || stockActuel() === undefined) return stop(t("Connexion en cours, réessaie.", "Still connecting, try again."));
+    if (motif === "maison" && !(valeur > 0)) return stop(t("Le prix d'achat de cet article n'est pas connu : corrige d'abord sa valeur dans le stock.", "The cost of this item is unknown: fix its value in stock first."));
+    bouton.disabled = true;
+    if (mode === "apport") {
+      await charger(clesApport());
+      const reste = totauxApport(a.id).reste;
+      if (valeur > reste) return stop(t("Il te reste ", "You have ") + money(reste) + t(" d'apport à reprendre, et ceci vaut ", " of capital left, and this is worth ") + money(valeur) + t(". Prends moins, ou choisis un autre cas.", ". Take less, or choose another option."));
+    }
+    const ts = Date.now(), libelle = (n + (art.unite ? " " + art.unite : "") + " " + art.nom + (q("#soNote").value.trim() ? " — " + q("#soNote").value.trim() : "")).slice(0, 80);
+    const tx = { id: "tx_" + ts + "_" + alea5(), type: "depense", category: motif === "usage" ? CAT_USAGE : motif === "perte" ? CAT_PERTE : CAT_MAISON, date, note: libelle, amount: 0, compte: caisse.id, valStock: valeur };
+    if (motif !== "maison" && valeur > 0) tx.coutStock = valeur;
+    if (vendreStock([{ articleId: id, qte: n }], date, tx.id, motif) === null) return stop(t("Connexion en cours, réessaie.", "Still connecting, try again."));
+    const autres = [];
+    if (motif === "maison") {
+      const prise = { id: "pr_" + ts + "_" + alea5(), actId: a.id, date, ts, mode, valeur };
+      if (!Array.isArray(B.prises)) B.prises = [];
+      B.prises.push(prise); tx.prise = prise.id;
+      if (mode === "paie") {   // revenu et dépense du même montant sur l'argent personnel : le disponible ne bouge pas
+        tx.paie = "nature_" + ts;
+        const perso = { date, note: libelle, amount: valeur, compte: idPersoDefaut(), paie: tx.paie };
+        autres.push({ id: "tx_" + (ts + 1) + "_" + alea5(), type: "revenu", category: CAT_PAIE_NATURE, ...perso }, { id: "tx_" + (ts + 2) + "_" + alea5(), type: "depense", category: CAT_CONSO_NATURE, ...perso });
+      }
+      sauver();
+    }
+    await X.ajouterMouvement(tx);
+    for (const x of autres) await X.ajouterMouvement(x);
+    fermer(); X.rerender(); rendreActivite();
+  });
+}
+const paieMarch = (ids, cle) => (B.prises || []).filter((p) => p.mode === "paie" && ids.includes(p.actId) && p.date.slice(0, 7) === cle).reduce((s, p) => s + p.valeur, 0);
+/* Ce qui sort vers la maison comme paie (argent et marchandises), comparé au bénéfice, sur les 3 derniers mois. On prévient, sans bloquer. */
+let alerteCharge = "";
+function alerteRetraits(acts) {
+  const cles = [C.moisDe(X.todayStr())]; cles.push(C.moisPrecedent(cles[0])); cles.push(C.moisPrecedent(cles[1]));
+  if (alerteCharge !== cles.join()) { alerteCharge = cles.join(); charger(cles).then(() => rendreActivite()); }
+  const txs = D().transactions;
+  return acts.map((a) => {
+    const ids = caissesDe(a);
+    const argent = txs.filter((x) => x.type === "depense" && x.category === CAT_PAIE && cles.includes(String(x.date).slice(0, 7)) && ids.includes(compteDe(x))).reduce((s, x) => s + x.amount, 0);
+    const march = (B.prises || []).filter((p) => p.actId === a.id && p.mode === "paie" && cles.includes(p.date.slice(0, 7))).reduce((s, p) => s + p.valeur, 0);
+    const gagne = cles.reduce((s, k) => s + beneficeActivite(a, k, txs).benef, 0), pris = argent + march;
+    if (!(pris > 0 && pris > Math.max(0, gagne))) return "";
+    return `<div class="plan-bande plan-alerte" style="margin:10px 0;"><p><strong>${t("Tu prends plus que ton activité ne gagne.", "You take more than your business earns.")}</strong><br>${esc(a.nom)} : ${t("sur 3 mois, tu as pris ", "over 3 months you took ")}${money(pris)}${t(", elle a gagné ", ", it earned ")}${money(gagne)}.</p></div>`;
+  }).join("");
 }
 async function ouvrirReprise() {
   if (!peutMePayer()) return;
@@ -1394,7 +1504,7 @@ async function ouvrirReprise() {
     const de = m.querySelector("#rpDe").value, vers = m.querySelector("#rpVers").value, mt = Math.round(num(m.querySelector("#rpMt").value)), date = m.querySelector("#rpDate").value || X.todayStr(), err = m.querySelector("#budErr");
     if (!mt) { err.textContent = t("Écris le montant.", "Write the amount."); return; }
     const tot = totauxApport(actDe(de));
-    if (!tot.reste) { err.textContent = t("Tu n'as pas d'apport à reprendre dans cette activité. Pour prendre du bénéfice : « Je me paie ».", "You have no capital to take back in this business. To take profit: “Pay myself”."); return; }
+    if (!tot.reste) { err.textContent = tot.du ? t("Tu dois encore ", "You still owe ") + money(tot.du) + t(" à ton activité : rembourse d'abord, avec « Mettre de l'argent ».", " to your business: repay first with “Put money in”.") : t("Tu n'as pas d'apport à reprendre dans cette activité. Pour prendre du bénéfice : « Je me paie ».", "You have no capital to take back in this business. To take profit: “Pay myself”."); return; }
     if (mt > tot.reste) { err.textContent = t("Tu reprends plus que ton apport (", "You are taking more than your capital (") + money(tot.reste) + t("). Le reste vient du bénéfice : « Je me paie ».", "). The rest comes from profit: “Pay myself”."); return; }
     const ts = Date.now(), gid = "reprise_" + ts + "_" + Math.random().toString(36).slice(2, 5), alea = () => Math.random().toString(36).slice(2, 7), cde = B.comptes.find((c) => c.id === de);
     const sortie = { id: "tx_" + ts + "_" + alea(), type: "depense", category: CAT_REPRISE_ACT, date, note: t("Reprise de l'apport → ", "Capital taken back → ") + nomCompte(vers), amount: mt, compte: de, paie: gid };
@@ -1417,8 +1527,8 @@ function ouvrirApport() {
     <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="apDate" type="date" value="${X.todayStr()}"></label>
     <p class="settings-hint" id="apInfo"></p><p class="bud-err" id="budErr"></p>
     <div class="bud-actions"><button class="btn-primary" id="apOk">${t("Mettre dans l'activité", "Put into the business")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
-  const info = () => { const id = m.querySelector("#apDe").value, mt = Math.round(num(m.querySelector("#apMt").value)), v = sol[id] || 0; m.querySelector("#apInfo").textContent = t("Dans ", "In ") + nomCompte(id) + " : " + money(v) + (mt > v ? t(" — tu mets plus que ce que l'application voit à cet endroit.", " — you are putting in more than the app sees in this place.") : ""); };
-  m.querySelector("#apDe").addEventListener("change", info); m.querySelector("#apMt").addEventListener("input", info); info();
+  const info = () => { const id = m.querySelector("#apDe").value, mt = Math.round(num(m.querySelector("#apMt").value)), v = sol[id] || 0; const vers = B.comptes.find((c) => c.id === m.querySelector("#apVers").value), du = vers ? totauxApport(vers.activiteId).du : 0; m.querySelector("#apInfo").textContent = (du ? t("Tu dois ", "You owe ") + money(du) + t(" à cette activité. ", " to this business. ") + (mt ? (mt <= du ? t("Cet apport couvre ", "This covers ") + money(mt) + t(" : tu ne pourras pas le reprendre", ": you will not be able to take it back") + (mt < du ? t(", et il restera ", ", and ") + money(du - mt) + t(" à combler", " will remain") : "") + ". " : money(du) + t(" remboursent ta dette, ", " repay your debt, ") + money(mt - du) + t(" seront ton apport. ", " become your capital. ")) : "") : "") + t("Dans ", "In ") + nomCompte(id) + " : " + money(v) + (mt > v ? t(" — tu mets plus que ce que l'application voit à cet endroit.", " — you are putting in more than the app sees in this place.") : ""); };
+  m.querySelector("#apDe").addEventListener("change", info); m.querySelector("#apVers").addEventListener("change", info); charger(clesApport()).then(info); m.querySelector("#apMt").addEventListener("input", info); info();
   m.querySelector("#apOk").addEventListener("click", async () => {
     const de = m.querySelector("#apDe").value, vers = m.querySelector("#apVers").value, mt = Math.round(num(m.querySelector("#apMt").value)), date = m.querySelector("#apDate").value || X.todayStr();
     if (!mt) { m.querySelector("#budErr").textContent = t("Écris le montant.", "Write the amount."); return; }
@@ -1574,17 +1684,18 @@ function rendreActivite() {
   const brique = (v) => (v < 0 ? ' style="color:var(--brick);"' : "");
   const bloc = (titre, corps) => corps;   // le titre de l'accordéon suffit : plus de cadre intérieur qui le répète
   const multi = !act1 && vivesActs().length > 1;
-  const ligne = (x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${esc(x.category)}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.type === "revenu" ? "+" : "−"}${X.fmtNum(x.amount)} <button class="link-btn" data-act-del="${esc(x.id)}" aria-label="${t("Supprimer", "Delete")}">🗑</button></span></div>`;
+  const ligne = (x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${esc(x.category)}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.amount === 0 && (x.valStock || x.coutStock) ? t("stock ", "stock ") + X.fmtNum(x.valStock || x.coutStock) : (x.type === "revenu" ? "+" : "−") + X.fmtNum(x.amount)} <button class="link-btn" data-act-del="${esc(x.id)}" aria-label="${t("Supprimer", "Delete")}">🗑</button></span></div>`;
   wv.innerHTML = bloc(t("Le mois", "The month"), `
     <div class="bud-liens" style="margin:0 0 10px;justify-content:space-between;"><button class="link-btn" data-act-mois="-1" aria-label="${t("Mois précédent", "Previous month")}">‹</button><b>${nomMois(cle)}</b><button class="link-btn" data-act-mois="1" aria-label="${t("Mois suivant", "Next month")}"${cle >= courant ? " disabled" : ""}>›</button></div>
     <p class="eyebrow">${t("Bénéfice du mois", "Profit of the month")}${provisoire ? t(" · provisoire", " · provisional") : ""}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
     <div class="ledger-row"><span>${libEntrees}</span><span class="num">${X.fmtNum(entrees)}</span></div>
     <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
-    ${cout ? `<div class="ledger-row"><span>${t("Coût de la marchandise vendue", "Cost of goods sold")}</span><span class="num">${X.fmtNum(cout)}</span></div>` : ""}
+    ${cout ? `<div class="ledger-row"><span>${libCout(tx)}</span><span class="num">${X.fmtNum(cout)}</span></div>` : ""}
     ${achatStock ? `<div class="ledger-row"><span>${t("Achats de stock (pas une charge)", "Stock bought (not a cost)")}</span><span class="num">${X.fmtNum(achatStock)}</span></div>` : ""}
     ${achatMat ? `<div class="ledger-row"><span>${t("Matériel acheté (pas une charge)", "Equipment bought (not a cost)")}</span><span class="num">${X.fmtNum(achatMat)}</span></div>` : ""}
     ${somme((x) => x.category === CAT_VENTE_MAT) ? `<div class="ledger-row"><span>${t("Vente de matériel (pas un gain)", "Equipment sold (not a gain)")}</span><span class="num">${X.fmtNum(somme((x) => x.category === CAT_VENTE_MAT))}</span></div>` : ""}
     <div class="ledger-row"><span>${t("Ce que je me suis payé", "What I paid myself")}</span><span class="num">${X.fmtNum(paye)}</span></div>
+    ${paieMarch(idsMat, cle) ? `<div class="ledger-row"><span>${t("Pris comme paie (marchandise)", "Taken as pay (goods)")}</span><span class="num">${X.fmtNum(paieMarch(idsMat, cle))}</span></div>` : ""}
     ${apports ? `<div class="ledger-row"><span>${t("Mon argent mis dans l'activité (pas un gain)", "My money put into the business (not a gain)")}</span><span class="num">${X.fmtNum(apports)}</span></div>` : ""}
     ${tc.clients ? `<div class="ledger-row"><span>${t("Clients à encaisser", "Clients to collect from")}</span><span class="num">${X.fmtNum(tc.clients)}</span></div>` : ""}
     ${tc.fournisseurs ? `<div class="ledger-row"><span>${t("À payer aux fournisseurs", "To pay suppliers")}</span><span class="num">${X.fmtNum(tc.fournisseurs)}</span></div>` : ""}
@@ -1595,19 +1706,21 @@ function rendreActivite() {
     <div class="ledger-row"><span>${t("Retraits des clients", "Client withdrawals")}</span><span class="num">${X.fmtNum(sumNat("retrait"))}</span></div>
     <div class="ledger-row"><span>${t("Recharges de mon Mobile Money", "Top-ups of my Mobile Money")}</span><span class="num">${X.fmtNum(sumNat("recharge"))}</span></div>` : ""}
     <p class="settings-hint" style="margin:8px 0 0;">${phraseModele}${t("Le bénéfice ne compte pas ce que tu te paies. Cet argent est à part : il n'entre pas dans ton argent disponible ni dans ton budget (sauf ce que tu te paies), mais il compte dans ta valeur nette.", "Profit does not count what you pay yourself. This money is kept apart: it is not in your available money or budget (except what you pay yourself), but it counts in your net worth.")}</p>`);
+  const alerte = alerteRetraits(act1 ? [act1] : vivesActs());
+  if (!multi) wv.insertAdjacentHTML("afterbegin", alerte);
   if (multi) {
     const rg = (lib, v, extra) => `<div class="ledger-row"><span>${lib}</span><span class="num"${extra || ""}>${X.fmtNum(v)}</span></div>`;
     const sectionAct = (a) => {
       const ids = caissesDe(a), txa = tx.filter((y) => ids.includes(compteDe(y))), sm = (f) => txa.filter(f).reduce((q, x) => q + x.amount, 0), mA = modeleDe(a), ta = totauxCredits(a.id);
       const e = sm((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT && x.category !== CAT_VENTE_MAT), so = sm((x) => x.type === "depense" && !horsBenef(x)), as = sm((x) => x.type === "depense" && !!x.stock), am = sm((x) => x.type === "depense" && x.category === CAT_MATERIEL), vmat = sm((x) => x.category === CAT_VENTE_MAT), pa = sm((x) => x.type === "depense" && x.category === CAT_PAIE), ap = sm((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT);
       const bf = beneficeActivite(a, cle, tx).benef, libE = mA === "momo" ? t("Commissions et autres gains", "Commissions and other gains") : mA === "service" ? t("Encaissé des clients", "Received from clients") : t("Entrées", "Money in");
-      return bandeAct(a, money(bf)) + rg(t("Bénéfice du mois", "Profit of the month") + (suit(a.id) ? t(" · provisoire", " · provisional") : ""), bf, brique(bf)) + rg(libE, e) + rg(t("Sorties", "Money out"), so) + (coutVendu(txa) ? rg(t("Coût de la marchandise vendue", "Cost of goods sold"), coutVendu(txa)) : "")
+      return bandeAct(a, money(bf)) + rg(t("Bénéfice du mois", "Profit of the month") + (suit(a.id) ? t(" · provisoire", " · provisional") : ""), bf, brique(bf)) + rg(libE, e) + rg(t("Sorties", "Money out"), so) + (coutVendu(txa) ? rg(libCout(txa), coutVendu(txa)) : "")
         + (as ? rg(t("Achats de stock (pas une charge)", "Stock bought (not a cost)"), as) : "") + (am ? rg(t("Matériel acheté (pas une charge)", "Equipment bought (not a cost)"), am) : "")
-        + (vmat ? rg(t("Vente de matériel (pas un gain)", "Equipment sold (not a gain)"), vmat) : "") + (pa ? rg(t("Ce que je me suis payé", "What I paid myself"), pa) : "")
+        + (vmat ? rg(t("Vente de matériel (pas un gain)", "Equipment sold (not a gain)"), vmat) : "") + (pa ? rg(t("Ce que je me suis payé", "What I paid myself"), pa) : "") + (paieMarch([a.id], cle) ? rg(t("Pris comme paie (marchandise)", "Taken as pay (goods)"), paieMarch([a.id], cle)) : "")
         + (ap ? rg(t("Mon argent mis dans l'activité (pas un gain)", "My money put into the business (not a gain)"), ap) : "")
         + (ta.clients ? rg(t("Clients à encaisser", "Clients to collect from"), ta.clients) : "") + (ta.fournisseurs ? rg(t("À payer aux fournisseurs", "To pay suppliers"), ta.fournisseurs) : "");
     };
-    wv.innerHTML = `<div class="bud-liens" style="margin:0 0 10px;justify-content:space-between;"><button class="link-btn" data-act-mois="-1" aria-label="${t("Mois précédent", "Previous month")}">‹</button><b>${nomMois(cle)}</b><button class="link-btn" data-act-mois="1" aria-label="${t("Mois suivant", "Next month")}"${cle >= courant ? " disabled" : ""}>›</button></div>
+    wv.innerHTML = `${alerte}<div class="bud-liens" style="margin:0 0 10px;justify-content:space-between;"><button class="link-btn" data-act-mois="-1" aria-label="${t("Mois précédent", "Previous month")}">‹</button><b>${nomMois(cle)}</b><button class="link-btn" data-act-mois="1" aria-label="${t("Mois suivant", "Next month")}"${cle >= courant ? " disabled" : ""}>›</button></div>
       <p class="eyebrow">${t("Bénéfice du mois, toutes activités", "Profit of the month, all businesses")}${provisoire ? t(" · provisoire", " · provisional") : ""}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
       ${paye ? rg(t("Ce que je me suis payé", "What I paid myself"), paye) : ""}
       ${dimeSur() === "benefice" ? rg(t("Dîme sur ce bénéfice", "Tithe on this profit"), Math.round(Math.max(0, benef) * (D().settings.tithe || 0) / 100)) : ""}
@@ -1622,27 +1735,29 @@ function rendreActivite() {
     ${(act1 || vivesActs().length === 1) ? cais.map(ligneCaisse).join("") : vivesActs().map((x) => `<p class="eyebrow caisse-act"><span>${esc(x.nom)}</span><span class="num">${X.fmtNum(soldeActivite(x, sol))}</span></p>${caissesVivesDe(x).map(ligneCaisse).join("")}`).join("")}
     <div class="ledger-row"><span><b>${t("Total", "Total")}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>
     <p class="settings-hint" style="margin:8px 0 0;">${t("C'est ce que contient la caisse en ce moment, pas seulement ce mois-ci.", "This is what the till holds right now, not only this month.")}</p>
-    ${vMat || vStock ? `<p class="eyebrow" style="margin-top:12px;">${t("Ce que vaut mon activité", "What my business is worth")}</p>
+    ${vMat || vStock || totauxApport(act1 ? act1.id : "").du ? `<p class="eyebrow" style="margin-top:12px;">${t("Ce que vaut mon activité", "What my business is worth")}</p>
     <div class="ledger-row"><span>${t("Caisse", "Till")}</span><span class="num">${X.fmtNum(caisse)}</span></div>
     ${tc.clients ? `<div class="ledger-row"><span>${t("Clients à encaisser", "Clients to collect from")}</span><span class="num">${X.fmtNum(tc.clients)}</span></div>` : ""}
     <div class="ledger-row"><span>${t("Stock (au prix d'achat)", "Stock (at cost)")}</span><span class="num">${X.fmtNum(vStock)}</span></div>
     <div class="ledger-row"><span>${t("Matériel (estimation)", "Equipment (estimate)")}</span><span class="num">${X.fmtNum(vMat)}</span></div>
     ${tc.fournisseurs ? `<div class="ledger-row"><span>${t("Moins : à payer aux fournisseurs", "Less: owed to suppliers")}</span><span class="num">−${X.fmtNum(tc.fournisseurs)}</span></div>` : ""}
-    <div class="ledger-row"><span><b>${t("Total", "Total")}</b></span><span class="num"><b>${X.fmtNum(caisse + tc.clients + vStock + vMat - tc.fournisseurs)}</b></span></div>` : ""}
-    ${(() => { const ap = totauxApport(act1 ? act1.id : ""); return (ap.mis || ap.repris) ? `<p class="eyebrow" style="margin-top:12px;">${t("Mon argent dans l'activité (mon apport)", "My money in the business (my capital)")}</p>
+    ${totauxApport(act1 ? act1.id : "").du ? `<div class="ledger-row"><span>${t("Ce que je dois rendre à mon activité", "What I owe my business")}</span><span class="num">${X.fmtNum(totauxApport(act1 ? act1.id : "").du)}</span></div>` : ""}
+    <div class="ledger-row"><span><b>${t("Total", "Total")}</b></span><span class="num"><b>${X.fmtNum(caisse + tc.clients + vStock + vMat - tc.fournisseurs + totauxApport(act1 ? act1.id : "").du)}</b></span></div>` : ""}
+    ${(() => { const ap = totauxApport(act1 ? act1.id : ""); const rg = (lib, v) => `<div class="ledger-row"><span>${lib}</span><span class="num">${X.fmtNum(v)}</span></div>`; return (ap.mis || ap.repris || ap.enMarch || ap.du) ? `<p class="eyebrow" style="margin-top:12px;">${t("Mon argent dans l'activité (mon apport)", "My money in the business (my capital)")}</p>
     <div class="ledger-row"><span>${t("Mis", "Put in")}</span><span class="num">${X.fmtNum(ap.mis)}</span></div>
     <div class="ledger-row"><span>${t("Repris", "Taken back")}</span><span class="num">${X.fmtNum(ap.repris)}</span></div>
+    ${ap.enMarch ? rg(t("Repris en marchandise", "Taken back in goods"), ap.enMarch) : ""}${ap.rembourse ? rg(t("A remboursé ce que je devais", "Repaid what I owed"), ap.rembourse) : ""}${ap.du ? rg(t("Je dois encore à l'activité", "I still owe the business"), ap.du) : ""}
     <div class="ledger-row"><span><b>${t("Reste à reprendre", "Left to take back")}</b></span><span class="num"><b>${X.fmtNum(ap.reste)}</b></span></div>` : ""; })()}
     ${mod === "momo" ? `<div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-bud-entrecaisses>${t("Dépôt, retrait, recharge", "Deposit, withdrawal, top-up")}</button></div>` : ""}`);
   if (multi) {
     const rg = (lib, v, extra) => `<div class="ledger-row"><span>${lib}</span><span class="num"${extra || ""}>${X.fmtNum(v)}</span></div>`;
     let totalTout = 0;
     const sectionCaisse = (a) => {
-      const ca = soldeActivite(a, sol), tca = totauxCredits(a.id), vs = valeurStock([a.id]), vm2 = valeurMateriel([a.id]), ap = totauxApport(a.id), vaut = ca + tca.clients + vs + vm2 - tca.fournisseurs;
+      const ca = soldeActivite(a, sol), tca = totauxCredits(a.id), vs = valeurStock([a.id]), vm2 = valeurMateriel([a.id]), ap = totauxApport(a.id), vaut = ca + tca.clients + vs + vm2 - tca.fournisseurs + ap.du;
       totalTout += vaut;
       return bandeAct(a, money(ca)) + caissesVivesDe(a).map(ligneCaisse).join("")
-        + (vs || vm2 || tca.clients || tca.fournisseurs ? `<p class="eyebrow st-titre">${t("Ce que vaut cette activité", "What this business is worth")}</p>${rg(t("Caisse", "Till"), ca)}${tca.clients ? rg(t("Clients à encaisser", "Clients to collect from"), tca.clients) : ""}${vs ? rg(t("Stock (au prix d'achat)", "Stock (at cost)"), vs) : ""}${vm2 ? rg(t("Matériel (estimation)", "Equipment (estimate)"), vm2) : ""}${tca.fournisseurs ? rg(t("Moins : à payer aux fournisseurs", "Less: owed to suppliers"), -tca.fournisseurs) : ""}<div class="ledger-row"><span><b>${t("Total", "Total")}</b></span><span class="num"><b>${X.fmtNum(vaut)}</b></span></div>` : "")
-        + ((ap.mis || ap.repris) ? `<p class="eyebrow st-titre">${t("Mon argent dans l'activité (mon apport)", "My money in the business (my capital)")}</p>${rg(t("Mis", "Put in"), ap.mis)}${rg(t("Repris", "Taken back"), ap.repris)}<div class="ledger-row"><span><b>${t("Reste à reprendre", "Left to take back")}</b></span><span class="num"><b>${X.fmtNum(ap.reste)}</b></span></div>` : "");
+        + (vs || vm2 || tca.clients || tca.fournisseurs || ap.du ? `<p class="eyebrow st-titre">${t("Ce que vaut cette activité", "What this business is worth")}</p>${rg(t("Caisse", "Till"), ca)}${tca.clients ? rg(t("Clients à encaisser", "Clients to collect from"), tca.clients) : ""}${vs ? rg(t("Stock (au prix d'achat)", "Stock (at cost)"), vs) : ""}${vm2 ? rg(t("Matériel (estimation)", "Equipment (estimate)"), vm2) : ""}${tca.fournisseurs ? rg(t("Moins : à payer aux fournisseurs", "Less: owed to suppliers"), -tca.fournisseurs) : ""}${ap.du ? rg(t("Ce que je dois rendre à mon activité", "What I owe my business"), ap.du) : ""}<div class="ledger-row"><span><b>${t("Total", "Total")}</b></span><span class="num"><b>${X.fmtNum(vaut)}</b></span></div>` : "")
+        + ((ap.mis || ap.repris || ap.enMarch || ap.du) ? `<p class="eyebrow st-titre">${t("Mon argent dans l'activité (mon apport)", "My money in the business (my capital)")}</p>${rg(t("Mis", "Put in"), ap.mis)}${rg(t("Repris", "Taken back"), ap.repris)}${ap.enMarch ? rg(t("Repris en marchandise", "Taken back in goods"), ap.enMarch) : ""}${ap.rembourse ? rg(t("A remboursé ce que je devais", "Repaid what I owed"), ap.rembourse) : ""}${ap.du ? rg(t("Je dois encore à l'activité", "I still owe the business"), ap.du) : ""}<div class="ledger-row"><span><b>${t("Reste à reprendre", "Left to take back")}</b></span><span class="num"><b>${X.fmtNum(ap.reste)}</b></span></div>` : "");
     };
     const parts = vivesActs().map(sectionCaisse).join("");
     wc.innerHTML = `${parts}<div class="ledger-row" style="margin-top:14px;"><span><b>${t("Total des caisses", "Total of the tills")}</b></span><span class="num"${brique(caisse)}><b>${X.fmtNum(caisse)}</b></span></div>
@@ -1650,7 +1765,7 @@ function rendreActivite() {
       <p class="settings-hint" style="margin:8px 0 0;">${t("C'est ce que contient la caisse en ce moment, pas seulement ce mois-ci.", "This is what the till holds right now, not only this month.")}</p>`;
   }
   const subAcc = (id, titre, hint, corps) => `<details class="card acc" id="${id}"><summary><span class="acc-title">${titre}</span><span class="acc-hint">${hint}</span></summary><div class="acc-body">${corps}</div></details>`;
-  const evMat = materielsDe(idsMat).flatMap((m) => [[m.dateAchat, t("Matériel acheté", "Equipment bought"), m], [m.ajoute, t("Déjà possédé, ajouté", "Already owned, added"), m], [m.dateHors, t("Matériel retiré", "Equipment removed"), m], [m.dateVente, t("Matériel vendu", "Equipment sold"), m]]).concat(mvtsDe(idsMat).map((v) => [v.date, v.motif === "vente" ? t("Stock vendu (au prix d'achat)", "Stock sold (at cost)") : v.motif === "achat" ? t("Stock acheté", "Stock bought") : t("Stock déjà possédé", "Stock already owned"), { nom: (article(v.articleId) || {}).nom || "", valeur: v.valeur, actId: v.actId }])).filter((e) => e[0] && e[0].slice(0, 7) === cle).sort((a, b) => b[0].localeCompare(a[0]));
+  const evMat = materielsDe(idsMat).flatMap((m) => [[m.dateAchat, t("Matériel acheté", "Equipment bought"), m], [m.ajoute, t("Déjà possédé, ajouté", "Already owned, added"), m], [m.dateHors, t("Matériel retiré", "Equipment removed"), m], [m.dateVente, t("Matériel vendu", "Equipment sold"), m]]).concat(mvtsDe(idsMat).map((v) => [v.date, v.motif === "vente" ? t("Stock vendu (au prix d'achat)", "Stock sold (at cost)") : v.motif === "usage" ? t("Stock utilisé", "Stock used") : v.motif === "perte" ? t("Stock perdu", "Stock lost") : v.motif === "maison" ? t("Stock pris pour la maison", "Stock taken home") : v.motif === "achat" ? t("Stock acheté", "Stock bought") : t("Stock déjà possédé", "Stock already owned"), { nom: (article(v.articleId) || {}).nom || "", valeur: v.valeur, actId: v.actId }])).filter((e) => e[0] && e[0].slice(0, 7) === cle).sort((a, b) => b[0].localeCompare(a[0]));
   const ouvertsAct = [...wm.querySelectorAll("details[open]")].map((e) => e.id);
   const vmDe = (a) => (modeleDe(a) === "momo" ? [...(B.virements || []), ...(B.virementsAnciens || [])].filter((v) => v.nature && caissesDe(a).includes(v.de) && caissesDe(a).includes(v.vers) && String(v.date).slice(0, 7) === cle).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0)) : []);
   const nbMv = (n) => n + " " + (n > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
@@ -1667,7 +1782,7 @@ function rendreActivite() {
   if (sc) sc.textContent = X.fmtNum(caisse);
   if (sm) sm.textContent = tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
   try { rendreClients(); } catch (err) { console.error("Clients et fournisseurs :", err); }
-  try { rendreStock({ money, ouvrirChoix, ouvrirArticle, ouvrirMateriel, acts: (act1 ? [act1] : vivesActs()).map((a) => ({ id: a.id, nom: a.nom, modele: modeleDe(a) })), t, esc }); } catch (err) { console.error("Stock et matériel :", err); }
+  try { rendreStock({ money, ouvrirSortie, ouvrirChoix, ouvrirArticle, ouvrirMateriel, acts: (act1 ? [act1] : vivesActs()).map((a) => ({ id: a.id, nom: a.nom, modele: modeleDe(a) })), t, esc }); } catch (err) { console.error("Stock et matériel :", err); }
   try { rendreBudgetAct(cle, D().transactions); } catch (err) { console.error("Budget d'activité :", err); }
 }
 
@@ -2105,7 +2220,11 @@ function valeurActivites() {
   const sol = soldesParCompte(), tc = totauxCredits("");
   return vives.reduce((q, a) => q + soldeActivite(a, sol), 0) + valeurMateriel([...vives.map((a) => a.id), ""]) + valeurStock(vives.map((a) => a.id)) + tc.clients - tc.fournisseurs;
 }
-function valeurNette() { const d = disponible(); return d === null ? null : calculerValeur(d, B.projets, D().dettes, valeurActivites()); }
+function valeurNette() {
+  const d = disponible(); if (d === null) return null;
+  const du = duActivites(), v = calculerValeur(d, B.projets, D().dettes, valeurActivites() + du);   // l'activité est créancière…
+  return { ...v, net: v.net - du, duActivite: du };   // … et la personne débitrice
+}
 function prendreInstantane() {
   const v = valeurNette(); if (!v) return;
   if (!B.situation) B.situation = {};
@@ -2143,7 +2262,7 @@ function rendreValeur() {
     <p class="plan-total" style="color:${v.net < 0 ? "var(--brick)" : "var(--ink)"};">${money(v.net)}<small>${t("ce que je possède moins ce que je dois", "what I own minus what I owe")}</small></p>
     ${bande}
     ${courbeValeur(points)}
-    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${vivesActs().length ? ligne(t("Mon activité", "My business"), Math.abs(v.activite - valeurMateriel([""])), v.activite - valeurMateriel([""]) < 0 ? "− " : "+ ") : ""}${valeurMateriel([""]) ? ligne(t("Matériel gardé", "Equipment kept"), valeurMateriel([""]), "+ ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
+    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${vivesActs().length ? ligne(t("Mon activité", "My business"), Math.abs(v.activite - valeurMateriel([""])), v.activite - valeurMateriel([""]) < 0 ? "− " : "+ ") : ""}${valeurMateriel([""]) ? ligne(t("Matériel gardé", "Equipment kept"), valeurMateriel([""]), "+ ") : ""}${v.duActivite ? ligne(t("Je dois à mon activité", "I owe my business"), v.duActivite, "− ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
     ${materielsDe([""]).filter(present).map((x) => `<div class="ledger-row"><span>${esc(x.nom)}<small style="display:block;opacity:.7;">${t("Matériel gardé", "Equipment kept")}</small></span><span class="num">${X.fmtNum(x.valeur)} <button class="link-btn" data-mat-garde="${esc(x.id)}">${t("Modifier", "Edit")}</button></span></div>`).join("")}
     </div></section>`;
   wrap.onclick = (e) => { const b = e.target.closest("[data-mat-garde]"); if (b) ouvrirMateriel(b.dataset.matGarde); };
@@ -2609,6 +2728,13 @@ function rendreMouvSpeciaux() {
   const sC = document.getElementById("finMouvCorrSum"); if (sC) sC.textContent = nbm(cors.length, "correction", "corrections", "correction", "corrections");
   const sE = document.getElementById("finMouvEpargneSum"); if (sE) sE.textContent = ep.length ? t("Ajouts ", "Added ") + X.fmtNum(ajouts) + (retraits ? " · " + t("retraits ", "withdrawn ") + X.fmtNum(retraits) : "") : t("Aucun ce mois-ci", "None this month");
 }
+/* Dans « Dettes et prêts » (argent personnel) : ce que la personne doit à ses propres activités. */
+function rendreDuActivite() {
+  const corps = document.querySelector("#finSecDettes .acc-body"); if (!corps) return;
+  let w = document.getElementById("budDuActivite"); if (!w) { w = document.createElement("div"); w.id = "budDuActivite"; corps.prepend(w); }
+  const l = vivesActs().map((a) => ({ nom: a.nom, du: totauxApport(a.id).du })).filter((x) => x.du > 0);
+  w.innerHTML = l.length ? `<p class="eyebrow">${t("Je dois à mon activité", "I owe my business")}</p>${l.map((x) => `<div class="ledger-row"><span>${esc(x.nom)}</span><span class="num">${money(x.du)}</span></div>`).join("")}<p class="settings-hint">${t("Pour rembourser : Mon activité › Mon apport › Mettre de l'argent.", "To repay: My business › My capital › Put money in.")}</p>` : "";
+}
 export function rendreFinance() {
   const wsem = document.getElementById("budSemaineWrap"), wm = document.getElementById("budMoisWrap"), wp = document.getElementById("budProjetsWrap"), wr = document.getElementById("budReglagesWrap");
   if (!wsem || !wm || !wp || !wr || !X || !charge) return;
@@ -2618,6 +2744,7 @@ export function rendreFinance() {
   try { rendreSituation(); } catch (err) { console.error("Ma situation :", err); }
   try { rendreMouvSpeciaux(); } catch (err) { console.error("Mouvements :", err); }
   try { rendreActivite(); } catch (err) { console.error("Mon activité :", err); }
+  try { chargerPrises(); rendreDuActivite(); } catch (err) { console.error("Dû à l'activité :", err); }
   try { rendreValeur(); } catch (err) { console.error("Valeur nette :", err); }
   try { rendreParcours(); } catch (err) { console.error("Où j'en suis :", err); }
   try { rendreTendances(); } catch (err) { console.error("Tendances :", err); }

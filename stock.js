@@ -61,14 +61,14 @@ export function coutDe(id, qte) {
 }
 /* lignes : [{ articleId, qte }]. Renvoie le coût total (à figer sur le mouvement de vente), ou null si le registre n'est pas prêt.
    Vendre plus que le stock connu est permis : la quantité devient négative. */
-export function vendreStock(lignes, date, txId) {
+export function vendreStock(lignes, date, txId, motif = "vente") {
   if (!pret) return null;
   let total = 0;
   lignes.forEach((l) => {
     const a = article(l.articleId); if (!a) return;
     const cout = coutDe(a.id, l.qte);
     a.qte -= l.qte; a.valeur -= cout; total += cout;
-    S.mvts.push({ id: idNeuf("mv_"), date, actId: a.actId, articleId: a.id, sens: "sortie", qte: l.qte, valeur: cout, motif: "vente", txId });
+    S.mvts.push({ id: idNeuf("mv_"), date, actId: a.actId, articleId: a.id, sens: "sortie", qte: l.qte, valeur: cout, motif, txId });
   });
   enregistrer(); return total;
 }
@@ -130,6 +130,7 @@ export function rendreStock(ctx) {
     const resume = (momo ? "" : (suivi ? t("Stock ", "Stock ") + money(valeurStock([a.id])) + " · " : "")) + t("Matériel ", "Equipment ") + money(valeurMateriel([a.id]));
     const blocS = momo ? "" : sous(t("Son stock", "Its stock"), suivi ? t("Suivi activé", "Tracking on") : t("Pas suivi", "Not tracked"),
       `${arts.map(ligneArt).join("") || `<p class="st-aide">${suivi ? t("Aucun article pour l'instant.", "No items yet.") : t("Suivre ton stock te permet de savoir ce que tu as.", "Tracking your stock shows what you have.")}</p>`}
+       ${arts.length ? `<button type="button" class="btn-secondary full" data-sortir="${esc(a.id)}">${t("J'ai utilisé, perdu ou pris pour la maison", "Used, lost or taken home")}</button>` : ""}
        <div class="st-suivi"><span class="st-etat${suivi ? " oui" : ""}">${suivi ? t("✓ Stock suivi", "✓ Stock tracked") : t("Non suivi", "Not tracked")}</span><button type="button" class="link-btn" data-stock-act="${esc(a.id)}"${pret ? "" : " disabled"}>${suivi ? t("Arrêter", "Stop") : t("Suivre mon stock", "Track my stock")}</button></div>`);
     const blocM = sous(t("Son matériel", "Its equipment"), money(valeurMateriel([a.id])),
       `${presents.map(ligneMat).join("") || `<p class="st-aide">${t("Aucun matériel noté.", "No equipment recorded.")}</p>`}
@@ -143,6 +144,7 @@ export function rendreStock(ctx) {
     const art = e.target.closest("[data-art]"); if (art) { ctx.ouvrirArticle(art.dataset.art); return; }
     const mat = e.target.closest("[data-mat]"); if (mat) { ctx.ouvrirMateriel(mat.dataset.mat); return; }
     const g = e.target.closest("[data-st-genre]"); if (g) { ctx.ouvrirChoix(g.dataset.stGenre); return; }
+    const so = e.target.closest("[data-sortir]"); if (so) { ctx.ouvrirSortie(so.dataset.sortir); return; }
     const b = e.target.closest("[data-stock-act]"); if (!b || !pret) return;
     const id = b.dataset.stockAct; if (S.actif[id]) delete S.actif[id]; else S.actif[id] = true;
     sauver();
