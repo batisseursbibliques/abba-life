@@ -244,7 +244,7 @@ const EXPENSE_CATEGORIES = [
 ];
 const INCOME_CATEGORIES = ["Salaire", "Commerce", "Don reçu", "Autre revenu", "Emprunt reçu", "Remboursement reçu"];
 // Argent qui n'est pas un revenu : compte dans le solde, jamais dans la base de la dîme, de l'épargne et de la générosité
-const NON_REVENU = ["Emprunt reçu", "Remboursement reçu", "Retrait d'épargne", "Reprise de mon apport"];
+const NON_REVENU = ["Emprunt reçu", "Remboursement reçu", "Retrait d'épargne", "Reprise de mon apport", "Vente de matériel"];
 const INCOME_CATEGORIES_DICTEE = [...INCOME_CATEGORIES, "Retrait d'épargne"];   // seule la dictée gère le lien avec un projet d'épargne
 
 const GENEROSITY_CATS = ["Offrandes / Missions", "Aide aux pauvres / Générosité"];
