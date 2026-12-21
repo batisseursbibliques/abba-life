@@ -23,7 +23,7 @@
    La logique « quand inviter » est partagée avec l'accueil : /abba-batisseur/budget-cible.js
    ============================================================ */
 import * as C from "/abba-batisseur/budget-cible.js";
-import { rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel } from "./stock.js";
+import { rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present } from "./stock.js";
 
 let X = null;            // contexte fourni par app.js (données, outils)
 let B = vide();
@@ -872,16 +872,38 @@ function ouvrirDeja(actIds) {
     fermer();
   });
 }
+const lieuxVente = (sauf) => B.comptes.filter((c) => !c.archive && !(sauf || []).includes(c.id)).map((c) => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join("");
+/* Vente : l'argent entre à l'endroit choisi ; ni bénéfice ni revenu (une chose qu'on avait devient de l'argent). */
+async function vendreMateriel(id, prix, compte) {
+  const x = materiel(id), tx = { id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: "revenu", category: CAT_VENTE_MAT, date: X.todayStr(), note: t("Vente : ", "Sale: ") + x.nom, amount: prix, compte };
+  await X.ajouterMouvement(tx);
+  modifierMateriel(id, { etat: "vendu", prix, txVente: tx.id, dateVente: tx.date, detache: true });
+}
 function ouvrirMateriel(id) {
   const x = materiel(id); if (!x) return;
-  const opt = (v, lib) => `<option value="${v}"${x.etat === v ? " selected" : ""}>${lib}</option>`;
+  const opt = (v, lib, cour) => `<option value="${esc(v)}"${cour === v ? " selected" : ""}>${lib}</option>`;
+  if (x.etat === "vendu") { ouvrir(`${entete(esc(x.nom))}<p>${t("Vendu : ", "Sold: ")}${money(x.prix)}</p><p class="settings-hint">${t("Pour annuler la vente, supprime-la dans les mouvements.", "To cancel the sale, delete it in the movements.")}</p>`); return; }
   const m = ouvrir(`${entete(t("Modifier le matériel", "Edit equipment"))}
     <label class="field"><span>${t("Nom", "Name")}</span><input class="text-input" id="mtNom" maxlength="60" value="${esc(x.nom)}"></label>
     <label class="field"><span>${t("Valeur estimée", "Estimated value")}</span><input class="text-input" id="mtVal" type="number" inputmode="numeric" min="0" value="${x.valeur}"></label>
-    <label class="field"><span>${t("État", "State")}</span><select id="mtEtat">${opt("service", t("En service", "In use"))}${opt("panne", t("En panne", "Broken down"))}${opt("hors", t("Hors d'usage ou perdu (retirer)", "Scrapped or lost (remove)"))}</select></label>
+    <label class="field"><span>${t("Appartient à", "Belongs to")}</span><select id="mtAct">${opt("", t("Aucune activité : je le garde", "No business: I keep it"), x.actId)}${vivesActs().map((a) => opt(a.id, esc(a.nom), x.actId)).join("")}</select></label>
+    <label class="field"><span>${t("État", "State")}</span><select id="mtEtat">${opt("service", t("En service", "In use"), x.etat)}${opt("panne", t("En panne", "Broken down"), x.etat)}${opt("hors", t("Je ne l'ai plus (donné, jeté, perdu)", "I no longer have it"), x.etat)}${opt("vendu", t("Je l'ai vendu", "I sold it"), x.etat)}</select></label>
+    <div id="mtVente" hidden><input class="text-input" id="mtPrix" type="number" inputmode="numeric" min="0" placeholder="${t("Prix de vente", "Sale price")}"><label class="field"><span>${t("Où va l'argent ?", "Where does the money go?")}</span><select id="mtLieu">${lieuxVente()}</select></label></div>
+    <p class="bud-err" id="budErr"></p>
     <div class="bud-actions"><button class="btn-primary" id="mtOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>
     ${x.txId ? `<p class="settings-hint">${t("Achat noté par erreur ? Supprime-le dans « Mouvements ».", "Recorded by mistake? Delete it in “Movements”.")}</p>` : `<button class="link-btn" id="mtSup" type="button">${t("Ajouté par erreur : supprimer", "Added by mistake: delete")}</button>`}`);
-  m.querySelector("#mtOk").addEventListener("click", () => { modifierMateriel(id, { nom: m.querySelector("#mtNom").value.trim() || x.nom, valeur: Math.max(0, Math.round(num(m.querySelector("#mtVal").value))), etat: m.querySelector("#mtEtat").value }, X.todayStr()); fermer(); });
+  const etat = m.querySelector("#mtEtat");
+  etat.addEventListener("change", () => { m.querySelector("#mtVente").hidden = etat.value !== "vendu"; });
+  m.querySelector("#mtOk").addEventListener("click", async () => {
+    const actId = m.querySelector("#mtAct").value, champs = { nom: m.querySelector("#mtNom").value.trim() || x.nom, valeur: Math.max(0, Math.round(num(m.querySelector("#mtVal").value))), actId };
+    if (actId !== x.actId) champs.detache = true;
+    if (etat.value === "vendu") {
+      const prix = Math.round(num(m.querySelector("#mtPrix").value));
+      if (!(prix > 0)) { m.querySelector("#budErr").textContent = t("Écris le prix de vente.", "Write the sale price."); return; }
+      m.querySelector("#mtOk").disabled = true; modifierMateriel(id, champs, X.todayStr()); await vendreMateriel(id, prix, m.querySelector("#mtLieu").value);
+    } else modifierMateriel(id, { ...champs, etat: etat.value }, X.todayStr());
+    fermer(); X.rerender(); rendreActivite();
+  });
   const sup = m.querySelector("#mtSup"); if (sup) sup.addEventListener("click", () => { supprimerMateriel(id); fermer(); });
 }
 
@@ -918,7 +940,7 @@ function ouvrirVirement() {
 export const CAT_PAIE = "Je me paie";
 export const CAT_APPORT_PERSO = "Apport à mon activité", CAT_APPORT_ACT = "Apport du propriétaire";
 export const CAT_REPRISE_PERSO = "Reprise de mon apport", CAT_REPRISE_ACT = "Reprise par le propriétaire";   // paire inverse : mon argent de départ qui revient (ni revenu, ni dîme, ni perte de l'activité)
-const CAT_MATERIEL = "Achat de matériel";
+const CAT_MATERIEL = "Achat de matériel", CAT_VENTE_MAT = "Vente de matériel";
 const HORS_SORTIE = [CAT_PAIE, CAT_REPRISE_ACT];
 const HORS_BENEF = [CAT_PAIE, CAT_REPRISE_ACT, CAT_MATERIEL];   // le matériel sort de la caisse mais n'est pas une charge   // paire liée (champ « paie ») : sortie de mon argent + entrée dans la caisse, jamais un gain ni une dépense de vie courante
 const peutMePayer = () => B.comptes.some((c) => c.type === "activite" && !c.archive) && B.comptes.some((c) => c.type !== "activite");
@@ -1064,7 +1086,7 @@ export function dimeBaseDuMois(txs) {
   if (!aEndroitActivite() || dimeSur() !== "benefice") return tot;
   const paie = rev.filter((x) => x.category === CAT_PAIE).reduce((a, x) => a + x.amount, 0);
   const act = txs.filter(estActivite);
-  const benef = act.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT).reduce((a, x) => a + x.amount, 0) - act.filter((x) => x.type === "depense" && !HORS_BENEF.includes(x.category)).reduce((a, x) => a + x.amount, 0);
+  const benef = act.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT && x.category !== CAT_VENTE_MAT).reduce((a, x) => a + x.amount, 0) - act.filter((x) => x.type === "depense" && !HORS_BENEF.includes(x.category)).reduce((a, x) => a + x.amount, 0);
   return tot - paie + Math.max(0, benef);
 }
 const dimeBaseMois = (cle) => dimeBaseDuMois(D().transactions.filter((x) => x.date.slice(0, 7) === cle));
@@ -1170,7 +1192,7 @@ function rendreActivite() {
   const clesAp = clesApport(); if (clesAp.length && apportCharge !== clesAp.join()) { apportCharge = clesAp.join(); charger(clesAp).then(() => rendreActivite()); }
   const tx = D().transactions.filter((x) => txEspace(x) && x.date.slice(0, 7) === cle).sort((a, b) => b.date.localeCompare(a.date) || (b.id > a.id ? 1 : -1));
   const somme = (f) => tx.filter(f).reduce((a, x) => a + x.amount, 0);
-  const entrees = somme((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT), apports = somme((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT), sorties = somme((x) => x.type === "depense" && !HORS_BENEF.includes(x.category)), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
+  const entrees = somme((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT && x.category !== CAT_VENTE_MAT), apports = somme((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT), sorties = somme((x) => x.type === "depense" && !HORS_BENEF.includes(x.category)), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
   noterAchats(D().transactions.filter((x) => x.type === "depense" && x.category === CAT_MATERIEL && estActivite(x)).map((x) => { const c = B.comptes.find((k) => k.id === compteDe(x)); return { txId: x.id, actId: c ? c.activiteId : "", nom: x.note || t("Matériel", "Equipment"), valeur: x.amount, dateAchat: x.date }; }));
   const benef = entrees - sorties, sol = soldesParCompte(), cais = caissesEspace();
   const idsMat = (activiteSel() ? [activiteSel()] : vivesActs()).map((a) => a.id), vMat = valeurMateriel(idsMat), achatMat = somme((x) => x.type === "depense" && x.category === CAT_MATERIEL);
@@ -1194,6 +1216,7 @@ function rendreActivite() {
     <div class="ledger-row"><span>${libEntrees}</span><span class="num">${X.fmtNum(entrees)}</span></div>
     <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
     ${achatMat ? `<div class="ledger-row"><span>${t("Matériel acheté (pas une charge)", "Equipment bought (not a cost)")}</span><span class="num">${X.fmtNum(achatMat)}</span></div>` : ""}
+    ${somme((x) => x.category === CAT_VENTE_MAT) ? `<div class="ledger-row"><span>${t("Vente de matériel (pas un gain)", "Equipment sold (not a gain)")}</span><span class="num">${X.fmtNum(somme((x) => x.category === CAT_VENTE_MAT))}</span></div>` : ""}
     <div class="ledger-row"><span>${t("Ce que je me suis payé", "What I paid myself")}</span><span class="num">${X.fmtNum(paye)}</span></div>
     ${apports ? `<div class="ledger-row"><span>${t("Mon argent mis dans l'activité (pas un gain)", "My money put into the business (not a gain)")}</span><span class="num">${X.fmtNum(apports)}</span></div>` : ""}
     ${tc.clients ? `<div class="ledger-row"><span>${t("Clients à encaisser", "Clients to collect from")}</span><span class="num">${X.fmtNum(tc.clients)}</span></div>` : ""}
@@ -1223,7 +1246,7 @@ function rendreActivite() {
     <div class="ledger-row"><span><b>${t("Reste à reprendre", "Left to take back")}</b></span><span class="num"><b>${X.fmtNum(ap.reste)}</b></span></div>` : ""; })()}
     ${mod === "momo" ? `<div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-bud-entrecaisses>${t("Dépôt, retrait, recharge", "Deposit, withdrawal, top-up")}</button></div>` : ""}`);
   const subAcc = (id, titre, hint, corps) => `<details class="card acc" id="${id}"><summary><span class="acc-title">${titre}</span><span class="acc-hint">${hint}</span></summary><div class="acc-body">${corps}</div></details>`;
-  const evMat = materielsDe(idsMat).flatMap((m) => [[m.dateAchat, t("Matériel acheté", "Equipment bought"), m], [m.ajoute, t("Déjà possédé, ajouté", "Already owned, added"), m], [m.dateHors, t("Matériel retiré", "Equipment removed"), m]]).filter((e) => e[0] && e[0].slice(0, 7) === cle).sort((a, b) => b[0].localeCompare(a[0]));
+  const evMat = materielsDe(idsMat).flatMap((m) => [[m.dateAchat, t("Matériel acheté", "Equipment bought"), m], [m.ajoute, t("Déjà possédé, ajouté", "Already owned, added"), m], [m.dateHors, t("Matériel retiré", "Equipment removed"), m], [m.dateVente, t("Matériel vendu", "Equipment sold"), m]]).filter((e) => e[0] && e[0].slice(0, 7) === cle).sort((a, b) => b[0].localeCompare(a[0]));
   const ouvertsAct = ["actMouvListe", "actMouvVir", "actMouvMat"].filter((k) => { const e = document.getElementById(k); return e && e.open; });
   wm.innerHTML = bloc(t("Mouvements de l'activité", "Business movements"), subAcc("actMouvListe", nomMois(cle), tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement")), tx.length ? tx.map(ligne).join("") : `<p class="settings-hint">${t("Rien noté ce mois-ci pour l'activité.", "Nothing recorded this month for the business.")}</p>`)
     + (vm.length ? subAcc("actMouvVir", t("Dépôts, retraits et recharges", "Deposits, withdrawals and top-ups"), String(vm.length), vm.map((v) => `<div class="ledger-row"><span>${jourCourt(v.date)} · ${esc(NATURES()[v.nature] || "")}<small style="display:block;opacity:.7;">${esc(nomCompte(v.de))} → ${esc(nomCompte(v.vers))}</small></span><span class="num">${X.fmtNum(v.montant)}${(B.virements || []).some((x) => x.id === v.id) ? ` <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button>` : ""}</span></div>`).join("")) : ""));
@@ -1381,7 +1404,7 @@ function supprimerCredit(id) {
    ============================================================ */
 export function beneficeActivite(a, cle, txs) {
   const ids = caissesDe(a), l = (txs || []).filter((x) => x.date && x.date.slice(0, 7) === cle && ids.includes(compteDe(x)));
-  const entrees = l.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT).reduce((s, x) => s + x.amount, 0), sorties = l.filter((x) => x.type === "depense" && !HORS_BENEF.includes(x.category)).reduce((s, x) => s + x.amount, 0);
+  const entrees = l.filter((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT && x.category !== CAT_VENTE_MAT).reduce((s, x) => s + x.amount, 0), sorties = l.filter((x) => x.type === "depense" && !HORS_BENEF.includes(x.category)).reduce((s, x) => s + x.amount, 0);
   return { entrees, sorties, benef: entrees - sorties };
 }
 export function suiviCharges(a, cle, txs) {
@@ -1536,6 +1559,7 @@ async function ouvrirRetrait() {
       <select id="retVers" class="text-input" hidden>${pers.map((c) => `<option value="${esc(c.id)}">${esc(c.nom)}</option>`).join("")}</select>
       <p class="settings-hint">${t("Pour acheter du matériel avec ce solde : mets-le d'abord dans l'activité voulue, puis note l'achat avec « + Mouvement ».", "To buy equipment with this balance: first put it in the business you want, then record the purchase with “+ Movement”.")}</p>
     </div>
+    <div id="retMat"></div>
     <p class="reg-question">${t("Que fais-tu de son historique ?", "What do you do with its history?")}</p>
     ${radio("retHist", "garder", `<b>${t("Garder l'historique", "Keep the history")}</b> ${t("(conseillé)", "(recommended)")}`, true)}
     <p class="settings-hint" id="retHintG">${t("L'activité disparaît de ton écran, mais ses mouvements restent gardés. Tu gardes les leçons de cette activité (ce qui a marché, ce qui a coûté trop cher) pour mieux faire la prochaine fois. Tes comptes restent clairs : les bénéfices et la dîme des mois passés ne changent pas.", "The business disappears from your screen, but its movements are kept. You keep the lessons of this business (what worked, what cost too much) to do better next time. Your accounts stay clear: past profits and tithe do not change.")}</p>
@@ -1555,13 +1579,34 @@ async function ouvrirRetrait() {
     const n = nb(a);
     m.querySelector("#retHintE").textContent = t("L'activité", "The business") + (n ? t(" et ses ", " and its ") + n + t(n > 1 ? " mouvements seront effacés" : " mouvement sera effacé", n > 1 ? " movements will be erased" : " movement will be erased") : t(" sera effacée", " will be erased")) + t(" pour de bon. Attention : cela peut changer d'autres chiffres, comme les bénéfices des mois passés et la dîme si elle est calculée sur le bénéfice. Utile pour effacer des essais.", " for good. Careful: this can change other figures, such as past months' profit and the tithe if it is based on profit. Useful to erase tests.");
   };
-  m.addEventListener("change", maj); maj();
+  let matDe = "";
+  const majMat = () => {
+    const a = vives.find((x) => x.id === m.querySelector("#retAct").value), autres = vives.filter((x) => x.id !== a.id), box = m.querySelector("#retMat");
+    if (matDe !== a.id) {
+      matDe = a.id;
+      const l = materielsDe([a.id]).filter(present);
+      box.innerHTML = l.length ? `<p class="reg-question">${t("Que devient ce matériel ?", "What happens to this equipment?")}</p>` + l.map((x) => `<div class="act-ligne" data-rm="${esc(x.id)}"><b>${esc(x.nom)}</b>
+        <select class="text-input" data-rm-choix><option value="garde">${t("Je le garde", "I keep it")}</option><option value="vendu">${t("Je l'ai vendu", "I sold it")}</option>${autres.length ? `<option value="autre">${t("Il sert à une autre activité", "Another business uses it")}</option>` : ""}<option value="hors">${t("Je ne l'ai plus", "I no longer have it")}</option></select>
+        <select class="text-input" data-rm-act hidden>${opt(autres)}</select>
+        <input class="text-input" data-rm-prix type="number" inputmode="numeric" min="0" placeholder="${t("Prix de vente", "Sale price")}" hidden>
+        <select class="text-input" data-rm-lieu aria-label="${t("Où va l'argent", "Where the money goes")}" hidden>${lieuxVente(caissesDe(a))}</select></div>`).join("") : "";
+    }
+    box.querySelectorAll("[data-rm]").forEach((r) => { const c = r.querySelector("[data-rm-choix]").value; r.querySelector("[data-rm-act]").hidden = c !== "autre"; r.querySelector("[data-rm-prix]").hidden = r.querySelector("[data-rm-lieu]").hidden = c !== "vendu"; });
+  };
+  m.addEventListener("change", () => { maj(); majMat(); }); maj(); majMat();
   m.querySelector("#retOk").addEventListener("click", async () => {
     const err = m.querySelector("#budErr"), a = vives.find((x) => x.id === m.querySelector("#retAct").value), hist = val("retHist"), s = soldeActivite(a, sol);
     if (hist === "effacer" && !confirm(t("Effacer définitivement cette activité et son historique ?", "Permanently erase this business and its history?"))) return;
+    const choix = [...m.querySelectorAll("[data-rm]")].map((r) => ({ id: r.dataset.rm, c: r.querySelector("[data-rm-choix]").value, act: r.querySelector("[data-rm-act]").value, prix: Math.round(num(r.querySelector("[data-rm-prix]").value)), lieu: r.querySelector("[data-rm-lieu]").value }));
+    if (choix.some((x) => x.c === "vendu" && !(x.prix > 0 && x.lieu))) { err.textContent = t("Écris le prix de chaque matériel vendu.", "Write the price of each item sold."); return; }
     m.querySelector("#retOk").disabled = true;
+    choix.filter((x) => x.c !== "hors").forEach((x) => modifierMateriel(x.id, { detache: true }, X.todayStr()));
     const r = await retirerActivite({ actId: a.id, dest: s > 0 ? val("retDest") : "", vers: val("retDest") === "autre" ? m.querySelector("#retAutre").value : m.querySelector("#retVers").value, nouvelle: { nom: m.querySelector("#retNom").value, modele: m.querySelector("#retMod").value }, historique: hist });
     if (r.err) { err.textContent = r.err; m.querySelector("#retOk").disabled = false; return; }
+    for (const x of choix) {
+      if (x.c === "vendu") await vendreMateriel(x.id, x.prix, x.lieu);
+      else modifierMateriel(x.id, x.c === "garde" ? { actId: "" } : x.c === "autre" ? { actId: x.act } : { etat: "hors" }, X.todayStr());
+    }
     fermer(); X.rerender(); rendreActivite();
     if (r.entree) apresRevenu(r.entree);
   });
@@ -1595,9 +1640,9 @@ export function tendanceValeur(points) {
   return mois >= 1 ? (b.net - a.net) / mois : null;
 }
 function valeurActivites() {
-  const vives = vivesActs(); if (!vives.length) return 0;
+  const vives = vivesActs(); if (!vives.length) return valeurMateriel([""]);
   const sol = soldesParCompte(), tc = totauxCredits("");
-  return vives.reduce((q, a) => q + soldeActivite(a, sol), 0) + valeurMateriel(vives.map((a) => a.id)) + tc.clients - tc.fournisseurs;
+  return vives.reduce((q, a) => q + soldeActivite(a, sol), 0) + valeurMateriel([...vives.map((a) => a.id), ""]) + tc.clients - tc.fournisseurs;
 }
 function valeurNette() { const d = disponible(); return d === null ? null : calculerValeur(d, B.projets, D().dettes, valeurActivites()); }
 function prendreInstantane() {
@@ -1637,8 +1682,10 @@ function rendreValeur() {
     <p class="plan-total" style="color:${v.net < 0 ? "var(--brick)" : "var(--ink)"};">${money(v.net)}<small>${t("ce que je possède moins ce que je dois", "what I own minus what I owe")}</small></p>
     ${bande}
     ${courbeValeur(points)}
-    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${vivesActs().length ? ligne(t("Mon activité", "My business"), Math.abs(v.activite), v.activite < 0 ? "− " : "+ ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
+    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${vivesActs().length ? ligne(t("Mon activité", "My business"), Math.abs(v.activite - valeurMateriel([""])), v.activite - valeurMateriel([""]) < 0 ? "− " : "+ ") : ""}${valeurMateriel([""]) ? ligne(t("Matériel gardé", "Equipment kept"), valeurMateriel([""]), "+ ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
+    ${materielsDe([""]).filter(present).map((x) => `<div class="ledger-row"><span>${esc(x.nom)}<small style="display:block;opacity:.7;">${t("Matériel gardé", "Equipment kept")}</small></span><span class="num">${X.fmtNum(x.valeur)} <button class="link-btn" data-mat-garde="${esc(x.id)}">${t("Modifier", "Edit")}</button></span></div>`).join("")}
     </div></section>`;
+  wrap.onclick = (e) => { const b = e.target.closest("[data-mat-garde]"); if (b) ouvrirMateriel(b.dataset.matGarde); };
 }
 
 /* ============================================================

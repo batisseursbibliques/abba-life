@@ -36,8 +36,10 @@ export function noterAchats(achats) {
 }
 export function oublierTx(ids) {
   const set = new Set(ids), avant = S.materiels.length;
-  S.materiels = S.materiels.filter((m) => !set.has(m.txId));
-  if (pret && S.materiels.length !== avant) enregistrer();
+  let change = false;
+  S.materiels = S.materiels.filter((m) => m.detache || !set.has(m.txId));   // « détaché » : gardé, déplacé ou vendu, il survit à l'effacement de l'achat
+  S.materiels.forEach((m) => { if (m.txVente && set.has(m.txVente)) { m.etat = "service"; delete m.txVente; delete m.dateVente; delete m.prix; change = true; } });   // vente annulée
+  if (pret && (change || S.materiels.length !== avant)) enregistrer();
 }
 export function ajouterDeja(actId, lignes, date) {
   if (!pret) return false;
@@ -52,8 +54,9 @@ export function modifierMateriel(id, champs, date) {
   enregistrer();
 }
 export function supprimerMateriel(id) { S.materiels = S.materiels.filter((m) => m.id !== id); enregistrer(); }
+export const present = (m) => m.etat !== "hors" && m.etat !== "vendu";
 export const materielsDe = (actIds) => S.materiels.filter((m) => actIds.includes(m.actId));
-export const valeurMateriel = (actIds) => materielsDe(actIds).filter((m) => m.etat !== "hors").reduce((s, m) => s + m.valeur, 0);
+export const valeurMateriel = (actIds) => materielsDe(actIds).filter(present).reduce((s, m) => s + m.valeur, 0);
 
 /* ctx : { acts: [{ id, nom, modele }], t, esc } ; acts = activité choisie, ou toutes les activités vivantes. */
 export function rendreStock(ctx) {
@@ -62,9 +65,9 @@ export function rendreStock(ctx) {
   const { acts, t, esc } = ctx, avecStock = acts.filter((a) => a.modele !== "momo"), actifs = avecStock.filter((a) => S.actif[a.id]);
   const { money } = ctx, ids = acts.map((a) => a.id), mats = materielsDe(ids), total = valeurMateriel(ids);
   if (sum) sum.textContent = t("Matériel ", "Equipment ") + money(total) + (actifs.length ? t(" · Stock suivi", " · Stock tracked") : "");
-  const ETATS = { service: t("En service", "In use"), panne: t("En panne", "Broken down"), hors: t("Hors d'usage ou perdu", "Scrapped or lost") };
+  const ETATS = { service: t("En service", "In use"), panne: t("En panne", "Broken down"), hors: t("Hors d'usage ou perdu", "Scrapped or lost"), vendu: t("Vendu", "Sold") };
   const ligne = (m) => `<div class="ledger-row"><span>${esc(m.nom)}<small style="display:block;opacity:.7;">${ETATS[m.etat]}${acts.length > 1 ? " · " + esc((acts.find((a) => a.id === m.actId) || {}).nom || "") : ""}</small></span><span class="num">${money(m.valeur)} <button class="link-btn" data-mat="${esc(m.id)}">${t("Modifier", "Edit")}</button></span></div>`;
-  const presents = mats.filter((m) => m.etat !== "hors"), partis = mats.filter((m) => m.etat === "hors");
+  const presents = mats.filter(present), partis = mats.filter((m) => !present(m));
   const liste = `<details class="card acc" id="actMatListe"${(document.getElementById("actMatListe") || {}).open ? " open" : ""}><summary><span class="acc-title">${t("Mon matériel", "My equipment")}</span><span class="acc-hint">${money(total)} · ${t("estimation", "estimate")}</span></summary><div class="acc-body">
     ${presents.map(ligne).join("") || `<p class="settings-hint">${t("Aucun matériel noté.", "No equipment recorded.")}</p>`}
     ${partis.length ? `<p class="eyebrow" style="margin-top:12px;">${t("Retiré (ne compte plus)", "Removed (no longer counted)")}</p>${partis.map(ligne).join("")}` : ""}

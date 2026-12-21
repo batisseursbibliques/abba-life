@@ -24,9 +24,9 @@ Date du plan : 20 décembre 2026.
 | P3 | **Achat ou vente à crédit** non décrit (stock qui bouge sans argent) | Vérifier le code des crédits, puis proposer | à étudier avant N2 |
 | P4 | Marchandise **prise pour la maison** | Ni perte ni vente : la noter à part | à discuter avant N4 |
 | P5 | « Retirer une activité » doit aussi traiter son stock et son matériel (sauvegarde et restauration : fait en N0) | À traiter avec le matériel | N1 |
-| P6 | « Retirer une activité » en gardant l'historique : son matériel ne compte plus, alors que la personne le possède peut-être encore | Proposer de le déplacer vers une autre activité | à valider avec l'utilisateur |
+| P6 | « Retirer une activité » en gardant l'historique : son matériel ne compte plus, alors que la personne le possède peut-être encore | Proposer de le déplacer vers une autre activité | **validé et construit** |
 
-**P6, en réflexion (21/12, pas encore validé)** : déplacer vers une autre activité ne convient pas toujours (une machine à coudre ne sert pas à l'édition de documents). Proposition de Claude, au moment de retirer une activité, demander ce que devient le matériel : **Je le garde** (hors activité, compte dans la valeur nette) · **Je l'ai vendu** (l'argent entre où la personne choisit, ni bénéfice ni revenu) · **Il sert à une autre activité** · **Je ne l'ai plus**.
+**P6, validé et construit le 21/12** (matériel gardé, vendu, déplacé ou perdu ; la vente n'est ni bénéfice ni revenu, sans dîme) : déplacer vers une autre activité ne convient pas toujours (une machine à coudre ne sert pas à l'édition de documents). Proposition de Claude, au moment de retirer une activité, demander ce que devient le matériel : **Je le garde** (hors activité, compte dans la valeur nette) · **Je l'ai vendu** (l'argent entre où la personne choisit, ni bénéfice ni revenu) · **Il sert à une autre activité** · **Je ne l'ai plus**.
 
 **P1, décision du 21/12** : bouton « Ajouter ce que j'ai déjà » validé. Demande de l'utilisateur : quand on **ajoute une activité de commerce**, l'écran pour ajouter ce qu'on possède déjà **s'ouvre à la suite**, avec le choix de le faire tout de suite ou **« Plus tard »** (le bouton reste disponible dans « Stock et matériel »).
 Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; en N2, on y ajoute les **marchandises**. Proposition de Claude : l'ouvrir pour **tous les types d'activité** (Mobile Money : matériel seulement).
@@ -237,6 +237,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-21 | P6 | Retirer une activité : « Que devient ce matériel ? » ; vente de matériel ; « Matériel gardé » dans la valeur nette. Pas encore vu sur un vrai écran. Dernier commit sain avant : 00197ec (+ notes) | v135 | Retirer une activité d'essai qui a un matériel, choisir « Je le garde » : il apparaît sous Ma valeur nette |
 | 2026-12-21 | N1 | N0 testée par l'utilisateur (OK). Matériel : catégorie « Achat de matériel » (hors bénéfice), « Mon matériel », « Ajouter ce que j'ai déjà » (aussi après la création d'une activité), modifier / retirer, « Ce que vaut mon activité », valeur nette, mouvements. Pas encore vu sur un vrai écran. Dernier commit sain avant : 7e860d2 | v134 | Acheter un matériel : la caisse baisse, le bénéfice ne bouge pas ; le retirer : la valeur baisse |
 | 2026-12-21 | N0 | Accordéon « Stock et matériel », interrupteur par activité (pas pour Mobile Money), registre séparé, export/import ; aucun calcul modifié. Dernier commit sain avant : 680a282 | v133 | Mon activité > Stock et matériel : activer puis arrêter le suivi ; les chiffres ne bougent pas |
 | 2026-12-20 | Plan | Idée de Paul, plan écrit pour relecture | — | — |
