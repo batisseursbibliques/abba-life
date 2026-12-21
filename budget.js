@@ -888,13 +888,18 @@ function ajouterCreance(actId, nom, total, ech, cout, ref) {
 }
 const phraseClient = (actId, nom, total, avant = 0) => { const c = nom && clientDe(actId, nom), r = (c ? c.montantRestant : 0) + avant; return r > 0 ? t("S'ajoute à ce que te doit ", "Adds to what you are owed by ") + (c ? c.nom : nom) + " : " + money(r) + " → " + money(r + total) : ""; };
 const nomsClients = (actId) => [...new Set((B.credits || []).filter((c) => c.activiteId === actId && c.sens === "client").map((c) => c.nom))].map((n) => `<option value="${esc(n)}">`).join("");
-/* Un encaissement supprimé dans « Mouvements » : le client doit de nouveau cette somme, et son coût attend de nouveau. */
-export function annulerEncaissements(txs) {
+/* Un paiement supprimé dans « Mouvements » (encaissement d'un client, avance, paiement à un fournisseur) : la dette revient sur sa carte.
+   Vente à crédit : son coût attend de nouveau. Fournisseur : la part due pour du stock redevient « hors bénéfice ». */
+export function annulerPaiements(txs) {
   let change = false;
   txs.forEach((x) => {
-    if (!x || !x.credit || x.coutCredit == null) return;
+    if (!x || !x.credit) return;
     const c = (B.credits || []).find((y) => y.id === x.credit); if (!c) return;
-    c.montantRestant += x.amount; c.resteCout = (c.resteCout || 0) + x.coutCredit; c.montantInitial = Math.max(c.montantInitial, c.montantRestant); change = true;
+    const stockAvant = c.sens === "fournisseur" ? partStock(c) : 0;
+    c.montantRestant += x.amount; c.montantInitial = Math.max(c.montantInitial, c.montantRestant);
+    if (c.sens === "fournisseur") c.resteStock = stockAvant + (x.stock ? x.amount : 0);
+    if (x.coutCredit != null) c.resteCout = (c.resteCout || 0) + x.coutCredit;
+    change = true;
   });
   if (change) sauver();
 }

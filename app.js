@@ -9,7 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { annulerEncaissements, fermerAccordeons, initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, peutDetailler, ouvrirVente, ouvrirDicteeActivite } from "./budget.js";
+import { annulerPaiements, fermerAccordeons, initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, peutDetailler, ouvrirVente, ouvrirDicteeActivite } from "./budget.js";
 import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock, oublierTx } from "./stock.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
@@ -1951,7 +1951,7 @@ function deleteTx(id) {
   const ids = new Set(liees.map(t => t.id)); ids.add(id);
   DATA.transactions = DATA.transactions.filter(t => !ids.has(t.id));
   oublierTx([...ids]);
-  annulerEncaissements(liees);
+  annulerPaiements(liees);
   new Set(liees.map(t => monthKeyOf(t.date))).forEach(mk => {
     if (MONTHS_CACHE[mk]) {
       MONTHS_CACHE[mk].transactions = (MONTHS_CACHE[mk].transactions || []).filter(t => !ids.has(t.id));

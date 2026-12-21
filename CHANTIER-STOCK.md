@@ -38,13 +38,20 @@ Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; e
 - **N2, à savoir** : le coût des marchandises vendues n'est compté qu'à partir de N3 : d'ici là le bénéfice est « provisoire » (trop haut). La dictée et les dépenses fréquentes notent encore un achat de stock comme une dépense simple.
 - **P3 validé le 21/12** (achat à crédit, à construire). **P7 encore à décider** : que devient le stock d'une activité qu'on retire ?
 
-## 0 sexies. REPRENDRE ICI : vente à crédit (P8) et accordéons fermés (v144)
+## 0 septies. REPRENDRE ICI : P4 en discussion (rien à construire avant sa validation)
+
+- **v145** : supprimer un paiement dans « Mouvements » (fournisseur, commande, avance) remet la dette sur sa carte. Ses vérifications sur téléphone (v144 et v145) sont encore à faire.
+- **P4, son idée** : rien ne doit partir à la maison sans que ça compte, sinon l'activité s'effondre en silence. La marchandise sort du stock, sans toucher au bénéfice, et la personne choisit : (1) c'est une paie, (2) c'est une reprise de son apport, (3) elle le doit à l'activité (dette personnelle envers l'activité ; les apports suivants la remboursent d'abord et cette part ne peut pas être reprise).
+- **Propositions de Claude, à valider** : valeur au prix d'achat moyen ; (2) limité à l'apport restant ; une dette envers l'activité bloque d'abord la reprise d'apport à hauteur de la dette ; alerte quand paies + prises dépassent le bénéfice (les choix 1 et 2 ne ramènent rien dans l'activité) ; la marchandise « déjà possédée » au départ ne compte pas aujourd'hui comme apport.
+- **Question posée** : la marchandise prise comme paie compte-t-elle pour la dîme ?
+
+## 0 sexies. Vente à crédit (P8) et accordéons fermés (v144)
 
 - **Demandé le 21/12 (« oui, fais-le avant N4 »)** : la vente à crédit, et dans Finance (compte personnel et activité) **aucun accordéon ouvert par défaut** : la personne choisit. Ils se referment à chaque entrée dans Finance et à chaque changement d'espace.
 - **Fait** : dans « Ce que j'ai vendu », « Paiement » > « Le client paiera plus tard (à crédit) » (aussi dans la dictée). Le stock sort tout de suite, la somme s'inscrit chez le client (un seul compte par nom et par activité), aucun argent n'entre.
 - **Choix fait en construisant (à confirmer avec lui)** : la vente **et** le coût de la marchandise comptent dans le bénéfice **au paiement**, en proportion de ce qui est payé. Sinon le mois de la vente montrerait une fausse perte. Champs : `credit.ventes`, `credit.resteCout`, `tx.coutCredit`.
 - **Retirer une vente à crédit** : « Noté par erreur » (le stock revient ; proposé seulement si rien n'a été encaissé) ou « Il ne paiera pas » (mouvement à 0 qui porte le coût : perte dans le bénéfice). Supprimer un encaissement remet la dette du client.
-- **Repéré, pas corrigé** : supprimer un « J'ai encaissé » d'une commande ordinaire, ou un « J'ai payé » à un fournisseur, ne remet pas la dette (déjà ainsi avant).
+- Le défaut repéré ici (dette non remise après suppression d'un paiement) est corrigé en v145.
 - **Restent à décider** : P4 (avant N4), P7. Ensuite : N4.
 
 ## 0 quinquies. N3 construite (v143)
@@ -289,6 +296,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-21 | Paiements supprimés | La dette revient sur sa carte. Testé dans un navigateur simulé : commande avec avance, fournisseur. Pas testé : fournisseur de stock à crédit. Dernier commit sain avant : 5ea9dee | v145 | Encaisser puis supprimer le mouvement : le client doit de nouveau la somme |
 | 2026-12-21 | Vente à crédit, accordéons | P8 construit (fenêtre de vente et dictée) ; Finance s'ouvre avec tous les accordéons fermés. Testé dans un navigateur simulé à 360 px (vente, paiement partiel, perte, erreur, encaissement supprimé, dictée). Pas vu sur un vrai téléphone. Dernier commit sain avant : d00adae | v144 | Vendre à crédit 20 cahiers pour 15 000 : stock −20, bénéfice inchangé ; encaisser 6 000 : bénéfice +2 000 |
 | 2026-12-21 | N3 | Ventes détaillées et vente dictée, coût de la marchandise vendue dans le bénéfice et la dîme, avertissement de quantité, annulation. Testé dans un navigateur simulé (360 px) : exemple des cahiers = bénéfice 5 000. Pas vu sur un vrai téléphone. Dernier commit sain avant : e74c723 | v143 | Vendre 20 cahiers pour 15 000 en détaillant : stock −20, bénéfice +5 000 ; supprimer la vente : le stock revient |
 | 2026-12-21 | Crédit partout | Dictée v141 validée par l'utilisateur. « Je paierai plus tard » aussi depuis + Mouvement (Achat de stock ouvre toujours la fenêtre détaillée) et dans la dictée (« chez Koffi », « à crédit »). Un seul compte par fournisseur et par activité (`ajouterDette`), `resteStock` = part hors bénéfice, payée en premier. Testé dans un navigateur simulé (dictée, achat, + Fournisseur, paiement) ; la liste de + Mouvement n'a pas été testée. Dernier commit sain avant : b019341. Reste : N3 | v142 | Acheter à crédit deux fois chez le même nom : une seule carte, les sommes s'ajoutent |
