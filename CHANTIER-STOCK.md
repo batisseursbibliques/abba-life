@@ -36,7 +36,29 @@ Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; e
 - **Fait et publié** : N0 (fondations) ; N1 (matériel, « Ajouter ce que j'ai déjà ») ; devenir du matériel (garder, vendre vers l'argent personnel ou réinvestir dans une caisse au choix d'une activité, autre activité, plus là) ; retours de mise en forme ; N2 (stock simple).
 - **Retenu** : les trois caisses (Espèces, Mobile Money, Banque) existent toujours pour chaque activité.
 - **N2, à savoir** : le coût des marchandises vendues n'est compté qu'à partir de N3 : d'ici là le bénéfice est « provisoire » (trop haut). La dictée et les dépenses fréquentes notent encore un achat de stock comme une dépense simple.
-- **À décider ensemble** : P3 (achat à crédit : aujourd'hui le paiement au fournisseur reste une dépense, sans entrée en stock) ; P7 (stock d'une activité qu'on retire : le garder, le vendre, le déplacer ?).
+- **P3 validé le 21/12** (achat à crédit, à construire). **P7 encore à décider** : que devient le stock d'une activité qu'on retire ?
+
+## 0 quater. REPRENDRE ICI : retours du 21/12 après test de la v137 (rien n'est encore construit)
+
+Lui expliquer simplement, avec des mots concrets. Relire avec lui si un point est ambigu avant de construire.
+
+**A. Obligatoire**
+1. **Achat à crédit (P3, validé)** : option « Je paierai plus tard » dans l'achat de stock. Le stock monte tout de suite, la dette s'inscrit chez le fournisseur, et le paiement plus tard fait seulement sortir l'argent (sans toucher au bénéfice).
+2. **Dictée** : il souhaite qu'elle soit disponible dans l'espace activité (utile aux commerçants) et qu'un achat de stock dicté entre **vraiment dans le stock**, pas en dépense simple. Aujourd'hui « Dicter » est caché dans l'activité (prévu à l'étape K3 de `CHANTIER-FINANCE.md`, jamais fait). À faire sans rien casser.
+3. **Supprimer le cadre intérieur** au titre doré « Stock et matériel » : il répète le titre de l'accordéon et perd de la place.
+4. **Un accordéon par activité** dans « Stock et matériel ». Dedans : **son stock**, **son matériel**, et **son bouton de suivi du stock** (la liste « Suivi par activité » en bas disparaît). Mobile Money : matériel seulement. Plus de listes mélangées.
+5. **Tout en haut de « Stock et matériel », deux boutons : « Matériel » et « Stock »**. Chacun ouvre une fenêtre comme « + Mouvement », avec deux choix : **Achat** ou **Ajouter ce que j'ai déjà**. Les autres boutons (« + Acheter du stock », les « + Ajouter ce que j'ai déjà » répétés) disparaissent. L'achat de matériel demande : activité, nom, somme, caisse (« + Mouvement » continue de marcher aussi).
+
+**B. À améliorer (il demande d'y réfléchir)**
+6. **Écran « Ajouter ce que j'ai déjà »** (surtout après la création d'une activité) : deux onglets, **Marchandises ou matières** | **Matériel**, chacun avec son Enregistrer, pour éviter un long écran. Attention : enregistrer un onglet ne doit pas perdre ce qui est tapé dans l'autre.
+
+**C. Réglé, rien à faire**
+- « Sans détail : seulement le total » : il l'accepte (un total seul s'enregistre comme un article « Divers », quantité 1). On peut rendre le libellé plus clair.
+- Bénéfice « provisoire » : normal jusqu'à N3.
+
+**Avis de Claude** : l'organisation par activité (points 4 et 5) est meilleure, à adopter. Ordre conseillé : 3, 4, 5, 6 (écran), puis 1 (crédit), puis 2 (dictée), puis N3.
+
+**Technique pour reprendre** : code dans `stock.js` (liste : `rendreStock`) et `budget.js` (`ouvrirAchat`, `ouvrirDeja`, `ouvrirArticle`, `ouvrirMateriel`, `blocVente`, `achatStockSiSuivi`) ; styles `.st-*` en fin de `style.css` ; augmenter le cache dans `sw.js` (actuel : v137) ; dernier commit publié : 8030d7f. **Vérifier à l'écran** (navigateur Playwright à 360 px) : un champ `hidden` avait été réaffiché par le style (corrigé par `.ret-fen [hidden]`). Le jeton GitHub n'est écrit nulle part : le redemander.
 
 ## 1. Le but
 
