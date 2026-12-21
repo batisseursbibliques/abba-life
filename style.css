@@ -1496,3 +1496,15 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .st-act > summary::marker,.st-act > summary::-webkit-details-marker{color:#fff;}
 #txDetail{display:block;margin:-4px 0 12px;}
 #txDetail[hidden]{display:none;}
+
+/* Clients et fournisseurs : deux cadres de couleur, pour distinguer d'un coup d'œil ce qu'on me doit (vert clair) de ce que je dois (rouge doux). */
+.cr-boite{border:1px solid;border-left-width:5px;border-radius:12px;padding:2px 12px 12px;margin:0 0 14px;}
+.cr-boite .st-titre{margin-top:10px;}
+.cr-clients{background:#E6F2E4;border-color:#6E9E7C;}
+.cr-clients .st-titre{color:#2F6B45;}
+.cr-fours{background:#FBE7E1;border-color:#C4766A;}
+.cr-fours .st-titre{color:#9C3B30;}
+[data-theme="dark"] .cr-clients{background:#223026;border-color:#5C8A6C;}
+[data-theme="dark"] .cr-clients .st-titre{color:#A6D3B4;}
+[data-theme="dark"] .cr-fours{background:#362421;border-color:#A8655A;}
+[data-theme="dark"] .cr-fours .st-titre{color:#F0AFA4;}

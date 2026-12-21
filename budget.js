@@ -1748,12 +1748,12 @@ function rendreClients() {
   const acts = sel ? [sel] : vivesActs();
   w.innerHTML = acts.map((a) => {
     const cla = cl.filter((c) => c.activiteId === a.id), foa = fo.filter((c) => c.activiteId === a.id), ta = totauxCredits(a.id);
-    return `${multi ? bandeAct(a) : ""}${titre(t("Mes clients me doivent", "My clients owe me"), ta.clients)}
+    return `${multi ? bandeAct(a) : ""}<div class="cr-boite cr-clients">${titre(t("Mes clients me doivent", "My clients owe me"), ta.clients)}
     ${cla.length ? cla.map((c) => carteCredit(c, false)).join("") : vide(t("Aucun client pour l'instant. Une commande avec avance, une vente à crédit : note-la ici pour ne rien oublier.", "No client yet. An order with a deposit, a sale on credit: note it here so nothing is forgotten."))}
-    <div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-cr-new="client" data-cr-act="${esc(a.id)}">+ ${t("Client ou commande", "Client or order")}</button></div>
-    ${titre(t("Je dois à mes fournisseurs", "I owe my suppliers"), ta.fournisseurs)}
+    <div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-cr-new="client" data-cr-act="${esc(a.id)}">+ ${t("Client ou commande", "Client or order")}</button></div></div>
+    <div class="cr-boite cr-fours">${titre(t("Je dois à mes fournisseurs", "I owe my suppliers"), ta.fournisseurs)}
     ${foa.length ? foa.map((c) => carteCredit(c, false)).join("") : vide(t("Aucun fournisseur à payer. Du tissu ou du stock pris à crédit : note-le ici.", "No supplier to pay. Fabric or stock taken on credit: note it here."))}
-    <div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-cr-new="fournisseur" data-cr-act="${esc(a.id)}">+ ${t("Fournisseur", "Supplier")}</button></div>`;
+    <div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-cr-new="fournisseur" data-cr-act="${esc(a.id)}">+ ${t("Fournisseur", "Supplier")}</button></div></div>`;
   }).join("") + `<p class="settings-hint" style="margin:8px 0 0;">${t("Ces sommes ne sont pas encore dans ta caisse ni dans ton bénéfice : elles y entrent (ou en sortent) quand l'argent arrive vraiment.", "These amounts are not yet in your till or profit: they enter (or leave) when the money really moves.")}</p>`;
   if (s) s.textContent = (tot.clients || tot.fournisseurs) ? t("Clients : ", "Clients: ") + X.fmtNum(tot.clients) + " · " + t("Fournisseurs : ", "Suppliers: ") + X.fmtNum(tot.fournisseurs) : t("Aucun", "None");
 }
