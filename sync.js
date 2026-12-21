@@ -113,6 +113,17 @@ async function saveBudget(uid, budget) {
   await setDoc(doc(db, "users", uid, "priv", "budget"), budget);
 }
 
+/* ---------- STOCK ET MATÉRIEL (registre séparé) ---------- */
+function watchStock(uid, callback) {
+  return onSnapshot(doc(db, "users", uid, "priv", "stock"), (snap) => {
+    if (!snap.exists() && snap.metadata.fromCache) return;   // hors connexion : ne pas prendre « rien reçu » pour « vide »
+    callback(snap.exists() ? snap.data() : null);
+  }, (err) => console.error("watchStock:", err));
+}
+async function saveStock(uid, stock) {
+  await setDoc(doc(db, "users", uid, "priv", "stock"), stock);
+}
+
 /* ---------- MODULES DU PARCOURS BÂTISSEUR ---------- */
 // Liste partagée des modules (comme la checklist), modifiable par les coordinateurs
 function watchModulesConfig(callback) {
@@ -286,6 +297,7 @@ window.AbbaSync = {
   watchAgenda, saveAgenda,
   watchDettes, saveDettes,
   watchBudget, saveBudget,
+  watchStock, saveStock,
   watchModulesConfig, saveModulesConfig,
   watchParcours, saveParcours,
   watchMonth, getMonthOnce, saveMonth, loadAllMonths, deleteAllMonths,

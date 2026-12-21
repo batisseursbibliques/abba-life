@@ -10,6 +10,7 @@ import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
 import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite } from "./budget.js";
+import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock } from "./stock.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -273,6 +274,7 @@ let unsubSettings = null;
 let unsubAgenda = null;
 let unsubDettes = null;
 let unsubBudget = null;
+let unsubStock = null;
 let SETTINGS_RECUES = false;
 let unsubModulesConfig = null;
 let unsubParcours = null;
@@ -536,6 +538,8 @@ async function onAuthChanged(user) {
   if (unsubAgenda) { unsubAgenda(); unsubAgenda = null; }
   if (unsubDettes) { unsubDettes(); unsubDettes = null; }
   if (unsubBudget) { unsubBudget(); unsubBudget = null; }
+  if (unsubStock) { unsubStock(); unsubStock = null; }
+  reinitStock();
   if (unsubModulesConfig) { unsubModulesConfig(); unsubModulesConfig = null; }
   if (unsubParcours) { unsubParcours(); unsubParcours = null; }
   if (unsubCurrentMonth) { unsubCurrentMonth(); unsubCurrentMonth = null; }
@@ -632,6 +636,8 @@ async function onAuthChanged(user) {
   });
 
   // Budget (petit document, toujours en direct)
+  chargerStockLocal(user.uid);
+  unsubStock = window.AbbaSync.watchStock(user.uid, (d) => setStock(d, user.uid));
   chargerCacheLocal(user.uid);
   unsubBudget = window.AbbaSync.watchBudget(user.uid, (d) => setBudget(d, user.uid));
 
@@ -2595,7 +2601,7 @@ async function exportData() {
     } else {
       allMonths = MONTHS_CACHE;
     }
-    const merged = { settings: DATA.settings, agenda: DATA.agenda, budget: budgetActuel(), spiritual: {}, journal: {}, transactions: [], reserves: {} };
+    const merged = { settings: DATA.settings, agenda: DATA.agenda, budget: budgetActuel(), stock: stockActuel(), spiritual: {}, journal: {}, transactions: [], reserves: {} };
     Object.entries(allMonths).forEach(([mk, m]) => {
       Object.assign(merged.spiritual, m.spiritual || {});
       Object.assign(merged.journal, m.journal || {});
@@ -2631,6 +2637,7 @@ async function importData(e) {
       saveAgendaData();
       saveDettesData();
       if (parsed.budget) restaurerBudget(parsed.budget);
+      if (parsed.stock) restaurerStock(parsed.stock);
 
       // Répartit les données importées par mois, comme le fait la migration automatique
       const buckets = {};
