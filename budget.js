@@ -859,14 +859,14 @@ const stockValide = (l) => l.every((x) => x.nom && x.qte > 0 && x.somme > 0);
 /* Achat de stock : l'argent sort de la caisse, le stock monte, le bénéfice ne bouge pas. */
 function ouvrirAchat(compteId, montant) {
   const c0 = B.comptes.find((c) => c.id === compteId);
-  const acts = vivesActs().filter((a) => suit(a.id) && modeleDe(a) !== "momo" && (c0 ? a.id === c0.activiteId : !activiteSel() || a.id === activiteSel().id)); if (!acts.length) return;
+  const acts = vivesActs().filter((a) => modeleDe(a) !== "momo" && (c0 ? a.id === c0.activiteId : !activiteSel() || a.id === activiteSel().id)); if (!acts.length) return;
   const m = ouvrir(`${entete(t("Achat de stock", "Buy stock"))}
     ${acts.length > 1 ? `<label class="field"><span>${t("Activité", "Business")}</span><select id="asAct">${acts.map((a) => `<option value="${esc(a.id)}">${esc(a.nom)}</option>`).join("")}</select></label>` : ""}
     <label class="field"><span>${t("Payé avec", "Paid from")}</span><select id="asCaisse"></select></label>
     <datalist id="stArts">${articlesDe(acts.map((a) => a.id)).map((a) => `<option value="${esc(a.nom)}">`).join("")}</datalist>
     <div id="asListe">${ligneStock()}</div><button class="btn-secondary" id="asPlus" type="button">${t("+ Un autre article", "+ Another item")}</button>
     <p><b id="asTotal"></b></p>
-    <label class="field"><span>${t("Sans détail : seulement le total", "No detail: just the total")}</span><input class="text-input" id="asSeul" type="number" inputmode="numeric" min="0" value="${montant > 0 ? Math.round(montant) : ""}"></label>
+    <label class="field"><span>${t("Pas le temps de détailler ? Écris seulement la somme totale", "No time for details? Just write the total")}</span><input class="text-input" id="asSeul" type="number" inputmode="numeric" min="0" value="${montant > 0 ? Math.round(montant) : ""}"></label>
     <p class="bud-err" id="budErr"></p>
     <div class="bud-actions"><button class="btn-primary" id="asOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
   m.classList.add("ret-fen");
@@ -906,31 +906,89 @@ function ouvrirArticle(id) {
   m.querySelector("#arSup").addEventListener("click", () => { if (confirm(t("Supprimer cet article du stock ? L'argent déjà noté ne change pas.", "Delete this item from stock? Recorded money does not change."))) { supprimerArticle(id); fermer(); } });
 }
 
-/* Ce qu'on possède déjà : aucune sortie de caisse, bénéfice inchangé. actIds : les activités proposées. */
-function ouvrirDeja(actIds) {
+/* Bouton « Matériel » ou « Stock » de l'écran Stock et matériel : même geste que « + Mouvement », deux choix. */
+function ouvrirChoix(genre) {
+  const mat = genre === "materiel";
+  const m = ouvrir(`${entete(mat ? t("Matériel", "Equipment") : t("Stock", "Stock"))}
+    <p class="settings-hint">${mat ? t("Un achat sort de la caisse sans toucher au bénéfice. Ce que tu as déjà ne coûte rien.", "A purchase leaves the till without touching profit. What you already own costs nothing.") : t("Un achat fait monter ton stock sans toucher au bénéfice. Ce que tu as déjà ne coûte rien.", "A purchase raises your stock without touching profit. What you already own costs nothing.")}</p>
+    <button type="button" class="btn-primary st-bouton" data-ch="achat">${mat ? t("J'achète du matériel", "I buy equipment") : t("J'achète du stock", "I buy stock")}</button>
+    <button type="button" class="btn-secondary st-bouton" data-ch="deja">${t("Ajouter ce que j'ai déjà", "Add what I already have")}</button>`);
+  m.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ch]"); if (!b) return;
+    fermer();
+    setTimeout(() => { if (b.dataset.ch === "deja") ouvrirDeja(null, mat ? "mat" : "stock"); else if (mat) ouvrirAchatMateriel(); else ouvrirAchat(); }, 60);
+  });
+}
+/* Achat de matériel : l'argent sort de la caisse choisie ; ce n'est pas une charge (voir noterAchats). */
+function ouvrirAchatMateriel() {
+  const acts = vivesActs().filter((a) => !activiteSel() || a.id === activiteSel().id); if (!acts.length) return;
+  const m = ouvrir(`${entete(t("Achat de matériel", "Buy equipment"))}
+    ${acts.length > 1 ? `<label class="field"><span>${t("Activité", "Business")}</span><select id="amAct">${acts.map((a) => `<option value="${esc(a.id)}">${esc(a.nom)}</option>`).join("")}</select></label>` : ""}
+    <label class="field"><span>${t("Nom du matériel", "Name of the equipment")}</span><input class="text-input" id="amNom" maxlength="60" placeholder="${t("Nom (ex. Machine à coudre)", "Name (e.g. Sewing machine)")}"></label>
+    <label class="field"><span>${t("Somme payée", "Amount paid")}</span><input class="text-input" id="amSom" type="number" inputmode="numeric" min="0"></label>
+    <label class="field"><span>${t("Payé avec", "Paid from")}</span><select id="amCaisse"></select></label>
+    <p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="amOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  const act = () => { const s = m.querySelector("#amAct"); return s ? acts.find((a) => a.id === s.value) : acts[0]; };
+  const caisses = () => { m.querySelector("#amCaisse").innerHTML = caissesOuvertes(act()).map((c) => `<option value="${esc(c.id)}">${esc(libCaisse(c))}</option>`).join(""); };
+  caisses(); const s = m.querySelector("#amAct"); if (s) s.addEventListener("change", caisses);
+  m.querySelector("#amOk").addEventListener("click", async () => {
+    const nom = m.querySelector("#amNom").value.trim(), somme = Math.round(num(m.querySelector("#amSom").value)), err = m.querySelector("#budErr");
+    if (!nom || !(somme > 0)) { err.textContent = t("Écris le nom et la somme payée.", "Write the name and the amount paid."); return; }
+    m.querySelector("#amOk").disabled = true;
+    await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: "depense", category: CAT_MATERIEL, date: X.todayStr(), note: nom, amount: somme, compte: m.querySelector("#amCaisse").value });
+    fermer(); X.rerender(); rendreActivite();
+  });
+}
+/* Ce qu'on possède déjà : aucune sortie de caisse, bénéfice inchangé. actIds : les activités proposées ; onglet : « stock » ou « mat ».
+   Deux onglets (Marchandises ou matières | Matériel) : enregistrer un onglet ne fait pas perdre ce qui est écrit dans l'autre. */
+function ouvrirDeja(actIds, onglet) {
   const acts = vivesActs().filter((a) => actIds ? actIds.includes(a.id) : (!activiteSel() || a.id === activiteSel().id)); if (!acts.length) return;
   const ligne = () => `<div class="act-ligne" data-dl><input class="text-input" data-dn maxlength="60" placeholder="${t("Nom (ex. Machine à coudre)", "Name (e.g. Sewing machine)")}"><input class="text-input" data-dv type="number" inputmode="numeric" min="0" placeholder="${t("Ce que ça vaut aujourd'hui", "What it is worth today")}"></div>`;
   const m = ouvrir(`${entete(t("Ajouter ce que j'ai déjà", "Add what I already have"))}
     <p class="settings-hint">${t("Ce que tu possèdes déjà. Aucun argent ne sort de la caisse et le bénéfice ne change pas.", "What you already own. No money leaves the till and profit does not change.")}</p>
     ${acts.length > 1 ? `<label class="field"><span>${t("Activité", "Business")}</span><select id="djAct">${acts.map((a) => `<option value="${esc(a.id)}">${esc(a.nom)}</option>`).join("")}</select></label>` : ""}
-    <div id="djStock"><p class="reg-question">${t("Marchandises ou matières", "Goods or supplies")}</p><div id="djArts">${ligneStock()}</div><button class="btn-secondary" id="djPlusS" type="button">${t("+ Un autre article", "+ Another item")}</button></div>
-    <p class="reg-question">${t("Matériel", "Equipment")}</p><div id="djListe">${ligne()}</div><button class="btn-secondary" id="djPlus" type="button">${t("+ Une autre chose", "+ Another item")}</button><p class="bud-err" id="budErr"></p>
+    <div class="st-onglets"><button type="button" class="st-onglet" data-dj-tab="stock">${t("Marchandises ou matières", "Goods or supplies")}</button><button type="button" class="st-onglet" data-dj-tab="mat">${t("Matériel", "Equipment")}</button></div>
+    <div id="djStock"><div id="djArts">${ligneStock()}</div><button class="btn-secondary" id="djPlusS" type="button">${t("+ Un autre article", "+ Another item")}</button></div>
+    <div id="djMat"><div id="djListe">${ligne()}</div><button class="btn-secondary" id="djPlus" type="button">${t("+ Une autre chose", "+ Another item")}</button></div>
+    <p class="bud-err" id="budErr"></p><p class="settings-hint" id="djInfo"></p>
     <div class="bud-actions"><button class="btn-primary" id="djOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Plus tard", "Later")}</button></div>`);
   m.classList.add("ret-fen");
   const choisie = () => { const s = m.querySelector("#djAct"); return s ? acts.find((a) => a.id === s.value) : acts[0]; };
-  const majS = () => { m.querySelector("#djStock").hidden = modeleDe(choisie()) === "momo"; };
-  majS(); m.addEventListener("change", majS);
+  const momo = () => modeleDe(choisie()) === "momo";
+  let tab = onglet === "mat" ? "mat" : "stock";
+  const montrer = (x) => {
+    tab = momo() ? "mat" : x;
+    m.querySelector("#djStock").hidden = tab !== "stock"; m.querySelector("#djMat").hidden = tab !== "mat";
+    m.querySelector('[data-dj-tab="stock"]').hidden = momo();
+    m.querySelectorAll("[data-dj-tab]").forEach((b) => b.classList.toggle("on", b.dataset.djTab === tab));
+    m.querySelector("#budErr").textContent = "";
+  };
+  const lireMat = () => [...m.querySelectorAll("#djListe [data-dl]")].map((r) => ({ nom: r.querySelector("[data-dn]").value.trim(), valeur: Math.round(num(r.querySelector("[data-dv]").value)) })).filter((x) => x.nom || x.valeur);
+  const lireArts = () => lireStock(m.querySelector("#djStock"));
+  montrer(tab);
+  m.addEventListener("click", (e) => { const b = e.target.closest("[data-dj-tab]"); if (b) { m.querySelector("#djInfo").textContent = ""; montrer(b.dataset.djTab); } });
+  m.addEventListener("change", (e) => { if (e.target.id === "djAct") montrer(tab); });
   m.querySelector("#djPlusS").addEventListener("click", () => m.querySelector("#djArts").insertAdjacentHTML("beforeend", ligneStock()));
   m.querySelector("#djPlus").addEventListener("click", () => m.querySelector("#djListe").insertAdjacentHTML("beforeend", ligne()));
   m.querySelector("#djOk").addEventListener("click", () => {
-    const l = [...m.querySelectorAll("[data-dl]")].map((r) => ({ nom: r.querySelector("[data-dn]").value.trim(), valeur: Math.round(num(r.querySelector("[data-dv]").value)) })).filter((x) => x.nom || x.valeur);
-    const err = m.querySelector("#budErr");
-    const ls = modeleDe(choisie()) === "momo" ? [] : lireStock(m);
-    if (!stockValide(ls)) { err.textContent = t("Pour chaque article : nom, quantité et somme.", "For each item: name, quantity and total."); return; }
-    if ((!l.length && !ls.length) || l.some((x) => !x.nom || !(x.valeur > 0))) { err.textContent = t("Écris le nom et la valeur de chaque chose.", "Write the name and value of each item."); return; }
-    const aid = choisie().id;
-    if (!ajouterDeja(aid, l, X.todayStr()) || (ls.length && !entrerStock(aid, ls, "depart", X.todayStr()))) { err.textContent = t("Connexion en cours, réessaie dans un instant.", "Still connecting, try again in a moment."); return; }
-    fermer();
+    const err = m.querySelector("#budErr"), aid = choisie().id, d = X.todayStr();
+    if (tab === "stock") {
+      const ls = lireArts();
+      if (!ls.length || !stockValide(ls)) { err.textContent = t("Pour chaque article : nom, quantité et somme.", "For each item: name, quantity and total."); return; }
+      if (!entrerStock(aid, ls, "depart", d)) { err.textContent = t("Connexion en cours, réessaie dans un instant.", "Still connecting, try again in a moment."); return; }
+      m.querySelector("#djArts").innerHTML = ligneStock();
+    } else {
+      const l = lireMat();
+      if (!l.length || l.some((x) => !x.nom || !(x.valeur > 0))) { err.textContent = t("Écris le nom et la valeur de chaque chose.", "Write the name and value of each item."); return; }
+      if (!ajouterDeja(aid, l, d)) { err.textContent = t("Connexion en cours, réessaie dans un instant.", "Still connecting, try again in a moment."); return; }
+      m.querySelector("#djListe").innerHTML = ligne();
+    }
+    const autre = tab === "stock" ? lireMat().length : (momo() ? 0 : lireArts().length);   // l'autre onglet contient-il encore du texte ?
+    if (!autre) { fermer(); return; }
+    const info = tab === "stock" ? t("Marchandises enregistrées. Il reste le matériel à enregistrer.", "Goods saved. The equipment is still to save.") : t("Matériel enregistré. Il reste les marchandises à enregistrer.", "Equipment saved. The goods are still to save.");
+    montrer(tab === "stock" ? "mat" : "stock"); m.querySelector("#djInfo").textContent = info;
   });
 }
 /* Bloc « vente » : prix, puis où va l'argent (argent personnel, ou réinvesti dans une activité, puis sa caisse). sauf : l'activité qu'on retire. */
@@ -1342,7 +1400,7 @@ function rendreActivite() {
   if (sc) sc.textContent = X.fmtNum(caisse);
   if (sm) sm.textContent = tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
   try { rendreClients(); } catch (err) { console.error("Clients et fournisseurs :", err); }
-  try { rendreStock({ money, ouvrirDeja: () => ouvrirDeja(), ouvrirAchat: () => ouvrirAchat(), ouvrirArticle, ouvrirMateriel, acts: (act1 ? [act1] : vivesActs()).map((a) => ({ id: a.id, nom: a.nom, modele: modeleDe(a) })), t, esc }); } catch (err) { console.error("Stock et matériel :", err); }
+  try { rendreStock({ money, ouvrirChoix, ouvrirArticle, ouvrirMateriel, acts: (act1 ? [act1] : vivesActs()).map((a) => ({ id: a.id, nom: a.nom, modele: modeleDe(a) })), t, esc }); } catch (err) { console.error("Stock et matériel :", err); }
   try { rendreBudgetAct(cle, D().transactions); } catch (err) { console.error("Budget d'activité :", err); }
 }
 

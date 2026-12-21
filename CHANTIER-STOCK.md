@@ -38,7 +38,9 @@ Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; e
 - **N2, à savoir** : le coût des marchandises vendues n'est compté qu'à partir de N3 : d'ici là le bénéfice est « provisoire » (trop haut). La dictée et les dépenses fréquentes notent encore un achat de stock comme une dépense simple.
 - **P3 validé le 21/12** (achat à crédit, à construire). **P7 encore à décider** : que devient le stock d'une activité qu'on retire ?
 
-## 0 quater. REPRENDRE ICI : retours du 21/12 après test de la v137 (rien n'est encore construit)
+## 0 quater. REPRENDRE ICI : retours du 21/12 après test de la v137
+
+**Avancement (21/12, v138) : points 3, 4, 5 et 6 CONSTRUITS (réorganisation de l'écran, en attente de test sur téléphone). Restent : 1 (achat à crédit), puis 2 (dictée dans l'espace activité), puis N3.**
 
 Lui expliquer simplement, avec des mots concrets. Relire avec lui si un point est ambigu avant de construire.
 
@@ -266,6 +268,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-21 | Réorganisation | Points 3 à 6 : cadre intérieur supprimé ; deux boutons Matériel / Stock en haut (chacun : « J'achète » ou « Ajouter ce que j'ai déjà ») ; un accordéon par activité (son stock, son matériel, son suivi ; Mobile Money : matériel seulement) ; achat de matériel par une fenêtre dédiée ; « Ajouter ce que j'ai déjà » à deux onglets (le texte de l'autre onglet est gardé) ; libellé du total clarifié. Testé : affichage dans un navigateur simulé. Les fenêtres n'ont pas été vues sur un vrai écran. Dernier commit sain avant : 75b672c | v138 | Finance > Mon activité > Stock et matériel : les deux boutons, l'accordéon d'une activité, un achat de matériel, puis un « déjà possédé » sur chaque onglet |
 | 2026-12-21 | N2 | Achat de stock par articles, « Mon stock », déjà possédé, achat hors bénéfice (marque `stock` sur le mouvement), valeur de l'activité, « provisoire ». Testé dans un navigateur simulé. Dernier commit sain avant : 7157ec3 | v137 | Acheter 100 cahiers : la caisse baisse, le stock monte, le bénéfice ne bouge pas |
 | 2026-12-21 | Retours N1 | Retrait d'activité : chaque réponse n'affiche que ses champs (défaut : `hidden` écrasé par le style) ; vente : argent personnel ou réinvesti (activité puis caisse) ; « Mon matériel » et « Mon stock » séparés. Testé dans un navigateur simulé (360 px). Dernier commit sain avant : ccbe885 | v136 | Retirer une activité : essayer les quatre réponses |
 | 2026-12-21 | P6 | Retirer une activité : « Que devient ce matériel ? » ; vente de matériel ; « Matériel gardé » dans la valeur nette. Pas encore vu sur un vrai écran. Dernier commit sain avant : 00197ec (+ notes) | v135 | Retirer une activité d'essai qui a un matériel, choisir « Je le garde » : il apparaît sous Ma valeur nette |
