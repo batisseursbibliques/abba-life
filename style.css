@@ -1470,3 +1470,5 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .ret-fen [hidden]{display:none !important;}
 .vente{display:flex;flex-direction:column;}
 .vente label{font-size:13px;color:var(--ink-soft);}
+.st-duo{display:flex;gap:8px;}
+.st-duo .text-input{flex:1;min-width:0;}

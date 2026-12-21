@@ -31,6 +31,13 @@ Date du plan : 20 décembre 2026.
 **P1, décision du 21/12** : bouton « Ajouter ce que j'ai déjà » validé. Demande de l'utilisateur : quand on **ajoute une activité de commerce**, l'écran pour ajouter ce qu'on possède déjà **s'ouvre à la suite**, avec le choix de le faire tout de suite ou **« Plus tard »** (le bouton reste disponible dans « Stock et matériel »).
 Découpage proposé (à confirmer) : en N1, cet écran sert au **matériel** ; en N2, on y ajoute les **marchandises**. Proposition de Claude : l'ouvrir pour **tous les types d'activité** (Mobile Money : matériel seulement).
 
+## 0 ter. Où on en est (21/12)
+
+- **Fait et publié** : N0 (fondations) ; N1 (matériel, « Ajouter ce que j'ai déjà ») ; devenir du matériel (garder, vendre vers l'argent personnel ou réinvestir dans une caisse au choix d'une activité, autre activité, plus là) ; retours de mise en forme ; N2 (stock simple).
+- **Retenu** : les trois caisses (Espèces, Mobile Money, Banque) existent toujours pour chaque activité.
+- **N2, à savoir** : le coût des marchandises vendues n'est compté qu'à partir de N3 : d'ici là le bénéfice est « provisoire » (trop haut). La dictée et les dépenses fréquentes notent encore un achat de stock comme une dépense simple.
+- **À décider ensemble** : P3 (achat à crédit : aujourd'hui le paiement au fournisseur reste une dépense, sans entrée en stock) ; P7 (stock d'une activité qu'on retire : le garder, le vendre, le déplacer ?).
+
 ## 1. Le but
 
 Aujourd'hui l'application ne connaît d'une activité que **l'argent** : la caisse, les clients, les fournisseurs. Elle ne voit pas ce que la personne **possède** dans son activité : les marchandises, les matières, les outils. Deux conséquences :
@@ -198,7 +205,7 @@ Chaque étape est **publiée seule, testée sur téléphone, puis validée** ava
 
 - [x] **N0 — Fondations.** *(construite le 21/12, à vérifier sur téléphone ; stockage : `users/{uid}/priv/stock`, les règles actuelles suffisent ; code : `stock.js`)* Lire `sauver()`/`miroir()` et les règles Firestore ; décider du stockage (7.3) ; modèle de données (7.2) vide ; interrupteur « Suivre mon stock » par activité ; accordéon « Stock et matériel » vide avec sa carte d'explication ; aucun changement de calcul. *Test : l'accordéon apparaît, l'interrupteur s'active et se désactive, rien d'autre ne change.*
 - [x] **N1 — Matériel (pour toutes les activités, Mobile Money compris).** Catégorie « Achat de matériel » ; liste « Mon matériel » ; retirer un matériel (hors d'usage / perdu) ; réévaluer ; exclusion du bénéfice ; ligne dans « Ce que vaut mon activité » et dans la valeur nette ; mouvements de matériel dans « Mouvements ». *Test : un achat de matériel baisse la caisse, laisse le bénéfice inchangé, apparaît dans le matériel ; le retirer baisse la valeur de l'activité.*
-- [ ] **N2 — Stock simple.** Catégorie « Achat de stock » avec liste de lignes (nom, quantité, unité, somme) ; création des articles ; liste « Mes marchandises » ; achat exclu du bénéfice ; étiquette « provisoire » ; stock dans « Ce que vaut mon activité ». *Test : un achat de 60 000 baisse la caisse de 60 000, le stock monte de 60 000, le bénéfice ne bouge pas.*
+- [x] **N2 — Stock simple.** Catégorie « Achat de stock » avec liste de lignes (nom, quantité, unité, somme) ; création des articles ; liste « Mes marchandises » ; achat exclu du bénéfice ; étiquette « provisoire » ; stock dans « Ce que vaut mon activité ». *Test : un achat de 60 000 baisse la caisse de 60 000, le stock monte de 60 000, le bénéfice ne bouge pas.*
 - [ ] **N3 — Ventes détaillées (commerce).** « Détailler les articles vendus » dans Revenu > Vente ; sortie de stock au prix moyen ; coût du stock vendu dans le bénéfice ; avertissement de quantité ; annulation d'une vente qui remet le stock. *Test : l'exemple des cahiers (section 4.1) donne un bénéfice de 5 000.*
 - [ ] **N4 — Utilisation et pertes (service).** « J'ai utilisé / perdu » (article, quantité, motif, note) ; coût dans le bénéfice ; mouvements de stock dans « Mouvements ». *Test : tissu 3 mètres utilisé, stock et bénéfice mis à jour.*
 - [ ] **N5 — Inventaire.** Fenêtre d'inventaire par article (quantité comptée) et mode « seulement la valeur totale » ; écarts notés en perte ou en gain ; étape facultative dans le bilan de fin de mois ; retrait de l'étiquette « provisoire ». *Test : l'exemple des 75 cahiers donne une perte de 2 500.*
@@ -237,6 +244,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-21 | N2 | Achat de stock par articles, « Mon stock », déjà possédé, achat hors bénéfice (marque `stock` sur le mouvement), valeur de l'activité, « provisoire ». Testé dans un navigateur simulé. Dernier commit sain avant : 7157ec3 | v137 | Acheter 100 cahiers : la caisse baisse, le stock monte, le bénéfice ne bouge pas |
 | 2026-12-21 | Retours N1 | Retrait d'activité : chaque réponse n'affiche que ses champs (défaut : `hidden` écrasé par le style) ; vente : argent personnel ou réinvesti (activité puis caisse) ; « Mon matériel » et « Mon stock » séparés. Testé dans un navigateur simulé (360 px). Dernier commit sain avant : ccbe885 | v136 | Retirer une activité : essayer les quatre réponses |
 | 2026-12-21 | P6 | Retirer une activité : « Que devient ce matériel ? » ; vente de matériel ; « Matériel gardé » dans la valeur nette. Pas encore vu sur un vrai écran. Dernier commit sain avant : 00197ec (+ notes) | v135 | Retirer une activité d'essai qui a un matériel, choisir « Je le garde » : il apparaît sous Ma valeur nette |
 | 2026-12-21 | N1 | N0 testée par l'utilisateur (OK). Matériel : catégorie « Achat de matériel » (hors bénéfice), « Mon matériel », « Ajouter ce que j'ai déjà » (aussi après la création d'une activité), modifier / retirer, « Ce que vaut mon activité », valeur nette, mouvements. Pas encore vu sur un vrai écran. Dernier commit sain avant : 7e860d2 | v134 | Acheter un matériel : la caisse baisse, le bénéfice ne bouge pas ; le retirer : la valeur baisse |
