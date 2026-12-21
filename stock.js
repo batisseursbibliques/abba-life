@@ -20,20 +20,66 @@ function sauver() {
   redessiner();
 }
 const redessiner = () => { if (dernier) rendreStock(dernier); };
+let prevenir = () => {};
+export const brancherStock = (f) => { prevenir = f; };
+const nouveau = (o) => ({ id: "mat_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), etat: "service", ...o });
+const enregistrer = () => { sauver(); prevenir(); };
+
+/* Un achat de matériel noté par n'importe quel chemin (+ Mouvement, dictée) devient une ligne « Mon matériel », une seule fois (txId). */
+export function noterAchats(achats) {
+  if (!pret) return;
+  const vus = new Set(S.materiels.map((m) => m.txId)), neufs = achats.filter((a) => !vus.has(a.txId));
+  if (!neufs.length) return;
+  neufs.forEach((a) => S.materiels.push(nouveau(a)));
+  miroir(); if (UID) window.AbbaSync.saveStock(UID, S).catch((err) => console.error("Sauvegarde du stock :", err));
+  setTimeout(prevenir, 0);
+}
+export function oublierTx(ids) {
+  const set = new Set(ids), avant = S.materiels.length;
+  S.materiels = S.materiels.filter((m) => !set.has(m.txId));
+  if (pret && S.materiels.length !== avant) enregistrer();
+}
+export function ajouterDeja(actId, lignes, date) {
+  if (!pret) return false;
+  lignes.forEach((l) => S.materiels.push(nouveau({ actId, nom: l.nom, valeur: l.valeur, ajoute: date })));
+  enregistrer(); return true;
+}
+export const materiel = (id) => S.materiels.find((m) => m.id === id);
+export function modifierMateriel(id, champs, date) {
+  const m = materiel(id); if (!m) return;
+  Object.assign(m, champs);
+  if (m.etat === "hors") m.dateHors = m.dateHors || date; else delete m.dateHors;
+  enregistrer();
+}
+export function supprimerMateriel(id) { S.materiels = S.materiels.filter((m) => m.id !== id); enregistrer(); }
+export const materielsDe = (actIds) => S.materiels.filter((m) => actIds.includes(m.actId));
+export const valeurMateriel = (actIds) => materielsDe(actIds).filter((m) => m.etat !== "hors").reduce((s, m) => s + m.valeur, 0);
 
 /* ctx : { acts: [{ id, nom, modele }], t, esc } ; acts = activité choisie, ou toutes les activités vivantes. */
 export function rendreStock(ctx) {
   dernier = ctx;
   const w = document.getElementById("budActStockWrap"), sum = document.getElementById("finActStockSum"); if (!w) return;
   const { acts, t, esc } = ctx, avecStock = acts.filter((a) => a.modele !== "momo"), actifs = avecStock.filter((a) => S.actif[a.id]);
-  if (sum) sum.textContent = actifs.length ? t("Suivi activé", "Tracking on") : avecStock.length ? t("Pas encore activé", "Not turned on yet") : t("Matériel : bientôt", "Equipment: soon");
+  const { money } = ctx, ids = acts.map((a) => a.id), mats = materielsDe(ids), total = valeurMateriel(ids);
+  if (sum) sum.textContent = t("Matériel ", "Equipment ") + money(total) + (actifs.length ? t(" · Stock suivi", " · Stock tracked") : "");
+  const ETATS = { service: t("En service", "In use"), panne: t("En panne", "Broken down"), hors: t("Hors d'usage ou perdu", "Scrapped or lost") };
+  const ligne = (m) => `<div class="ledger-row"><span>${esc(m.nom)}<small style="display:block;opacity:.7;">${ETATS[m.etat]}${acts.length > 1 ? " · " + esc((acts.find((a) => a.id === m.actId) || {}).nom || "") : ""}</small></span><span class="num">${money(m.valeur)} <button class="link-btn" data-mat="${esc(m.id)}">${t("Modifier", "Edit")}</button></span></div>`;
+  const presents = mats.filter((m) => m.etat !== "hors"), partis = mats.filter((m) => m.etat === "hors");
+  const liste = `<details class="card acc" id="actMatListe"${(document.getElementById("actMatListe") || {}).open ? " open" : ""}><summary><span class="acc-title">${t("Mon matériel", "My equipment")}</span><span class="acc-hint">${money(total)} · ${t("estimation", "estimate")}</span></summary><div class="acc-body">
+    ${presents.map(ligne).join("") || `<p class="settings-hint">${t("Aucun matériel noté.", "No equipment recorded.")}</p>`}
+    ${partis.length ? `<p class="eyebrow" style="margin-top:12px;">${t("Retiré (ne compte plus)", "Removed (no longer counted)")}</p>${partis.map(ligne).join("")}` : ""}
+    <div class="bud-liens" style="margin-top:10px;"><button class="link-btn" data-stock-deja${pret ? "" : " disabled"}>${t("Ajouter ce que j'ai déjà", "Add what I already have")}</button></div>
+    <p class="settings-hint" style="margin-bottom:0;">${t("Un nouvel achat ? + Mouvement > Dépense > Achat de matériel, avec son nom dans la note.", "A new purchase? + Movement > Expense > Equipment purchase, with its name in the note.")}</p></div></details>`;
   const blocs = avecStock.map((a) => `<div class="ledger-row"><span>${esc(a.nom)}<small style="display:block;opacity:.7;">${S.actif[a.id] ? t("Stock suivi", "Stock tracked") : t("Stock non suivi", "Stock not tracked")}</small></span><button class="link-btn" data-stock-act="${esc(a.id)}"${pret ? "" : " disabled"}>${S.actif[a.id] ? t("Arrêter le suivi", "Stop tracking") : t("Suivre mon stock", "Track my stock")}</button></div>`).join("");
   w.innerHTML = `<section class="vue-bloc vue-activite"><h3 class="vue-titre">${t("Stock et matériel", "Stock and equipment")}</h3><div class="vue-corps">
+    ${liste}
     <p class="settings-hint">${t("Suivre ton stock te permettra de savoir ce qu'il te reste et de voir ton vrai bénéfice.", "Tracking your stock will show what you have left and your real profit.")}</p>
     ${blocs}
     <p class="settings-hint">${t("Si ça se consomme, se revend ou s'use à chaque commande : c'est du stock. Si ça te sert pendant des mois ou des années : c'est du matériel.", "If it is used up, resold or consumed with each order, it is stock. If it serves you for months or years, it is equipment.")}</p>
-    <p class="settings-hint" style="margin-bottom:0;">${t("En préparation : la liste du stock et du matériel arrive aux prochaines étapes. Pour l'instant, aucun de tes chiffres ne change.", "In progress: the stock and equipment lists come in the next steps. For now, none of your figures change.")}</p></div></section>`;
+    <p class="settings-hint" style="margin-bottom:0;">${t("En préparation : la liste du stock arrive à la prochaine étape.", "In progress: the stock list comes in the next step.")}</p></div></section>`;
   w.onclick = (e) => {
+    const mat = e.target.closest("[data-mat]"); if (mat) { ctx.ouvrirMateriel(mat.dataset.mat); return; }
+    if (e.target.closest("[data-stock-deja]")) { ctx.ouvrirDeja(); return; }
     const b = e.target.closest("[data-stock-act]"); if (!b || !pret) return;
     const id = b.dataset.stockAct; if (S.actif[id]) delete S.actif[id]; else S.actif[id] = true;
     sauver();

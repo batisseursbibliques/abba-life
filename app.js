@@ -10,7 +10,7 @@ import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
 import { initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite } from "./budget.js";
-import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock } from "./stock.js";
+import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock, oublierTx } from "./stock.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
 
@@ -1949,6 +1949,7 @@ function deleteTx(id) {
   if (!confirm(msg)) return;
   const ids = new Set(liees.map(t => t.id)); ids.add(id);
   DATA.transactions = DATA.transactions.filter(t => !ids.has(t.id));
+  oublierTx([...ids]);
   new Set(liees.map(t => monthKeyOf(t.date))).forEach(mk => {
     if (MONTHS_CACHE[mk]) {
       MONTHS_CACHE[mk].transactions = (MONTHS_CACHE[mk].transactions || []).filter(t => !ids.has(t.id));
@@ -1963,6 +1964,7 @@ function deleteTx(id) {
 /* Efface des mouvements sans confirmation (retrait d'une activité) ; l'autre moitié d'un « Je me paie » reste, détachée de son groupe. */
 function effacerMouvements(ids) {
   const set = new Set(ids), paies = new Set();
+  oublierTx(ids);
   const marque = (t) => { if (set.has(t.id) && t.paie) paies.add(t.paie); };
   DATA.transactions.forEach(marque);
   Object.keys(MONTHS_CACHE).forEach(mk => ((MONTHS_CACHE[mk] && MONTHS_CACHE[mk].transactions) || []).forEach(marque));
