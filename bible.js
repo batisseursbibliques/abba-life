@@ -1020,8 +1020,17 @@ window.addEventListener("abba:bible-ouvert", ouvrirOnglet);
    Une fois connecté, avec du réseau, toute la Bible (les versions de ta langue + les références croisées) est gardée sur le téléphone,
    y compris les versions réservées. Ensuite elle se lit sans connexion. On ne garde rien en mémoire vive : on écrit directement sur le téléphone. */
 let autoEnCours = false;
+/* Disjoncteur : si l'application s'est arrêtée brutalement pendant un téléchargement, on le suspend 24 h
+   pour qu'elle ne retombe pas à chaque ouverture. Le bouton « Télécharger » reste disponible. */
+const MARQUE_AUTO = "abba_bible_auto_marque", PAUSE_AUTO = "abba_bible_auto_pause";
+function autoSuspendu() {
+  if (lsGet(MARQUE_AUTO, "")) { lsSet(PAUSE_AUTO, String(Date.now() + 86400000)); lsSet(MARQUE_AUTO, ""); }
+  return Date.now() < Number(lsGet(PAUSE_AUTO, "0"));
+}
+window.addEventListener("pagehide", () => { if (autoEnCours) lsSet(MARQUE_AUTO, ""); });   // départ normal : pas une panne
 async function telechargementAuto() {
   if (autoEnCours || navigator.onLine === false || !window.AbbaSync?.loadBibleLivre) return;
+  if (autoSuspendu()) return;
   autoEnCours = true;
   try {
     try { navigator.storage?.persist?.(); } catch { /* ignoré */ }
@@ -1035,10 +1044,12 @@ async function telechargementAuto() {
     const deja = await clesLocales();
     for (let i = taches.length - 1; i >= 0; i--) if (deja.has(taches[i].cle)) taches.splice(i, 1);   // on ne garde que les livres qui manquent
     if (!taches.length) return;   // tout est déjà sur le téléphone : rien à faire, rien à lire
+    lsSet(MARQUE_AUTO, String(Date.now()));
     let pos = 0;
     const ouvrier = async () => {
       while (pos < taches.length) {
         if (navigator.onLine === false) return;
+        await new Promise((ok) => setTimeout(ok, 250));   // on laisse respirer le téléphone entre deux livres
         const t = taches[pos++];
         try {
           if ((await lireLocal(t.cle)) !== undefined) continue;
@@ -1059,12 +1070,13 @@ async function telechargementAuto() {
         } catch { /* ce livre sera repris à la prochaine ouverture avec réseau */ }
       }
     };
-    await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
+    await ouvrier();   // un seul livre à la fois
+
   } catch { /* hors connexion ou pas encore connecté : on reprendra plus tard */ }
-  finally { autoEnCours = false; }
+  finally { autoEnCours = false; lsSet(MARQUE_AUTO, ""); }
 }
 {
-  const lancerAuto = () => setTimeout(telechargementAuto, 6000);
+  const lancerAuto = () => setTimeout(telechargementAuto, 20000);
   const surAuth = (u) => { if (u) lancerAuto(); };
   if (window.AbbaSync?.watchAuth) window.AbbaSync.watchAuth(surAuth);
   else window.addEventListener("load", () => { if (window.AbbaSync?.watchAuth) window.AbbaSync.watchAuth(surAuth); });
