@@ -24,7 +24,7 @@
    ============================================================ */
 import * as C from "/abba-batisseur/budget-cible.js";
 import { analyserActivite } from "./dictee-act.js";
-import { stockActuel, oublierTx, rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe, coutDe, vendreStock } from "./stock.js";
+import { stockActuel, oublierTx, rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe, coutDe, vendreStock, inventorie, ecartsInventaire, inventorier } from "./stock.js";
 
 let X = null;            // contexte fourni par app.js (données, outils)
 let B = vide();
@@ -394,12 +394,14 @@ function aActivite(cle) { return !!B.mois[cle] || txPerso().some((x) => x.date.s
 
 async function etapeBilan(cle, suite) {
   await charger([cle]);
+  const aInv = vivesActs().filter((a) => suit(a.id) && articlesDe([a.id]).length);
   const b = B.bilans[cle] || {};
   const q = (id, fr, en, v) => `<label class="field"><span>${t(fr, en)}</span><textarea id="${id}" class="text-input" rows="2" maxlength="400">${esc(v || "")}</textarea></label>`;
   const m = ouvrir(`${entete(t("Regard sur ", "Looking back at ") + esc(nomMois(cle)))}
     <p class="settings-hint">${t("Trois questions, une minute. C'est ici qu'on apprend vraiment à gérer son argent.", "Three questions, one minute. This is where you really learn to manage money.")}</p>
     ${tableauBilan(cle)}
     ${(() => { const cs = (B.corrections || []).filter((c) => String(c.date).slice(0, 7) === cle); return cs.length ? `<p class="eyebrow">${t("Mes corrections de ce mois", "My corrections this month")}</p>${cs.map((c) => `<div class="ledger-row"><span>${esc(RAISONS()[c.raison] || "")}${c.lecon ? `<small style="display:block;"><b>${t("Je retiens : ", "I take: ")}</b>${esc(c.lecon)}</small>` : ""}</span><span class="num">${c.ecart > 0 ? "+" : c.ecart < 0 ? "−" : ""}${X.fmtNum(Math.abs(c.ecart || 0))}</span></div>`).join("")}` : ""; })()}
+    ${aInv.length ? `<p class="eyebrow">${t("Inventaire du mois (facultatif)", "Monthly stock count (optional)")}</p><p class="settings-hint">${t("Compte ce qu'il y a vraiment en rayon.", "Count what is really on the shelves.")}</p>${aInv.map((a) => inventorie(a.id, cle) ? `<p class="settings-hint">✓ ${esc(a.nom)} : ${t("inventaire fait", "count done")}</p>` : `<button type="button" class="btn-secondary full" data-bilan-inv="${esc(a.id)}">${t("Faire l'inventaire · ", "Count · ")}${esc(a.nom)}</button>`).join("")}` : ""}
     ${q("budQ1", "Qu'est-ce qui a bien marché ?", "What worked well?", b.bien)}
     ${q("budQ2", "Où est-ce que ça a dérapé ?", "Where did it go off track?", b.derapage)}
     ${q("budQ3", "Qu'est-ce que je change le mois prochain ?", "What will I change next month?", b.corriger)}
@@ -410,6 +412,7 @@ async function etapeBilan(cle, suite) {
     if (x.bien || x.derapage || x.corriger) B.bilans[cle] = x; else delete B.bilans[cle];
     sauver();
   };
+  m.querySelectorAll("[data-bilan-inv]").forEach((b) => b.addEventListener("click", () => { enregistrer(); ouvrirInventaire(b.dataset.bilanInv, cle, () => etapeBilan(cle, suite)); }));
   m.querySelector("#budBilanOk").addEventListener("click", () => { enregistrer(); if (suite) suite(); else fermer(); });
   const skip = m.querySelector("#budBilanSkip"); if (skip) skip.addEventListener("click", suite);
 }
@@ -1307,7 +1310,7 @@ const CATS_STOCK = ["Achats de stock", "Matières et fournitures"];
 const CAT_USAGE = "Stock utilisé", CAT_PERTE = "Stock perdu", CAT_MAISON = "Pris pour la maison", CAT_PAIE_NATURE = "Paie en marchandise";
 const CAT_CONSO_NATURE = "Marchandise pour la maison";
 const coutVendu = (l) => l.reduce((s, x) => s + (x.coutStock || 0), 0);   // N3/N4 : coût du stock sorti (vendu, utilisé, perdu, jamais payé)
-const libCout = (l) => (l.some((x) => x.coutStock && x.type === "depense") ? t("Coût du stock sorti (vendu, utilisé, perdu)", "Cost of stock out (sold, used, lost)") : t("Coût de la marchandise vendue", "Cost of goods sold"));
+const libCout = (l) => (l.some((x) => x.coutStock && x.type === "depense") ? t("Coût du stock sorti (vendu, utilisé, perdu, inventaire)", "Cost of stock out (sold, used, lost, count)") : t("Coût de la marchandise vendue", "Cost of goods sold"));
 const horsBenef = (x) => HORS_BENEF.includes(x.category) || !!x.stock;   // x.stock : achat entré en stock, figé sur le mouvement   // le matériel sort de la caisse mais n'est pas une charge   // paire liée (champ « paie ») : sortie de mon argent + entrée dans la caisse, jamais un gain ni une dépense de vie courante
 const peutMePayer = () => B.comptes.some((c) => c.type === "activite" && !c.archive) && B.comptes.some((c) => c.type !== "activite");
 function ouvrirJePaie() {
@@ -1472,6 +1475,58 @@ function ouvrirSortie(actId) {
     await X.ajouterMouvement(tx);
     for (const x of autres) await X.ajouterMouvement(x);
     fermer(); X.rerender(); rendreActivite();
+  });
+}
+const CAT_ECART = "Écart d'inventaire";
+/* « provisoire » tant que le stock suivi n'a pas été compté pour le mois. */
+const aCompter = (actId, cle) => suit(actId) && articlesDe([actId]).length > 0 && !inventorie(actId, cle);
+/* N5 : inventaire. La perte réduit le bénéfice du mois, le surplus l'augmente ; aucun argent ne bouge. moisVise : bilan d'un mois passé ; retour : revenir au bilan. */
+function ouvrirInventaire(actId, moisVise, retour) {
+  const a = (B.activites || []).find((x) => x.id === actId); if (!a) return;
+  const arts = articlesDe([a.id]).sort((x, y) => x.nom.localeCompare(y.nom)); if (!arts.length) return;
+  const auj = X.todayStr(), date0 = moisVise && moisVise < C.moisDe(auj) ? finDuMois(moisVise) : auj;
+  const vu = arts.reduce((s, x) => s + Math.max(0, x.valeur), 0);
+  const radio = (v, lib, on) => `<label class="bud-check"><input type="radio" name="ivMode" value="${v}"${on ? " checked" : ""}> ${lib}</label>`;
+  const m = ouvrir(`${entete(t("Inventaire · ", "Stock count · ") + esc(a.nom))}
+    <p class="settings-hint">${t("Compte ce qu'il y a vraiment. Aucun argent ne bouge.", "Count what is really there. No money moves.")}</p>
+    ${radio("articles", t("Article par article", "Item by item"), true)}${radio("total", t("Seulement la valeur totale", "Total value only"))}
+    <div id="ivArts"><p class="settings-hint">${t("Laisse vide ce que tu n'as pas compté.", "Leave blank what you did not count.")}</p>
+      ${arts.map((x) => `<label class="field"><span>${esc(x.nom)} <small>(${t("noté : ", "recorded: ")}${x.qte}${x.unite ? " " + esc(x.unite) : ""})</small></span><input class="text-input" data-iv="${esc(x.id)}" type="number" inputmode="decimal" min="0" placeholder="${t("compté", "counted")}"></label>`).join("")}</div>
+    <div id="ivTotal" hidden><label class="field"><span>${t("Valeur de tout ce qui reste, au prix d'achat", "Value of everything left, at cost")} <small>(${t("noté : ", "recorded: ")}${money(vu)})</small></span><input class="text-input" id="ivValeur" type="number" inputmode="numeric" min="0"></label>
+      <p class="settings-hint">${t("Les quantités par article ne changent pas, seule la valeur est corrigée.", "Quantities stay the same, only the value is corrected.")}</p></div>
+    <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="ivDate" type="date" value="${date0}"></label>
+    <p class="settings-hint" id="ivInfo"></p><p class="bud-err" id="budErr"></p>
+    <div class="bud-actions"><button class="btn-primary" id="ivOk">${t("Enregistrer l'inventaire", "Save the count")}</button><button class="btn-secondary" id="ivNon">${t("Annuler", "Cancel")}</button></div>`);
+  m.classList.add("ret-fen");
+  const q = (s) => m.querySelector(s), parTotal = () => q('[name="ivMode"]:checked').value === "total";
+  const saisie = () => {
+    if (parTotal()) { const v = q("#ivValeur").value.trim(); return v === "" || num(v) < 0 ? null : { total: Math.round(num(v)) }; }
+    const comptes = {}; m.querySelectorAll("[data-iv]").forEach((i) => { const v = i.value.trim(); if (v !== "" && num(v) >= 0) comptes[i.dataset.iv] = num(v); });
+    return Object.keys(comptes).length ? { comptes } : null;
+  };
+  const maj = () => {
+    q("#ivArts").hidden = parTotal(); q("#ivTotal").hidden = !parTotal();
+    const s = saisie(), r = s && ecartsInventaire(a.id, s);
+    q("#ivInfo").textContent = !s ? "" : !r ? t("La valeur notée est nulle : compte article par article.", "Recorded value is zero: count item by item.")
+      : (r.perte ? t("Il manque pour ", "Missing: ") + money(r.perte) + ". " : "") + (r.gain ? t("Tu as en plus pour ", "Extra: ") + money(r.gain) + ". " : "") + (!r.perte && !r.gain ? t("Aucun écart de valeur. ", "No value gap. ") : "") + (r.complet ? "" : t("Tout n'est pas compté : le bénéfice restera provisoire.", "Not everything is counted: profit stays provisional."));
+  };
+  m.addEventListener("input", maj); m.addEventListener("change", maj);
+  const sortir = () => { if (retour) retour(); else fermer(); };
+  q("#ivNon").addEventListener("click", sortir);
+  q("#ivOk").addEventListener("click", async () => {
+    const err = q("#budErr"), bouton = q("#ivOk"), s = saisie(), date = q("#ivDate").value || auj, caisse = caissesOuvertes(a)[0];
+    if (!s) { err.textContent = t("Écris ce que tu as compté.", "Write what you counted."); return; }
+    if (!caisse || stockActuel() === undefined) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); return; }
+    bouton.disabled = true;
+    const ts = Date.now(), txId = "tx_" + ts + "_" + alea5(), r = inventorier(a.id, s, date, txId);
+    if (!r) { bouton.disabled = false; err.textContent = t("La valeur notée est nulle : compte article par article.", "Recorded value is zero: count item by item."); return; }
+    if (r.ecarts.length) {
+      const note = (t("Inventaire", "Stock count") + (r.perte ? " · " + t("manque ", "missing ") + money(r.perte) : "") + (r.gain ? " · " + t("en plus ", "extra ") + money(r.gain) : "")).slice(0, 80);
+      const tx = { id: txId, type: "depense", category: CAT_ECART, date, note, amount: 0, compte: caisse.id, valStock: Math.abs(r.perte - r.gain) };
+      if (r.perte !== r.gain) tx.coutStock = r.perte - r.gain;
+      await X.ajouterMouvement(tx);
+    }
+    X.rerender(); rendreActivite(); sortir();
   });
 }
 const paieMarch = (ids, cle) => (B.prises || []).filter((p) => p.mode === "paie" && ids.includes(p.actId) && p.date.slice(0, 7) === cle).reduce((s, p) => s + p.valeur, 0);
@@ -1688,6 +1743,7 @@ function rendreActivite() {
   const vm = mod === "momo" ? [...(B.virements || []), ...(B.virementsAnciens || [])].filter((v) => v.nature && ids1.includes(v.de) && ids1.includes(v.vers) && String(v.date).slice(0, 7) === cle).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0)) : [];
   const sumNat = (nat) => vm.filter((v) => v.nature === nat).reduce((a, v) => a + v.montant, 0);
   const libEntrees = mod === "momo" ? t("Commissions et autres gains", "Commissions and other gains") : mod === "service" ? t("Encaissé des clients", "Received from clients") : t("Entrées", "Money in");
+  const incertain = idsMat.some((id) => aCompter(id, cle));
   const phraseModele = provisoire && mod === "commerce" ? t("Bénéfice = ce que tu as encaissé − tes dépenses du mois − ce que t'a coûté la marchandise vendue. Le stock pas encore vendu ne fait pas baisser le bénéfice. Note le détail de tes ventes pour un chiffre juste. ", "Profit = what you collected − this month's expenses − what the goods sold cost you. Unsold stock does not lower profit. Detail your sales for an accurate figure. ")
     : mod === "commerce" ? t("Bénéfice = ce que tu as encaissé − ce que tu as dépensé ce mois-ci. Du stock acheté mais pas encore vendu fait baisser le bénéfice du mois ; il le fera remonter quand tu le vendras. ", "Profit = what you collected − what you spent this month. Stock bought but not yet sold lowers this month's profit; it will raise it when you sell it. ")
     : mod === "service" ? t("Bénéfice = ce que tes clients t'ont payé (avances comprises) − tes dépenses du mois (tissu, ouvrier, loyer…). Une commande pas encore payée n'est pas encore dans le bénéfice. ", "Profit = what your clients paid you (advances included) − your expenses this month (material, worker, rent…). An order not yet paid is not yet in the profit. ")
@@ -1701,7 +1757,7 @@ function rendreActivite() {
   const ligne = (x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${esc(x.category)}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.amount === 0 && (x.valStock || x.coutStock) ? t("stock ", "stock ") + X.fmtNum(x.valStock || x.coutStock) : (x.type === "revenu" ? "+" : "−") + X.fmtNum(x.amount)} <button class="link-btn" data-act-del="${esc(x.id)}" aria-label="${t("Supprimer", "Delete")}">🗑</button></span></div>`;
   wv.innerHTML = bloc(t("Le mois", "The month"), `
     <div class="bud-liens" style="margin:0 0 10px;justify-content:space-between;"><button class="link-btn" data-act-mois="-1" aria-label="${t("Mois précédent", "Previous month")}">‹</button><b>${nomMois(cle)}</b><button class="link-btn" data-act-mois="1" aria-label="${t("Mois suivant", "Next month")}"${cle >= courant ? " disabled" : ""}>›</button></div>
-    <p class="eyebrow">${t("Bénéfice du mois", "Profit of the month")}${provisoire ? t(" · provisoire", " · provisional") : ""}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
+    <p class="eyebrow">${t("Bénéfice du mois", "Profit of the month")}${incertain ? t(" · provisoire", " · provisional") : ""}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
     <div class="ledger-row"><span>${libEntrees}</span><span class="num">${X.fmtNum(entrees)}</span></div>
     <div class="ledger-row"><span>${t("Sorties", "Money out")}</span><span class="num">${X.fmtNum(sorties)}</span></div>
     ${cout ? `<div class="ledger-row"><span>${libCout(tx)}</span><span class="num">${X.fmtNum(cout)}</span></div>` : ""}
@@ -1728,14 +1784,14 @@ function rendreActivite() {
       const ids = caissesDe(a), txa = tx.filter((y) => ids.includes(compteDe(y))), sm = (f) => txa.filter(f).reduce((q, x) => q + x.amount, 0), mA = modeleDe(a), ta = totauxCredits(a.id);
       const e = sm((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT && x.category !== CAT_VENTE_MAT), so = sm((x) => x.type === "depense" && !horsBenef(x)), as = sm((x) => x.type === "depense" && !!x.stock), am = sm((x) => x.type === "depense" && x.category === CAT_MATERIEL), vmat = sm((x) => x.category === CAT_VENTE_MAT), pa = sm((x) => x.type === "depense" && x.category === CAT_PAIE), ap = sm((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT);
       const bf = beneficeActivite(a, cle, tx).benef, libE = mA === "momo" ? t("Commissions et autres gains", "Commissions and other gains") : mA === "service" ? t("Encaissé des clients", "Received from clients") : t("Entrées", "Money in");
-      return bandeAct(a, money(bf)) + rg(t("Bénéfice du mois", "Profit of the month") + (suit(a.id) ? t(" · provisoire", " · provisional") : ""), bf, brique(bf)) + rg(libE, e) + rg(t("Sorties", "Money out"), so) + (coutVendu(txa) ? rg(libCout(txa), coutVendu(txa)) : "")
+      return bandeAct(a, money(bf)) + rg(t("Bénéfice du mois", "Profit of the month") + (aCompter(a.id, cle) ? t(" · provisoire", " · provisional") : ""), bf, brique(bf)) + rg(libE, e) + rg(t("Sorties", "Money out"), so) + (coutVendu(txa) ? rg(libCout(txa), coutVendu(txa)) : "")
         + (as ? rg(t("Achats de stock (pas une charge)", "Stock bought (not a cost)"), as) : "") + (am ? rg(t("Matériel acheté (pas une charge)", "Equipment bought (not a cost)"), am) : "")
         + (vmat ? rg(t("Vente de matériel (pas un gain)", "Equipment sold (not a gain)"), vmat) : "") + (pa ? rg(t("Ce que je me suis payé", "What I paid myself"), pa) : "") + (paieMarch([a.id], cle) ? rg(t("Pris comme paie (marchandise)", "Taken as pay (goods)"), paieMarch([a.id], cle)) : "")
         + (ap ? rg(t("Mon argent mis dans l'activité (pas un gain)", "My money put into the business (not a gain)"), ap) : "")
         + (ta.clients ? rg(t("Clients à encaisser", "Clients to collect from"), ta.clients) : "") + (ta.fournisseurs ? rg(t("À payer aux fournisseurs", "To pay suppliers"), ta.fournisseurs) : "");
     };
     wv.innerHTML = `${alerte}<div class="bud-liens" style="margin:0 0 10px;justify-content:space-between;"><button class="link-btn" data-act-mois="-1" aria-label="${t("Mois précédent", "Previous month")}">‹</button><b>${nomMois(cle)}</b><button class="link-btn" data-act-mois="1" aria-label="${t("Mois suivant", "Next month")}"${cle >= courant ? " disabled" : ""}>›</button></div>
-      <p class="eyebrow">${t("Bénéfice du mois, toutes activités", "Profit of the month, all businesses")}${provisoire ? t(" · provisoire", " · provisional") : ""}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
+      <p class="eyebrow">${t("Bénéfice du mois, toutes activités", "Profit of the month, all businesses")}${incertain ? t(" · provisoire", " · provisional") : ""}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
       ${paye ? rg(t("Ce que je me suis payé", "What I paid myself"), paye) : ""}
       ${dimeSur() === "benefice" ? rg(t("Dîme sur ce bénéfice", "Tithe on this profit"), Math.round(Math.max(0, benef) * (D().settings.tithe || 0) / 100)) : ""}
       ${vivesActs().map(sectionAct).join("")}
@@ -1796,7 +1852,7 @@ function rendreActivite() {
   if (sc) sc.textContent = X.fmtNum(caisse);
   if (sm) sm.textContent = tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
   try { rendreClients(); } catch (err) { console.error("Clients et fournisseurs :", err); }
-  try { rendreStock({ money, ouvrirSortie, ouvrirChoix, ouvrirArticle, ouvrirMateriel, acts: (act1 ? [act1] : vivesActs()).map((a) => ({ id: a.id, nom: a.nom, modele: modeleDe(a) })), t, esc }); } catch (err) { console.error("Stock et matériel :", err); }
+  try { rendreStock({ money, ouvrirInventaire, ouvrirSortie, ouvrirChoix, ouvrirArticle, ouvrirMateriel, acts: (act1 ? [act1] : vivesActs()).map((a) => ({ id: a.id, nom: a.nom, modele: modeleDe(a) })), t, esc }); } catch (err) { console.error("Stock et matériel :", err); }
   try { rendreBudgetAct(cle, D().transactions); } catch (err) { console.error("Budget d'activité :", err); }
 }
 

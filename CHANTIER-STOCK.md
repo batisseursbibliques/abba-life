@@ -59,7 +59,7 @@ On ne repère pas assez vite ce que les clients doivent et ce qu'on doit aux fou
 
 **Limites à connaître** : pas dans la dictée ; la paie en marchandise compte comme un revenu, donc aussi dans les cibles d'épargne et de générosité (à confirmer avec lui) ; on rembourse par un apport seulement (rapporter la marchandise = supprimer le mouvement, en entier) ; la dette d'une activité retirée n'est plus affichée (à voir avec P7).
 
-**Ensuite : N5 (inventaire).**
+**N5 construite (v150). Ensuite : N6 (finitions).**
 
 **Tranché le 22/12 (v148)** : on **garde** « C'est ma paie ». L'écran précise qu'aucun argent ne bouge. Elle compte pour la **dîme** seulement : ni revenu en argent, ni épargne, ni générosité, ni enveloppe de vie courante, ni argent disponible. La dîme et le don peuvent se faire en nature.
 
@@ -288,7 +288,7 @@ Chaque étape est **publiée seule, testée sur téléphone, puis validée** ava
 - [x] **N2 — Stock simple.** Catégorie « Achat de stock » avec liste de lignes (nom, quantité, unité, somme) ; création des articles ; liste « Mes marchandises » ; achat exclu du bénéfice ; étiquette « provisoire » ; stock dans « Ce que vaut mon activité ». *Test : un achat de 60 000 baisse la caisse de 60 000, le stock monte de 60 000, le bénéfice ne bouge pas.*
 - [x] *(construite le 21/12, v143, à tester sur téléphone)* **N3 — Ventes détaillées (commerce).** « Détailler les articles vendus » dans Revenu > Vente ; sortie de stock au prix moyen ; coût du stock vendu dans le bénéfice ; avertissement de quantité ; annulation d'une vente qui remet le stock. *Test : l'exemple des cahiers (section 4.1) donne un bénéfice de 5 000.*
 - [x] *(construite le 22/12, v147, à tester)* **N4 — Utilisation et pertes (service).** « J'ai utilisé / perdu » (article, quantité, motif, note) ; coût dans le bénéfice ; mouvements de stock dans « Mouvements ». *Test : tissu 3 mètres utilisé, stock et bénéfice mis à jour.*
-- [ ] **N5 — Inventaire.** Fenêtre d'inventaire par article (quantité comptée) et mode « seulement la valeur totale » ; écarts notés en perte ou en gain ; étape facultative dans le bilan de fin de mois ; retrait de l'étiquette « provisoire ». *Test : l'exemple des 75 cahiers donne une perte de 2 500.*
+- [x] *(construite le 22/12, v150, à tester)* **N5 — Inventaire.** Fenêtre d'inventaire par article (quantité comptée) et mode « seulement la valeur totale » ; écarts notés en perte ou en gain ; étape facultative dans le bilan de fin de mois ; retrait de l'étiquette « provisoire ». *Test : l'exemple des 75 cahiers donne une perte de 2 500.*
 - [ ] **N6 — Finitions.** Stock bas (seuil facultatif par article) ; « ce qui se vend le mieux » et marge par article ; anglais ; vérification de la taille des données ; cache et journal de bord ; relecture complète sur téléphone.
 
 ## 9. Décisions à valider par Paul
@@ -324,6 +324,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-22 | N5 | Inventaire article par article ou valeur totale (bouton dans le stock de l'activité et dans le bilan du mois), perte ou gain, « provisoire » retiré pour le mois quand tout est compté. Testé : calculs du registre (75 cahiers = perte 2 500, annulation), syntaxe et noms. Fenêtres pas vues à l'écran. Dernier commit sain avant : 890fc9e | v150 | Noter 80 cahiers, en compter 75 : perte 2 500 ; supprimer le mouvement : retour à 80 |
 | 2026-12-22 | Dîme et cadeau en nature | Sous « C'est ma paie » : valeur et dîme affichées, case « dîme déjà donnée en marchandise », cadeau facultatif ; comptés comme donnés sans toucher à l'argent (champ `nature`). Testé : syntaxe et répartition, pas à l'écran. Dernier commit sain avant : 50ec458 | v149 | Prendre 5 000 comme paie, cocher la dîme, cadeau 1 000 : dîme donnée +500, générosité +1 000, caisse et disponible inchangés |
 | 2026-12-22 | Paie en marchandise | Comptée pour la dîme seulement ; hors revenus, épargne, générosité, totaux du mois et disponible. Testé : syntaxe et calcul de la dîme, pas à l'écran. Dernier commit sain avant : 460a809 | v148 | Prendre 5 000 « C'est ma paie » : revenus et épargne inchangés, dîme à donner +500 (à 10 %) |
 | 2026-12-22 | N4 | Utilisé / perdu / pris pour la maison (paie, apport, à rendre), alerte sur 3 mois, dîme. Testé dans un navigateur simulé à 360 px (tous les cas, suppressions, dîme dans les deux réglages). Pas vu sur un vrai téléphone. Dernier commit sain avant : c4c836e | v147 | Prendre pour 10 000 « à rendre », apporter 6 000 : il reste 4 000 à combler |
