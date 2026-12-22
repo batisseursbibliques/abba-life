@@ -1263,7 +1263,7 @@ function monthTotals(year, month) {
   });
   const pTxs = txs.filter(estPerso);   // l'argent d'une activité (endroit « Activité ») est compté à part : il reste dans la liste mais pas dans les chiffres
   // marchandise prise comme paie : entrée et sortie sans argent, hors des totaux (la dîme la compte via dimeBaseDuMois)
-  const argent = pTxs.filter(t => t.category !== "Paie en marchandise" && t.category !== "Marchandise pour la maison");
+  const argent = pTxs.filter(t => t.category !== "Paie en marchandise" && t.category !== "Marchandise pour la maison" && !t.nature);
   const entrees = argent.filter(t => t.type === "revenu").reduce((s, t) => s + t.amount, 0);
   const revenus = pTxs.filter(t => t.type === "revenu" && !NON_REVENU.includes(t.category)).reduce((s, t) => s + t.amount, 0);
   const depenses = argent.filter(t => t.type === "depense").reduce((s, t) => s + t.amount, 0);
