@@ -244,7 +244,7 @@ const EXPENSE_CATEGORIES = [
 ];
 const INCOME_CATEGORIES = ["Salaire", "Commerce", "Don reçu", "Autre revenu", "Emprunt reçu", "Remboursement reçu"];
 // Argent qui n'est pas un revenu : compte dans le solde, jamais dans la base de la dîme, de l'épargne et de la générosité
-const NON_REVENU = ["Emprunt reçu", "Remboursement reçu", "Retrait d'épargne", "Reprise de mon apport", "Vente de matériel"];
+const NON_REVENU = ["Emprunt reçu", "Remboursement reçu", "Retrait d'épargne", "Reprise de mon apport", "Vente de matériel", "Paie en marchandise"];   // en marchandise : aucun argent, seule la dîme la compte
 const INCOME_CATEGORIES_DICTEE = [...INCOME_CATEGORIES, "Retrait d'épargne"];   // seule la dictée gère le lien avec un projet d'épargne
 
 const GENEROSITY_CATS = ["Offrandes / Missions", "Aide aux pauvres / Générosité"];
@@ -1262,9 +1262,11 @@ function monthTotals(year, month) {
     return d.getFullYear() === year && d.getMonth() === month;
   });
   const pTxs = txs.filter(estPerso);   // l'argent d'une activité (endroit « Activité ») est compté à part : il reste dans la liste mais pas dans les chiffres
-  const entrees = pTxs.filter(t => t.type === "revenu").reduce((s, t) => s + t.amount, 0);
+  // marchandise prise comme paie : entrée et sortie sans argent, hors des totaux (la dîme la compte via dimeBaseDuMois)
+  const argent = pTxs.filter(t => t.category !== "Paie en marchandise" && t.category !== "Marchandise pour la maison");
+  const entrees = argent.filter(t => t.type === "revenu").reduce((s, t) => s + t.amount, 0);
   const revenus = pTxs.filter(t => t.type === "revenu" && !NON_REVENU.includes(t.category)).reduce((s, t) => s + t.amount, 0);
-  const depenses = pTxs.filter(t => t.type === "depense").reduce((s, t) => s + t.amount, 0);
+  const depenses = argent.filter(t => t.type === "depense").reduce((s, t) => s + t.amount, 0);
   const tithePaid = pTxs.filter(t => t.type === "depense" && t.category === "Dîme").reduce((s, t) => s + t.amount, 0);
   const savingsPaid = pTxs.filter(t => t.type === "depense" && t.category === "Épargne").reduce((s, t) => s + t.amount, 0);
   const generosityPaid = pTxs.filter(t => t.type === "depense" && GENEROSITY_CATS.includes(t.category)).reduce((s, t) => s + t.amount, 0);

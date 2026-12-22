@@ -61,7 +61,7 @@ On ne repère pas assez vite ce que les clients doivent et ce qu'on doit aux fou
 
 **Ensuite : N5 (inventaire).**
 
-**EN DISCUSSION (22/12), rien à construire avant sa réponse** : aucun argent n'entre quand on prend une marchandise, donc on ne peut ni épargner ni donner dessus. Son idée : **retirer le choix « C'est ma paie »** ; il resterait « reprise d'apport » et « à rendre ». Avis de Claude : d'accord. Qui veut être payé « en marchandise » fait « Je me paie » (vrai argent, dîme et le reste normaux), puis achète à son activité, ou rembourse par un apport. Cela annulerait la décision « compte pour la dîme ».
+**Tranché le 22/12 (v148)** : on **garde** « C'est ma paie ». L'écran précise qu'aucun argent ne bouge. Elle compte pour la **dîme** seulement : ni revenu en argent, ni épargne, ni générosité, ni enveloppe de vie courante, ni argent disponible. La dîme et le don peuvent se faire en nature.
 
 ### C. À garder pour après (ne pas construire sans lui en parler)
 - Les marchandises et le matériel notés par « Ajouter ce que j'ai déjà » **ne comptent pas comme un apport** : quelqu'un qui a démarré avec du stock ne peut pas utiliser le choix 2.
@@ -324,6 +324,7 @@ Lecture de codes-barres ; plusieurs dépôts ou magasins ; liste de prix ou cata
 
 | Date | Étape | Ce qui a été fait | Cache | Comment vérifier |
 |------|-------|-------------------|-------|------------------|
+| 2026-12-22 | Paie en marchandise | Comptée pour la dîme seulement ; hors revenus, épargne, générosité, totaux du mois et disponible. Testé : syntaxe et calcul de la dîme, pas à l'écran. Dernier commit sain avant : 460a809 | v148 | Prendre 5 000 « C'est ma paie » : revenus et épargne inchangés, dîme à donner +500 (à 10 %) |
 | 2026-12-22 | N4 | Utilisé / perdu / pris pour la maison (paie, apport, à rendre), alerte sur 3 mois, dîme. Testé dans un navigateur simulé à 360 px (tous les cas, suppressions, dîme dans les deux réglages). Pas vu sur un vrai téléphone. Dernier commit sain avant : c4c836e | v147 | Prendre pour 10 000 « à rendre », apporter 6 000 : il reste 4 000 à combler |
 | 2026-12-22 | Cadres clients / fournisseurs | Clients sur vert clair, fournisseurs sur rouge doux (thème sombre compris). Vu dans un navigateur simulé à 360 px. Dernier commit sain avant : b58b0f3 | v146 | Ouvrir « Clients et fournisseurs » |
 | 2026-12-21 | Paiements supprimés | La dette revient sur sa carte. Testé dans un navigateur simulé : commande avec avance, fournisseur. Pas testé : fournisseur de stock à crédit. Dernier commit sain avant : 5ea9dee | v145 | Encaisser puis supprimer le mouvement : le client doit de nouveau la somme |
