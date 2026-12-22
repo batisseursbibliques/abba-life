@@ -237,9 +237,10 @@ function deepClone(x) { return JSON.parse(JSON.stringify(x)); }
 const EXPENSE_CATEGORIES = [
   "Dîme", "Offrandes / Missions",
   "Logement", "Nourriture", "Transport", "Communication", "Santé",
-  "Éducation des enfants", "Soins aux parents",
+  "Habits, hygiène et beauté",
+  "Éducation des enfants", "Formation et livres", "Soins aux parents", "Famille et proches",
   "Aide aux pauvres / Générosité",
-  "Épargne", "Loisirs / Personnel", "Autre dépense",
+  "Épargne", "Loisirs / Personnel", "Cérémonies et événements", "Impôts, frais et cotisations", "Autre dépense",
   "Remboursement de dette", "Prêt accordé",
 ];
 const INCOME_CATEGORIES = ["Salaire", "Commerce", "Don reçu", "Autre revenu", "Emprunt reçu", "Remboursement reçu"];
