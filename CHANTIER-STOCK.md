@@ -61,6 +61,8 @@ On ne repère pas assez vite ce que les clients doivent et ce qu'on doit aux fou
 
 **Ensuite : N5 (inventaire).**
 
+**EN DISCUSSION (22/12), rien à construire avant sa réponse** : aucun argent n'entre quand on prend une marchandise, donc on ne peut ni épargner ni donner dessus. Son idée : **retirer le choix « C'est ma paie »** ; il resterait « reprise d'apport » et « à rendre ». Avis de Claude : d'accord. Qui veut être payé « en marchandise » fait « Je me paie » (vrai argent, dîme et le reste normaux), puis achète à son activité, ou rembourse par un apport. Cela annulerait la décision « compte pour la dîme ».
+
 ### C. À garder pour après (ne pas construire sans lui en parler)
 - Les marchandises et le matériel notés par « Ajouter ce que j'ai déjà » **ne comptent pas comme un apport** : quelqu'un qui a démarré avec du stock ne peut pas utiliser le choix 2.
 
