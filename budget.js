@@ -653,6 +653,7 @@ export function estActivite(x) {
   return !!c && c.type === "activite";
 }
 export const estPerso = (x) => !estActivite(x);
+const saisiLe = (t) => Number(String(t.id || "").split("_")[1]) || Date.parse(t.date) || 0;   // heure de saisie
 const txPerso = () => (aEndroitActivite() ? D().transactions.filter(estPerso) : D().transactions);
 const idPersoDefaut = () => { const e = B.comptes.find((x) => x.id === idEspeces()); if (e && e.type !== "activite") return e.id; const p = B.comptes.find((x) => x.type !== "activite"); return p ? p.id : ""; };
 /* Épargne, dette, dîme : jamais payées depuis un endroit d'activité (le choix est ramené à un endroit personnel). */
@@ -1733,7 +1734,7 @@ function rendreActivite() {
   const courant = C.moisDe(X.todayStr()), cle = moisAct || courant;
   if (moisActCharge !== cle) { moisActCharge = cle; charger([cle]).then(() => rendreActivite()); }
   const clesAp = clesApport(); if (clesAp.length && apportCharge !== clesAp.join()) { apportCharge = clesAp.join(); charger(clesAp).then(() => rendreActivite()); }
-  const tx = D().transactions.filter((x) => txEspace(x) && x.date.slice(0, 7) === cle).sort((a, b) => b.date.localeCompare(a.date) || (b.id > a.id ? 1 : -1));
+  const tx = D().transactions.filter((x) => txEspace(x) && x.date.slice(0, 7) === cle).reverse().sort((a, b) => saisiLe(b) - saisiLe(a));
   const somme = (f) => tx.filter(f).reduce((a, x) => a + x.amount, 0);
   const entrees = somme((x) => x.type === "revenu" && x.category !== CAT_APPORT_ACT && x.category !== CAT_VENTE_MAT), apports = somme((x) => x.type === "revenu" && x.category === CAT_APPORT_ACT), sorties = somme((x) => x.type === "depense" && !horsBenef(x)), paye = somme((x) => x.type === "depense" && x.category === CAT_PAIE);
   noterAchats(D().transactions.filter((x) => x.type === "depense" && x.category === CAT_MATERIEL && estActivite(x)).map((x) => { const c = B.comptes.find((k) => k.id === compteDe(x)); return { txId: x.id, actId: c ? c.activiteId : "", nom: x.note || t("Matériel", "Equipment"), valeur: x.amount, dateAchat: x.date }; }));
@@ -2785,11 +2786,11 @@ function rendreMouvSpeciaux() {
   const sM = document.getElementById("finMouvMoisSum"); if (sM) sM.textContent = nbm(mois.length, "mouvement", "mouvements", "movement", "movements");
   const vivants = new Set((B.virements || []).map((v) => v.id));
   const nomV = (id, memo) => nomCompte(id) || memo || "";
-  const virs = [...(B.virements || []), ...(B.virementsAnciens || [])].filter((v) => String(v.date).slice(0, 7) === cle && nomV(v.de, v.deNom) && nomV(v.vers, v.versNom) && !estActiviteId(v.de) && !estActiviteId(v.vers)).sort((x, y) => String(y.date).localeCompare(String(x.date)) || (y.ts || 0) - (x.ts || 0));
+  const virs = [...(B.virements || []), ...(B.virementsAnciens || [])].filter((v) => String(v.date).slice(0, 7) === cle && nomV(v.de, v.deNom) && nomV(v.vers, v.versNom) && !estActiviteId(v.de) && !estActiviteId(v.vers)).sort((x, y) => (y.ts || Date.parse(y.date) || 0) - (x.ts || Date.parse(x.date) || 0));
   lv.innerHTML = virs.length ? virs.map((v) => `<div class="ledger-row"><span>${esc(nomV(v.de, v.deNom))} → ${esc(nomV(v.vers, v.versNom))} · ${jourCourt(v.date)}</span><span class="num">${X.fmtNum(v.montant)}${vivants.has(v.id) ? ` <button class="link-btn" data-vir-annuler="${esc(v.id)}">${t("Annuler", "Undo")}</button>` : ""}</span></div>`).join("")
     : `<p class="settings-hint">${t("Aucun virement ce mois-ci. Pour déplacer de l'argent d'un endroit à l'autre : Ma situation › Déplacer de l'argent.", "No transfer this month. To move money between places: My situation › Move money.")}</p>`;
   const sV = document.getElementById("finMouvVirSum"); if (sV) sV.textContent = nbm(virs.length, "virement", "virements", "transfer", "transfers");
-  const ep = mois.filter((x) => (x.type === "depense" && x.category === "Épargne") || (x.type === "revenu" && x.category === "Retrait d'épargne")).sort((x, y) => String(y.date).localeCompare(String(x.date)));
+  const ep = mois.filter((x) => (x.type === "depense" && x.category === "Épargne") || (x.type === "revenu" && x.category === "Retrait d'épargne")).reverse().sort((x, y) => saisiLe(y) - saisiLe(x));
   const ajouts = ep.filter((x) => x.type === "depense").reduce((a, x) => a + x.amount, 0), retraits = ep.filter((x) => x.type === "revenu").reduce((a, x) => a + x.amount, 0);
   le.innerHTML = ep.length ? ep.map((x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${x.type === "depense" ? t("Ajout", "Added") : t("Retrait", "Withdrawn")}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.type === "depense" ? "+" : "−"}${X.fmtNum(x.amount)}</span></div>`).join("")
     : `<p class="settings-hint">${t("Aucun ajout ni retrait d'épargne ce mois-ci.", "No savings added or withdrawn this month.")}</p>`;

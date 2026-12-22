@@ -1931,7 +1931,9 @@ function renderTxTable(txs) {
   const body = document.getElementById("txTableBody");
   const emptyHint = document.getElementById("txEmptyHint");
   body.innerHTML = "";
-  const sorted = [...txs].sort((a, b) => b.date.localeCompare(a.date));
+  // Le dernier saisi en premier (l'heure de saisie est dans l'identifiant), même s'il porte une date plus ancienne
+  const saisi = (t) => Number(String(t.id || "").split("_")[1]) || Date.parse(t.date) || 0;
+  const sorted = [...txs].reverse().sort((a, b) => saisi(b) - saisi(a));
   emptyHint.style.display = sorted.length === 0 ? "block" : "none";
   sorted.forEach(t => {
     const row = document.createElement("div");
