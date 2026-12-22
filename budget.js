@@ -1410,7 +1410,7 @@ function ouvrirSortie(actId) {
     <p class="settings-hint" id="soInfo"></p>
     <label class="field"><span>${t("Pourquoi ?", "Why?")}</span><select class="text-input" id="soMotif"><option value="">${t("Choisis…", "Choose…")}</option><option value="usage">${t("Utilisé pour un travail", "Used for a job")}</option><option value="perte">${t("Perdu, cassé ou donné", "Lost, broken or given away")}</option>${peutMePayer() ? `<option value="maison">${t("Pris pour la maison", "Taken home")}</option>` : ""}</select></label>
     <div id="soMaison" hidden><p><b>${t("Ce que tu as pris, c'est quoi ?", "What is what you took?")}</b></p>
-      ${choix("paie", t("C'est ma paie", "It is my pay"), t("Comme « Je me paie », en marchandise. Ça compte pour la dîme.", "Like “Pay myself”, in goods. It counts for the tithe."))}
+      ${choix("paie", t("C'est ma paie", "It is my pay"), t("En marchandise : aucun argent ne bouge. Ça compte pour la dîme, pas pour l'épargne ni la générosité.", "In goods: no money moves. It counts for the tithe, not for savings or generosity."))}
       ${choix("apport", t("Je reprends mon apport", "I take back my capital"), t("Ton apport à reprendre diminue.", "The capital you can take back goes down."))}
       ${choix("dette", t("Je le rendrai à l'activité", "I will give it back"), t("Tu le dois à ton activité. Ton prochain apport rembourse d'abord.", "You owe it to your business. Your next capital repays it first."))}</div>
     <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="soDate" type="date" value="${X.todayStr()}"></label>
@@ -1552,7 +1552,8 @@ function ouvrirApport() {
    ============================================================ */
 export const dimeSur = () => (B.activite && B.activite.dimeSur === "benefice" ? "benefice" : "verse");
 export function dimeBaseDuMois(txs) {
-  const rev = txs.filter((x) => estPerso(x) && x.type === "revenu" && !X.nonRevenu.includes(x.category));
+  // la paie en marchandise n'est pas un revenu en argent (ni épargne ni générosité), mais elle compte pour la dîme
+  const rev = txs.filter((x) => estPerso(x) && x.type === "revenu" && (x.category === CAT_PAIE_NATURE || !X.nonRevenu.includes(x.category)));
   const tot = rev.reduce((a, x) => a + x.amount, 0);
   if (!aEndroitActivite() || dimeSur() !== "benefice") return tot;
   const paie = rev.filter((x) => x.category === CAT_PAIE).reduce((a, x) => a + x.amount, 0);
