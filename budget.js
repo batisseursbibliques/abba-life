@@ -40,7 +40,7 @@ const money = (n) => X.fmtNum(n) + " " + cur();
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v) => { const n = parseFloat(String(v).replace(/\s/g, "").replace(",", ".")); return isFinite(n) && n > 0 ? n : 0; };
 const arrondi = (n) => (n >= 2000 ? Math.round(n / 100) * 100 : Math.round(n / 10) * 10);
-const CAT_EN = { "Logement": "Housing", "Nourriture": "Food", "Transport": "Transport", "Communication": "Communication", "Santé": "Health", "Éducation des enfants": "Children's education", "Soins aux parents": "Care for parents", "Loisirs / Personnel": "Leisure / Personal", "Autre dépense": "Other spending", "Remboursement de dette": "Debt repayment" };
+const CAT_EN = { "Stock utilisé": "Stock used", "Stock perdu": "Stock lost", "Pris pour la maison": "Taken home", "Paie en marchandise": "Pay in goods", "Marchandise pour la maison": "Goods for home", "Écart d'inventaire": "Stock count gap", "Logement": "Housing", "Nourriture": "Food", "Transport": "Transport", "Communication": "Communication", "Santé": "Health", "Éducation des enfants": "Children's education", "Soins aux parents": "Care for parents", "Loisirs / Personnel": "Leisure / Personal", "Autre dépense": "Other spending", "Remboursement de dette": "Debt repayment" };
 const catNom = (c) => t(c, CAT_EN[c] || c);
 const lignesVie = () => X.expenseCats.filter((c) => !X.livingExclude.includes(c));
 const JOURS = () => (X.en ? ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"]);
@@ -974,7 +974,7 @@ const phraseReste = (id, qte) => {
   const a = article(id); if (!a) return "";
   const u = a.unite ? " " + a.unite : "";
   return qte > a.qte ? t("Attention : le stock connu est de ", "Careful: known stock is ") + a.qte + u + t(". Tu peux enregistrer quand même (un achat n'a peut-être pas été noté).", ". You can still save (a purchase may not have been recorded).")
-    : t("En stock : ", "In stock: ") + a.qte + u + (qte > 0 ? " → " + Math.round((a.qte - qte) * 100) / 100 + u : "");
+    : t("En stock : ", "In stock: ") + a.qte + u + (qte > 0 ? " → " + Math.round((a.qte - qte) * 100) / 100 + u : "") + (a.seuil > 0 && a.qte - (qte || 0) <= a.seuil ? " · " + t("stock bas, pense à racheter", "running low, restock soon") : "");
 };
 export function ouvrirVente(compteId, montant, date) {
   const c0 = B.comptes.find((c) => c.id === compteId);
@@ -1095,7 +1095,7 @@ export function ouvrirDicteeActivite() {
         ajouterDette(a.id, x.four, x.somme, x.ech, true); sauver(); lignes.shift(); continue;
       }
       if (x.compte === "__credit" && estVente(x.categorie)) {   // vente à crédit
-        const ref = "vc_" + Date.now() + "_" + alea5(), cout = x.article ? vendreStock([{ articleId: x.article, qte: x.qte }], x.date, ref) : 0;
+        const ref = "vc_" + Date.now() + "_" + alea5(), cout = x.article ? vendreStock([{ articleId: x.article, qte: x.qte, somme: x.somme }], x.date, ref) : 0;
         if (cout === null) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); q("#daOk").disabled = false; return; }
         ajouterCreance(a.id, x.client, x.somme, x.ech, cout, ref); sauver(); lignes.shift(); continue;
       }
@@ -1106,7 +1106,7 @@ export function ouvrirDicteeActivite() {
       }
       if (estVente(x.categorie) && x.article) {
         tx.note = article(x.article).nom;
-        const cout = vendreStock([{ articleId: x.article, qte: x.qte }], x.date, tx.id);
+        const cout = vendreStock([{ articleId: x.article, qte: x.qte, somme: x.somme }], x.date, tx.id);
         if (cout === null) { err.textContent = t("Connexion en cours, réessaie.", "Still connecting, try again."); q("#daOk").disabled = false; return; }
         if (cout) tx.coutStock = cout;
       }
@@ -1123,9 +1123,10 @@ function ouvrirArticle(id) {
     <label class="field"><span>${t("Unité", "Unit")}</span><input class="text-input" id="arU" value="${esc(a.unite)}"></label>
     <label class="field"><span>${t("Quantité en stock", "Quantity in stock")}</span><input class="text-input" id="arQ" type="number" inputmode="decimal" value="${a.qte}"></label>
     <label class="field"><span>${t("Ce que ce stock a coûté", "What this stock cost")}</span><input class="text-input" id="arV" type="number" inputmode="numeric" min="0" value="${a.valeur}"></label>
+    <label class="field"><span>${t("M'avertir quand il en reste (facultatif)", "Warn me when this many are left (optional)")}</span><input class="text-input" id="arS" type="number" inputmode="decimal" min="0" value="${a.seuil || ""}"></label>
     <div class="bud-actions"><button class="btn-primary" id="arOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>
     <button class="link-btn" id="arSup" type="button">${t("Ajouté par erreur : supprimer", "Added by mistake: delete")}</button>`);
-  m.querySelector("#arOk").addEventListener("click", () => { corrigerArticle(id, { nom: m.querySelector("#arNom").value.trim() || a.nom, unite: m.querySelector("#arU").value.trim(), qte: num(m.querySelector("#arQ").value), valeur: Math.max(0, Math.round(num(m.querySelector("#arV").value))) }); fermer(); });
+  m.querySelector("#arOk").addEventListener("click", () => { corrigerArticle(id, { nom: m.querySelector("#arNom").value.trim() || a.nom, unite: m.querySelector("#arU").value.trim(), qte: num(m.querySelector("#arQ").value), valeur: Math.max(0, Math.round(num(m.querySelector("#arV").value))), seuil: Math.max(0, num(m.querySelector("#arS").value)) }); fermer(); });
   m.querySelector("#arSup").addEventListener("click", () => { if (confirm(t("Supprimer cet article du stock ? L'argent déjà noté ne change pas.", "Delete this item from stock? Recorded money does not change."))) { supprimerArticle(id); fermer(); } });
 }
 
@@ -1754,7 +1755,7 @@ function rendreActivite() {
   const brique = (v) => (v < 0 ? ' style="color:var(--brick);"' : "");
   const bloc = (titre, corps) => corps;   // le titre de l'accordéon suffit : plus de cadre intérieur qui le répète
   const multi = !act1 && vivesActs().length > 1;
-  const ligne = (x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${esc(x.category)}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.amount === 0 && (x.valStock || x.coutStock) ? t("stock ", "stock ") + X.fmtNum(x.valStock || x.coutStock) : (x.type === "revenu" ? "+" : "−") + X.fmtNum(x.amount)} <button class="link-btn" data-act-del="${esc(x.id)}" aria-label="${t("Supprimer", "Delete")}">🗑</button></span></div>`;
+  const ligne = (x) => `<div class="ledger-row"><span>${jourCourt(x.date)} · ${esc(x.note || x.category)}<small style="display:block;opacity:.7;">${esc(catNom(x.category))}${nomCompte(compteDe(x)) ? " · " + esc(nomCompte(compteDe(x))) : ""}</small></span><span class="num">${x.amount === 0 && (x.valStock || x.coutStock) ? t("stock ", "stock ") + X.fmtNum(x.valStock || x.coutStock) : (x.type === "revenu" ? "+" : "−") + X.fmtNum(x.amount)} <button class="link-btn" data-act-del="${esc(x.id)}" aria-label="${t("Supprimer", "Delete")}">🗑</button></span></div>`;
   wv.innerHTML = bloc(t("Le mois", "The month"), `
     <div class="bud-liens" style="margin:0 0 10px;justify-content:space-between;"><button class="link-btn" data-act-mois="-1" aria-label="${t("Mois précédent", "Previous month")}">‹</button><b>${nomMois(cle)}</b><button class="link-btn" data-act-mois="1" aria-label="${t("Mois suivant", "Next month")}"${cle >= courant ? " disabled" : ""}>›</button></div>
     <p class="eyebrow">${t("Bénéfice du mois", "Profit of the month")}${incertain ? t(" · provisoire", " · provisional") : ""}</p><p class="bud-dispo"${brique(benef)}>${money(benef)}</p>
@@ -1852,7 +1853,7 @@ function rendreActivite() {
   if (sc) sc.textContent = X.fmtNum(caisse);
   if (sm) sm.textContent = tx.length + " " + (tx.length > 1 ? t("mouvements", "movements") : t("mouvement", "movement"));
   try { rendreClients(); } catch (err) { console.error("Clients et fournisseurs :", err); }
-  try { rendreStock({ money, ouvrirInventaire, ouvrirSortie, ouvrirChoix, ouvrirArticle, ouvrirMateriel, acts: (act1 ? [act1] : vivesActs()).map((a) => ({ id: a.id, nom: a.nom, modele: modeleDe(a) })), t, esc }); } catch (err) { console.error("Stock et matériel :", err); }
+  try { rendreStock({ money, mois: C.moisDe(X.todayStr()), ouvrirInventaire, ouvrirSortie, ouvrirChoix, ouvrirArticle, ouvrirMateriel, acts: (act1 ? [act1] : vivesActs()).map((a) => ({ id: a.id, nom: a.nom, modele: modeleDe(a) })), t, esc }); } catch (err) { console.error("Stock et matériel :", err); }
   try { rendreBudgetAct(cle, D().transactions); } catch (err) { console.error("Budget d'activité :", err); }
 }
 
