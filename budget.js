@@ -1398,6 +1398,8 @@ function chargerPrises() {
   priseCharge = cles.join(); charger(cles).then(() => X.rerender());
 }
 
+/* Paie en marchandise : la part donnée (dîme, cadeau) est comptée comme donnée ; le reste est consommé à la maison. La somme reste égale à la paie : aucun argent ne bouge. */
+const partsNature = (valeur, dime, cadeau) => [{ category: "Dîme", amount: dime }, { category: "Aide aux pauvres / Générosité", amount: cadeau }, { category: CAT_CONSO_NATURE, amount: valeur - dime - cadeau }].filter((p) => p.amount > 0);
 /* « J'ai utilisé, perdu ou pris pour la maison » : le stock sort au prix d'achat, aucun argent ne bouge.
    Utilisé ou perdu : le coût réduit le bénéfice. Pris pour la maison : le bénéfice ne bouge pas, et la personne DOIT dire ce que c'est. */
 function ouvrirSortie(actId) {
@@ -1411,6 +1413,9 @@ function ouvrirSortie(actId) {
     <label class="field"><span>${t("Pourquoi ?", "Why?")}</span><select class="text-input" id="soMotif"><option value="">${t("Choisis…", "Choose…")}</option><option value="usage">${t("Utilisé pour un travail", "Used for a job")}</option><option value="perte">${t("Perdu, cassé ou donné", "Lost, broken or given away")}</option>${peutMePayer() ? `<option value="maison">${t("Pris pour la maison", "Taken home")}</option>` : ""}</select></label>
     <div id="soMaison" hidden><p><b>${t("Ce que tu as pris, c'est quoi ?", "What is what you took?")}</b></p>
       ${choix("paie", t("C'est ma paie", "It is my pay"), t("En marchandise : aucun argent ne bouge. Ça compte pour la dîme, pas pour l'épargne ni la générosité.", "In goods: no money moves. It counts for the tithe, not for savings or generosity."))}
+      <div id="soNature" hidden style="margin:0 0 10px 26px;"><p class="settings-hint" id="soDimeInfo"></p>
+        <label id="soDimeLigne" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0;"><input type="checkbox" id="soDime" style="margin-top:4px;"><span>${t("J'ai déjà donné la dîme en marchandise", "I have already given the tithe in goods")}</span></label>
+        <label class="field"><span>${t("J'en ai donné en cadeau, pour une valeur de (facultatif)", "I gave some as a gift, worth (optional)")}</span><input class="text-input" id="soCadeau" type="number" inputmode="numeric" min="0" placeholder="0"></label></div>
       ${choix("apport", t("Je reprends mon apport", "I take back my capital"), t("Ton apport à reprendre diminue.", "The capital you can take back goes down."))}
       ${choix("dette", t("Je le rendrai à l'activité", "I will give it back"), t("Tu le dois à ton activité. Ton prochain apport rembourse d'abord.", "You owe it to your business. Your next capital repays it first."))}</div>
     <label class="field"><span>${t("Date", "Date")}</span><input class="text-input" id="soDate" type="date" value="${X.todayStr()}"></label>
@@ -1422,6 +1427,11 @@ function ouvrirSortie(actId) {
   const maj = () => {
     const id = q("#soArt").value, n = num(q("#soQte").value), motif = q("#soMotif").value;
     q("#soMaison").hidden = motif !== "maison";
+    const choisi = m.querySelector('[name="soMode"]:checked'), paie = motif === "maison" && choisi && choisi.value === "paie", v = n > 0 ? coutDe(id, n) : 0, pc = D().settings.tithe || 0;
+    q("#soNature").hidden = !paie;
+    q("#soDimeLigne").style.display = pc ? "flex" : "none";
+    q("#soDimeInfo").textContent = !v ? t("Écris la quantité pour voir ce que cela vaut.", "Write the quantity to see what it is worth.")
+      : t("Ce que tu prends vaut ", "What you take is worth ") + money(v) + "." + (pc ? t(" La dîme (", " The tithe (") + pc + t(" %) est de ", "%) is ") + money(Math.round(v * pc / 100)) + t(". Tu peux la donner en argent (note-le alors comme d'habitude) ou en marchandise (coche la case).", ". You can give it in money (record it as usual) or in goods (tick the box).") : "");
     q("#soInfo").textContent = phraseReste(id, n) + (n > 0 ? " · " + t("valeur au prix d'achat : ", "value at cost: ") + money(coutDe(id, n)) : "");
   };
   maj(); m.addEventListener("input", maj); m.addEventListener("change", maj);
@@ -1434,6 +1444,8 @@ function ouvrirSortie(actId) {
     const art = article(id), valeur = coutDe(id, n), caisse = caissesOuvertes(a)[0];
     if (!art || !caisse || stockActuel() === undefined) return stop(t("Connexion en cours, réessaie.", "Still connecting, try again."));
     if (motif === "maison" && !(valeur > 0)) return stop(t("Le prix d'achat de cet article n'est pas connu : corrige d'abord sa valeur dans le stock.", "The cost of this item is unknown: fix its value in stock first."));
+    const dimeNature = mode === "paie" && q("#soDime").checked ? Math.round(valeur * (D().settings.tithe || 0) / 100) : 0, cadeau = mode === "paie" ? Math.round(num(q("#soCadeau").value)) : 0;
+    if (cadeau < 0 || cadeau > valeur - dimeNature) return stop(t("Le cadeau ne peut pas dépasser ", "The gift cannot exceed ") + money(valeur - dimeNature) + ".");
     bouton.disabled = true;
     if (mode === "apport") {
       await charger(clesApport());
@@ -1452,7 +1464,8 @@ function ouvrirSortie(actId) {
       if (mode === "paie") {   // revenu et dépense du même montant sur l'argent personnel : le disponible ne bouge pas
         tx.paie = "nature_" + ts;
         const perso = { date, note: libelle, amount: valeur, compte: idPersoDefaut(), paie: tx.paie };
-        autres.push({ id: "tx_" + (ts + 1) + "_" + alea5(), type: "revenu", category: CAT_PAIE_NATURE, ...perso }, { id: "tx_" + (ts + 2) + "_" + alea5(), type: "depense", category: CAT_CONSO_NATURE, ...perso });
+        autres.push({ id: "tx_" + (ts + 1) + "_" + alea5(), type: "revenu", category: CAT_PAIE_NATURE, ...perso });
+        partsNature(valeur, dimeNature, cadeau).forEach((p, i) => autres.push({ id: "tx_" + (ts + 2 + i) + "_" + alea5(), type: "depense", category: p.category, ...perso, amount: p.amount, ...(p.category === CAT_CONSO_NATURE ? {} : { nature: true }) }));
       }
       sauver();
     }
