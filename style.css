@@ -1508,3 +1508,6 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 [data-theme="dark"] .cr-clients .st-titre{color:#A6D3B4;}
 [data-theme="dark"] .cr-fours{background:#362421;border-color:#A8655A;}
 [data-theme="dark"] .cr-fours .st-titre{color:#F0AFA4;}
+
+.st-bas{color:#b3541e;}
+#budActStockWrap .btn-secondary.full{display:block;width:100%;margin:8px 0 0;}
