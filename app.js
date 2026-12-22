@@ -1948,7 +1948,7 @@ function deleteTx(id) {
   const tx = DATA.transactions.find(t => t.id === id);
   // « Je me paie » : le mouvement de l'activité et celui de l'argent personnel vont ensemble
   const liees = tx && tx.paie ? DATA.transactions.filter(t => t.paie === tx.paie) : (tx ? [tx] : []);
-  const msg = liees.some(t => t.prise) ? "Supprimer « Pris pour la maison » ? Le stock revient et tout ce qui allait avec est effacé." : tx && tx.paie ? (/^(Apport|Reprise)/.test(tx.category) ? "Supprimer cet apport ou cette reprise ? Les deux mouvements (ton argent et l'activité) seront supprimés." : "Supprimer ce paiement « Je me paie » ? Les deux mouvements (l'activité et ton argent) seront supprimés.") : `Supprimer ce mouvement (${tx ? fmtNum(tx.amount) + " " + DATA.settings.currency : "?"}) ?`;
+  const msg = tx && tx.category === "Écart d'inventaire" ? "Supprimer cet inventaire ? Le stock revient comme avant et le mois redevient provisoire." : liees.some(t => t.prise) ? "Supprimer « Pris pour la maison » ? Le stock revient et tout ce qui allait avec est effacé." : tx && tx.paie ? (/^(Apport|Reprise)/.test(tx.category) ? "Supprimer cet apport ou cette reprise ? Les deux mouvements (ton argent et l'activité) seront supprimés." : "Supprimer ce paiement « Je me paie » ? Les deux mouvements (l'activité et ton argent) seront supprimés.") : `Supprimer ce mouvement (${tx ? fmtNum(tx.amount) + " " + DATA.settings.currency : "?"}) ?`;
   if (!confirm(msg)) return;
   const ids = new Set(liees.map(t => t.id)); ids.add(id);
   DATA.transactions = DATA.transactions.filter(t => !ids.has(t.id));

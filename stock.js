@@ -72,6 +72,48 @@ export function vendreStock(lignes, date, txId, motif = "vente") {
   });
   enregistrer(); return total;
 }
+/* ---------- Inventaire (N5) ---------- */
+export const inventorie = (actId, cle) => !!((S.mois[actId] || {})[cle] || {}).inventaire;
+const prixUnite = (a) => {
+  if (a.qte > 0 && a.valeur > 0) return a.valeur / a.qte;
+  const der = S.mvts.filter((v) => v.articleId === a.id && v.sens === "entree" && v.qte > 0).pop();
+  return der ? der.valeur / der.qte : 0;
+};
+/* saisie : { comptes: { articleId: quantité comptée } } ou { total: valeur comptée }. Ne modifie rien.
+   Renvoie les écarts, la perte et le gain (au prix d'achat) ; « complet » : tout ce que l'application voit a été compté. null : le total ne peut pas être réparti. */
+export function ecartsInventaire(actId, saisie) {
+  const arts = articlesDe([actId]), ecarts = [];
+  let complet = true;
+  if (saisie.total != null) {
+    const bases = arts.filter((a) => a.valeur > 0), vu = bases.reduce((s, a) => s + a.valeur, 0);
+    if (!vu) return null;
+    let reste = saisie.total;
+    bases.forEach((a, i) => {
+      const neuf = i === bases.length - 1 ? reste : Math.round(a.valeur * saisie.total / vu);
+      reste -= neuf;
+      ecarts.push({ id: a.id, dq: saisie.total === 0 ? -a.qte : 0, dv: neuf - a.valeur });
+    });
+  } else {
+    arts.forEach((a) => {
+      const q = saisie.comptes[a.id];
+      if (q == null) { if (a.qte !== 0) complet = false; return; }
+      if (q !== a.qte) ecarts.push({ id: a.id, dq: q - a.qte, dv: Math.round(q * prixUnite(a)) - a.valeur });
+    });
+  }
+  const utiles = ecarts.filter((e) => e.dq || e.dv);
+  return { ecarts: utiles, complet, perte: utiles.reduce((s, e) => s + Math.max(0, -e.dv), 0), gain: utiles.reduce((s, e) => s + Math.max(0, e.dv), 0) };
+}
+export function inventorier(actId, saisie, date, txId) {
+  if (!pret) return null;
+  const r = ecartsInventaire(actId, saisie); if (!r) return null;
+  r.ecarts.forEach((e) => {
+    const a = article(e.id), plus = e.dq > 0 || (!e.dq && e.dv > 0), s = plus ? 1 : -1;
+    a.qte += e.dq; a.valeur += e.dv;
+    S.mvts.push({ id: idNeuf("mv_"), date, actId, articleId: a.id, sens: plus ? "entree" : "sortie", qte: s * e.dq, valeur: s * e.dv, motif: "inventaire", txId });
+  });
+  if (r.complet) { S.mois[actId] = S.mois[actId] || {}; S.mois[actId][date.slice(0, 7)] = { inventaire: date, ...(r.ecarts.length ? { txId } : {}) }; }
+  enregistrer(); return r;
+}
 export function corrigerArticle(id, champs) { const a = article(id); if (a) { Object.assign(a, champs); enregistrer(); } }
 export function supprimerArticle(id) {
   const a = article(id); if (!a) return;
@@ -83,6 +125,7 @@ export function supprimerArticle(id) {
 export function oublierTx(ids) {
   const set = new Set(ids), avant = S.materiels.length;
   let change = false;
+  Object.values(S.mois).forEach((m) => Object.keys(m).forEach((k) => { if (m[k].txId && set.has(m[k].txId)) { delete m[k]; change = true; } }));   // inventaire supprimé : le mois redevient « provisoire »
   S.mvts = S.mvts.filter((v) => {   // achat ou vente supprimé : le stock revient comme avant
     if (!v.txId || !set.has(v.txId)) return true;
     const a = article(v.articleId), sens = v.sens === "sortie" ? -1 : 1; if (a) { a.qte -= sens * v.qte; a.valeur -= sens * v.valeur; if (v.sens === "sortie") delete a.archive; }
@@ -130,6 +173,7 @@ export function rendreStock(ctx) {
     const resume = (momo ? "" : (suivi ? t("Stock ", "Stock ") + money(valeurStock([a.id])) + " · " : "")) + t("Matériel ", "Equipment ") + money(valeurMateriel([a.id]));
     const blocS = momo ? "" : sous(t("Son stock", "Its stock"), suivi ? t("Suivi activé", "Tracking on") : t("Pas suivi", "Not tracked"),
       `${arts.map(ligneArt).join("") || `<p class="st-aide">${suivi ? t("Aucun article pour l'instant.", "No items yet.") : t("Suivre ton stock te permet de savoir ce que tu as.", "Tracking your stock shows what you have.")}</p>`}
+       ${arts.length ? `<button type="button" class="btn-secondary full" data-inventaire="${esc(a.id)}">${t("Faire l'inventaire", "Count my stock")}</button>` : ""}
        ${arts.length ? `<button type="button" class="btn-secondary full" data-sortir="${esc(a.id)}">${t("J'ai utilisé, perdu ou pris pour la maison", "Used, lost or taken home")}</button>` : ""}
        <div class="st-suivi"><span class="st-etat${suivi ? " oui" : ""}">${suivi ? t("✓ Stock suivi", "✓ Stock tracked") : t("Non suivi", "Not tracked")}</span><button type="button" class="link-btn" data-stock-act="${esc(a.id)}"${pret ? "" : " disabled"}>${suivi ? t("Arrêter", "Stop") : t("Suivre mon stock", "Track my stock")}</button></div>`);
     const blocM = sous(t("Son matériel", "Its equipment"), money(valeurMateriel([a.id])),
@@ -145,6 +189,7 @@ export function rendreStock(ctx) {
     const mat = e.target.closest("[data-mat]"); if (mat) { ctx.ouvrirMateriel(mat.dataset.mat); return; }
     const g = e.target.closest("[data-st-genre]"); if (g) { ctx.ouvrirChoix(g.dataset.stGenre); return; }
     const so = e.target.closest("[data-sortir]"); if (so) { ctx.ouvrirSortie(so.dataset.sortir); return; }
+    const iv = e.target.closest("[data-inventaire]"); if (iv) { ctx.ouvrirInventaire(iv.dataset.inventaire); return; }
     const b = e.target.closest("[data-stock-act]"); if (!b || !pret) return;
     const id = b.dataset.stockAct; if (S.actif[id]) delete S.actif[id]; else S.actif[id] = true;
     sauver();
