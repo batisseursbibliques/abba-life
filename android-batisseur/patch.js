@@ -12,6 +12,26 @@ async function main() {
     fs.writeFileSync(path.join(dest, f), code);
   }
 
+  // 1 bis. Capacitor ferme toute l'application dès qu'une fonction native lève une erreur : on la neutralise.
+  // La fonction échoue seule (la page reçoit un refus), l'application reste ouverte, et le nom de la fonction est noté.
+  const pont = 'node_modules/@capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java';
+  let b = fs.readFileSync(pont, 'utf8');
+  if (!b.includes('abba_pannes')) {
+    const fatal = 'throw new RuntimeException(ex);';
+    const debut = b.indexOf('Logger.error("Serious error executing plugin", ex);');
+    const ou = debut < 0 ? -1 : b.indexOf(fatal, debut);
+    if (ou < 0 || ou - debut > 200) throw new Error('Bridge.java a changé : protection des fonctions natives non posée.');
+    const sur = `Throwable racine = ex;
+                    while (racine.getCause() != null && racine.getCause() != racine) racine = racine.getCause();
+                    StringBuilder info = new StringBuilder(pluginId + "." + methodName + " : " + racine);
+                    StackTraceElement[] pile = racine.getStackTrace();
+                    for (int i = 0; i < pile.length && i < 6; i++) info.append(" | ").append(pile[i]);
+                    getContext().getSharedPreferences("abba_pannes", android.content.Context.MODE_PRIVATE).edit().putString("panne_fonction", info.toString()).apply();
+                    call.reject(pluginId + "." + methodName + " : " + racine);`;
+    b = b.slice(0, ou) + sur + b.slice(ou + fatal.length);
+    fs.writeFileSync(pont, b);
+  }
+
   // 2. Manifeste
   const man = 'android/app/src/main/AndroidManifest.xml';
   let x = fs.readFileSync(man, 'utf8');
