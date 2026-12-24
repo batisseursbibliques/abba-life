@@ -1511,3 +1511,9 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 
 .st-bas{color:#b3541e;}
 #budActStockWrap .btn-secondary.full{display:block;width:100%;margin:8px 0 0;}
+
+/* Longues notes : la zone d'écriture grandit avec le texte et occupe presque tout l'écran */
+#noteVerset .nv-carte{max-height:94vh;}
+#noteVerset .note-editeur{min-height:30vh;max-height:60vh;}
+#noteSheet .note-editeur{max-height:55vh;}
+.note-editeur{max-height:70vh;}

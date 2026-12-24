@@ -9,7 +9,7 @@ const EN = () => window.I18N && window.I18N.lang === "en";
 const T = (fr, en) => (EN() ? en : fr);
 const S = () => window.AbbaSync;
 const esc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const MAX = 5000;
+const MAX = 100000;
 const ONGLETS = { accueil: ["Aujourd'hui", "Today"], spirituel: ["Spirituel", "Spiritual"], bible: ["Bible", "Bible"], finance: ["Finance", "Finance"], historique: ["Historique", "History"], agenda: ["Agenda", "Agenda"], apropos: ["Connaître ABBA", "About ABBA"], reglages: ["Réglages", "Settings"] };
 
 const N = { user: null, notes: [], unsub: null, ouvert: false, ecran: false, recherche: "", filtre: "toutes", edition: null, suppr: null, chargees: false };
@@ -20,7 +20,7 @@ const ecrire = (k, v) => { try { if (v) sessionStorage.setItem(k, v); else sessi
 /* ---------- Mise en forme : gras, italique, puces, numérotation, alignement ----------
    La note garde toujours son texte simple (« texte », lisible partout, utilisé pour la recherche et « Copier »)
    et, en plus, sa version mise en forme (« html »), nettoyée : seules quelques balises sont acceptées. */
-const MAX_HTML = 20000;
+const MAX_HTML = 250000;
 const ALIGNES = ["left", "center", "right", "justify"];
 const BALISES = { B: "b", STRONG: "b", I: "i", EM: "i", U: "u", UL: "ul", OL: "ol", LI: "li", P: "div", DIV: "div", BR: "br" };
 function nettoyer(html) {
