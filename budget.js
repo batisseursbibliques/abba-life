@@ -163,6 +163,7 @@ export function setBudget(doc, uid) {
   lienProfond();
 }
 export function budgetActuel() { return B; }
+export const budgetPret = () => budgetServeur;
 export const projetsListe = () => (B.projets || []).map((p) => ({ id: p.id, nom: p.nom, cible: p.cible || 0, deja: p.deja || 0 }));
 /* La dictée de l'épargne : chaque opération fait avancer (ou reculer) la barre d'un projet, ou crée un projet.
    ops : { type: "ajout", id, montant } (montant négatif = retrait, jamais sous zéro) | { type: "nouveau", nom, cible, deja } */

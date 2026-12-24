@@ -9,7 +9,8 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
-import { annulerPaiements, fermerAccordeons, initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, peutDetailler, ouvrirVente, ouvrirDicteeActivite } from "./budget.js";
+import { annulerPaiements, fermerAccordeons, initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, budgetPret, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, peutDetailler, ouvrirVente, ouvrirDicteeActivite } from "./budget.js";
+import { effacer, initEffacer } from "./effacer.js";
 import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock, oublierTx } from "./stock.js";
 
 const STORAGE_KEY = "abbalife_data_v1";
@@ -397,6 +398,7 @@ document.addEventListener("click", (e) => {
 }, true);
 
 document.addEventListener("DOMContentLoaded", () => {
+  initEffacer({ en: EN_, budget: budgetActuel, appliquer: appliquerEffacement, copie: window.Capacitor?.isNativePlatform?.() ? null : () => exportData({ target: document.getElementById("exportData") }) });
   initBudget({
     en: EN_, data: () => DATA, uid: () => (CURRENT_USER ? CURRENT_USER.uid : null),
     fmtNum, todayStr, monthNames: MONTHS_FR, expenseCats: EXPENSE_CATEGORIES, livingExclude: LIVING_EXCLUDE, nonRevenu: NON_REVENU, generosityCats: GENEROSITY_CATS,
@@ -2586,6 +2588,8 @@ function setupSettings() {
       DATA = defaultData();
       MONTHS_CACHE = {};
       LOADED_MONTHS = new Set();
+      restaurerBudget({});   // le budget (soldes, virements, corrections…) et le stock vivent à part : sans ceci ils restaient
+      restaurerStock({});
       saveSettingsData();
       saveAgendaData();
       saveDettesData();
@@ -2601,6 +2605,25 @@ function setupSettings() {
     }
   });
 }
+/* « Supprimer mes données Finance » : on lit tous les mois du compte, on calcule, puis on enregistre. */
+async function appliquerEffacement(portee, actId) {
+  if (!CURRENT_USER || !navigator.onLine || !SETTINGS_RECUES || !budgetPret() || !stockActuel()) throw new Error("connexion nécessaire");
+  const tous = await window.AbbaSync.loadAllMonths(CURRENT_USER.uid);
+  const mois = {};
+  Object.entries(tous).forEach(([mk, m]) => { mois[mk] = { spiritual: m.spiritual || {}, journal: m.journal || {}, transactions: m.transactions || [], reserves: m.reserves || {} }; });
+  const res = effacer({ mois, budget: budgetActuel(), stock: stockActuel(), dettes: DATA.dettes || [], settings: DATA.settings }, portee, actId);
+  const changes = Object.keys(res.mois).filter((mk) => JSON.stringify(res.mois[mk]) !== JSON.stringify(mois[mk]));
+  Object.entries(res.mois).forEach(([mk, m]) => { MONTHS_CACHE[mk] = m; LOADED_MONTHS.add(mk); });
+  rebuildCombinedData();
+  DATA.dettes = res.dettes; DATA.settings = res.settings;
+  restaurerStock(res.stock);
+  restaurerBudget(res.budget);
+  saveDettesData(); saveSettingsData();
+  await Promise.all(changes.map((mk) => window.AbbaSync.saveMonth(CURRENT_USER.uid, mk, res.mois[mk])));
+  setupSettingsValues();
+  renderFinancePanel(); renderDashboard(); renderHistorique();
+}
+
 function setupSettingsValues() {
   const s = DATA.settings;
   document.getElementById("settingCurrency").value = s.currency;
