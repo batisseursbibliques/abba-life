@@ -1517,3 +1517,6 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 #noteVerset .note-editeur{min-height:30vh;max-height:60vh;}
 #noteSheet .note-editeur{max-height:55vh;}
 .note-editeur{max-height:70vh;}
+
+/* Les notes suivent la taille de lecture réglée pour la Bible (--tl) */
+.note-texte,.note-editeur,#noteSheet textarea.note-editeur,.note-edit{font-size:calc(16px*var(--tl,1));}
