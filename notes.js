@@ -326,7 +326,7 @@ async function surClic(e) {
 }
 
 /* ---------- Notes d'un verset : petite fenêtre (lire, modifier, supprimer, ajouter) ---------- */
-const NV = { ouvert: false, l: 0, c: 0, v: 0, edition: null, brouillon: null, ajout: false, texteAjout: "", suppr: null };
+const NV = { ouvert: false, l: 0, c: 0, v: 0, edition: null, brouillon: null, ajout: false, texteAjout: "", suppr: null, vue: null };
 let fv = null;
 const msNote = (n) => (n.creeLe && n.creeLe.toDate ? n.creeLe.toDate().getTime() : Date.now());
 const nomLivreN = (l) => (window.AbbaBible && window.AbbaBible.nom ? window.AbbaBible.nom(l) : "#" + l);
@@ -340,7 +340,7 @@ function versetsAvecNotes(l, c) {
 function ouvrirVerset(l, c, v) {
   if (!N.user) return;
   creer(); fermerPanneau();
-  Object.assign(NV, { ouvert: true, l: Number(l), c: Number(c), v: Number(v), edition: null, brouillon: null, ajout: false, texteAjout: "", suppr: null });
+  Object.assign(NV, { ouvert: true, l: Number(l), c: Number(c), v: Number(v), edition: null, brouillon: null, ajout: false, texteAjout: "", suppr: null, vue: null });
   if (!fv) {
     fv = document.createElement("div"); fv.id = "noteVerset"; document.body.appendChild(fv);
     fv.addEventListener("click", surClicVerset); fv.addEventListener("input", surSaisieVerset); fv.addEventListener("paste", collerTexteSimple);
@@ -357,7 +357,20 @@ function dessinerVerset() {
   if (a && fv.contains(a) && a.classList.contains("note-editeur")) return;   // on ne coupe pas quelqu'un qui écrit
   const liste = notesDuVerset(NV.l, NV.c, NV.v);
   let h = `<div class="nv-carte" role="dialog" aria-label="${esc(T("Notes du verset", "Verse notes"))}"><div class="nv-tete"><strong>📝 ${esc(nomLivreN(NV.l))} ${NV.c}:${NV.v}</strong><button type="button" class="link-btn" data-nv="fermer" aria-label="${esc(T("Fermer", "Close"))}">✕</button></div>`;
-  liste.forEach((n) => {
+  // À partir de deux notes : d'abord la liste, puis seulement la note choisie
+  const plusieurs = liste.length > 1;
+  if (!liste.some((n) => n.id === NV.vue)) NV.vue = null;
+  const enListe = plusieurs && !NV.vue && !NV.ajout;
+  if (enListe) {
+    liste.forEach((n, i) => {
+      const extrait = versTexte(htmlDe(n)).replace(/\s+/g, " ").trim().slice(0, 160);
+      h += `<button type="button" class="nv-item" data-nv="voir" data-id="${esc(n.id)}"><span class="nv-item-date">${i + 1}. ${esc(date(n))}</span><span class="nv-item-extrait">${esc(extrait)}</span></button>`;
+    });
+  } else if (plusieurs && NV.vue && !NV.edition && !NV.ajout) {
+    h += `<div class="note-actions"><button type="button" class="link-btn" data-nv="liste">← ${T("Toutes les notes", "All notes")} (${liste.length})</button></div>`;
+  }
+  const affichees = !plusieurs ? liste : liste.filter((n) => !NV.ajout && n.id === NV.vue);
+  affichees.forEach((n) => {
     if (NV.edition === n.id) {
       h += `<div class="nv-note">${zoneEditeur('data-nve="' + esc(n.id) + '"')}
         <div class="note-actions"><button type="button" class="btn-primary btn-compact" data-nv="ok" data-id="${esc(n.id)}">${T("Enregistrer", "Save")}</button><button type="button" class="btn-secondary btn-compact" data-nv="annuler">${T("Annuler", "Cancel")}</button></div></div>`;
@@ -400,6 +413,8 @@ function surClicVerset(e) {
   const a = b.dataset.nv, id = b.dataset.id, n = N.notes.find((x) => x.id === id);
   try {
     if (a === "fermer") fermerVerset();
+    else if (a === "voir") { NV.vue = id; NV.suppr = null; dessinerVerset(); }
+    else if (a === "liste") { NV.vue = null; NV.suppr = null; dessinerVerset(); }
     else if (a === "modifier") { NV.edition = id; NV.brouillon = null; dessinerVerset(); }
     else if (a === "annuler") { NV.edition = null; NV.brouillon = null; dessinerVerset(); }
     else if (a === "ok" && n) {
