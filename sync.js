@@ -106,6 +106,7 @@ async function saveDettes(uid, list) {
 /* ---------- BUDGET (petit document, toujours en direct) ---------- */
 function watchBudget(uid, callback) {
   return onSnapshot(doc(db, "users", uid, "priv", "budget"), (snap) => {
+    if (!snap.exists() && snap.metadata.fromCache) return;   // hors connexion : ne pas écraser le budget du serveur
     callback(snap.exists() ? snap.data() : null);
   }, (err) => console.error("watchBudget:", err));
 }

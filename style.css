@@ -1526,3 +1526,6 @@ html[data-espace] .vue-plan .vue-corps,html[data-espace] .vue-dois .vue-corps,ht
 .nv-item{display:block;width:100%;text-align:left;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:10px;padding:10px 12px;margin:0 0 8px;font:inherit;cursor:pointer;}
 .nv-item-date{display:block;font-size:12.5px;color:var(--ink-soft);margin-bottom:3px;}
 .nv-item-extrait{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;font-size:calc(16px*var(--tl,1));line-height:1.4;}
+
+.vue-reperes .vue-titre{background:var(--sage);}
+.vue-valeur .plan-total{font-size:2rem;line-height:1.15;margin:4px 0 12px;text-align:center;}

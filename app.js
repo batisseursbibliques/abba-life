@@ -2058,6 +2058,10 @@ function majTxCompte() {
   document.getElementById("txCompteLabel").textContent = (modeAct ? (EN_ ? "Business money · " : "Argent de l'activité · ") : "") + (txType === "depense" ? (EN_ ? "Paid with" : "Payé avec (d'où sort l'argent)") : (EN_ ? "Received on" : "Reçu sur (où entre l'argent)"));
   const defaut = modeAct ? (liste[0] ? liste[0].id : "") : compteParDefaut();
   const garde = sel.value; sel.innerHTML = optionsListe(liste, liste.some((c) => c.id === garde) ? garde : (liste.some((c) => c.id === defaut) ? defaut : (liste[0] ? liste[0].id : "")));
+  // argent personnel : on demande à chaque fois où il entre ou d'où il sort
+  if (!modeAct && liste.length > 1) sel.insertAdjacentHTML("afterbegin", `<option value="">${EN_ ? "Choose…" : "Choisis…"}</option>`);
+  if (!modeAct && liste.length > 1 && !liste.some((c) => c.id === garde)) sel.value = "";
+  sel.required = !wrap.hidden;
   majTxDetail();
 }
 

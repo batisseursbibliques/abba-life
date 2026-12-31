@@ -164,6 +164,7 @@ export function setBudget(doc, uid) {
   if (!B.mois) B.mois = {}; if (!B.semaines) B.semaines = {}; if (!B.bilans) B.bilans = {}; if (!Array.isArray(B.projets)) B.projets = []; if (!Array.isArray(B.comptes)) B.comptes = []; if (!Array.isArray(B.favoris)) B.favoris = []; if (!Array.isArray(B.virements)) B.virements = []; if (!Array.isArray(B.credits)) B.credits = []; if (!B.budgetAct || typeof B.budgetAct !== "object") B.budgetAct = {};
   if (!Number.isInteger(B.weekStart)) B.weekStart = 1;
   migrerActivites(B);
+  demarrerSoldes();
   charge = true; budgetServeur = true;
   migrerSemaineCourante(uid);
   miroir(uid);
@@ -195,7 +196,7 @@ function miroir(uid) {
   try { localStorage.setItem(WS_CLE, String(B.weekStart)); if (uid) localStorage.setItem("abba_budget_" + uid, JSON.stringify(B)); } catch (e) { /* ignoré */ }
 }
 export function chargerCacheLocal(uid) {
-  try { const r = localStorage.getItem("abba_budget_" + uid); if (r && !charge) { B = migrerActivites({ ...vide(), ...JSON.parse(r) }); charge = true; } } catch (e) { /* ignoré */ }
+  try { const r = localStorage.getItem("abba_budget_" + uid); if (r && !charge) { B = migrerActivites({ ...vide(), ...JSON.parse(r) }); demarrerSoldes(); charge = true; } } catch (e) { /* ignoré */ }
 }
 function sauver() {
   const limite = C.plus(X.todayStr(), -400);
@@ -636,6 +637,35 @@ export async function ouvrirSemaine(s0) {
 const COMPTES_DEFAUT = () => [t("Espèces", "Cash"), "Mobile Money", t("Banque", "Bank")];
 const idCompte = () => "cpt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5);
 const tsDe = (x) => { const m = /^tx_(\d{10,})_/.exec(x.id || ""); return m ? Number(m[1]) : 0; };
+/* Le calcul démarre tout seul à zéro : les mouvements notés comptent sans attendre une saisie de soldes.
+   Identifiants fixes : les mouvements gardent leur endroit même si ce démarrage n'est pas encore enregistré. */
+function demarrerSoldes() {
+  if (B.situationRef || !X) return;
+  const [y, m] = X.todayStr().split("-").map(Number), noms = COMPTES_DEFAUT();
+  if (!B.comptes.some((c) => c.type !== "activite")) B.comptes = [...["cpt_especes", "cpt_mm", "cpt_banque"].map((id, i) => ({ id, nom: noms[i], solde: 0 })), ...B.comptes];
+  B.situationRef = { date: new Date(Date.UTC(y, m - 13, 0)).toISOString().slice(0, 10), ts: 0, total: B.comptes.reduce((a, c) => a + (c.solde || 0), 0), ecart: null, auto: true };
+}
+const sansDepart = () => !!(B.situationRef && B.situationRef.auto && !B.situationRef.depart);
+/* « J'avais déjà de l'argent avant » : une somme de départ par endroit, ajoutée à ce qui est déjà noté (ce n'est pas une correction). */
+async function ouvrirDepart() {
+  await charger(moisDepuisRef());
+  const sol = soldesParCompte(), pers = B.comptes.filter((c) => c.type !== "activite" && !c.archive), note = (c) => (sol[c.id] || 0) - (c.solde || 0);
+  const m = ouvrir(`${entete(t("Mon argent d'avant", "Money I already had"))}
+    <p class="settings-hint">${t("Écris seulement ce que tu avais AVANT ce que tu as déjà noté dans l'application. Elle l'ajoute au reste. Rien à mettre ? Laisse vide.", "Write only what you had BEFORE what you already recorded in the app. It is added to the rest. Nothing? Leave blank.")}</p>
+    ${pers.map((c) => `<label class="field"><span>${esc(c.nom)}</span><input class="text-input" type="number" inputmode="numeric" data-dp="${esc(c.id)}" value="${c.solde || ""}" placeholder="0"></label>`).join("")}
+    <p class="bud-reste" id="dpTotal"></p>
+    <div class="bud-actions"><button class="btn-primary" id="dpOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
+  const valeur = (c) => Math.round(num(m.querySelector(`[data-dp="${c.id}"]`).value));
+  const total = () => { m.querySelector("#dpTotal").textContent = t("Disponible après ajout : ", "Available after adding: ") + money(pers.reduce((a, c) => a + valeur(c) + note(c), 0)); };
+  total(); m.addEventListener("input", total);
+  m.querySelector("#dpOk").addEventListener("click", () => {
+    pers.forEach((c) => { c.solde = valeur(c); });
+    B.situationRef.total = B.comptes.reduce((a, c) => a + (c.solde || 0), 0); B.situationRef.depart = true;
+    B.situation = {}; prendreInstantane();   // l'argent d'avant n'est pas un gain : la courbe repart d'ici
+    fermer(); sauver();
+  });
+}
+
 function disponible() {
   const r = B.situationRef; if (!r) return null;
   if (aEndroitActivite()) {   // il y a de l'argent d'activité : le disponible ne compte que les endroits personnels
@@ -725,13 +755,15 @@ function rendreSituation() {
   wrap.innerHTML = `<section class="vue-bloc vue-dispo"><h3 class="vue-titre">${t("Mon argent disponible", "My available money")}</h3><div class="vue-corps">
     <p class="bud-dispo" style="color:${col};">${money(dispo)}</p>
     <p class="eyebrow" style="margin-top:10px;">${t("Où est mon argent", "Where my money is")}</p>${lignes}
+    ${sansDepart() ? `<div class="plan-bande plan-attention"><p>${t("Tu avais déjà de l'argent avant ce que tu as noté ? Ajoute-le, pour que ton solde soit juste.", "Did you already have money before what you recorded? Add it so your balance is right.")}</p><button type="button" class="btn-primary" data-bud-soldes>${t("J'avais déjà de l'argent", "I already had money")}</button></div>` : ""}
     <p class="settings-hint" style="margin:8px 0 0;">${t("Chaque dépense et chaque entrée met à jour l'endroit que tu choisis dans « + Mouvement » ou la dictée. Rien à retaper.", "Every expense and income updates the place you choose in “+ Movement” or dictation. Nothing to retype.")}</p>
-    <div class="bud-liens" style="margin-top:12px;">${B.comptes.filter((c) => c.type !== "activite").length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button></div></div></section>`;
+    <div class="bud-liens" style="margin-top:12px;">${B.comptes.filter((c) => c.type !== "activite").length > 1 ? `<button class="link-btn" data-bud-virement>${t("Déplacer de l'argent", "Move money")}</button>` : ""}${sansDepart() ? "" : `<button class="link-btn" data-bud-soldes>${t("Corriger mes soldes", "Correct my balances")}</button>`}</div></div></section>`;
   if (sum) sum.textContent = t("Disponible : ", "Available: ") + X.fmtNum(dispo) + " " + cur();
   if (row && val) { row.style.display = ""; val.textContent = money(dispo); val.style.color = dispo < 0 ? "var(--brick)" : ""; }
 }
 const RAISONS = () => ({ perdu: t("J'ai perdu de l'argent", "I lost money"), depenses: t("J'ai oublié d'enregistrer des dépenses", "I forgot to record expenses"), entrees: t("J'ai oublié d'enregistrer des entrées", "I forgot to record income"), virement: t("Un virement non noté", "An unrecorded transfer"), erreur: t("Erreur de saisie", "Entry mistake"), autre: t("Autre", "Other") });
 async function ouvrirSoldes() {
+  if (sansDepart()) return ouvrirDepart();
   await charger(moisDepuisRef());
   const calcules = soldesParCompte();
   // Cette fenêtre ne parle que de l'argent PERSONNEL. Les caisses des activités se gèrent dans « Mon activité » (elles sont conservées telles quelles).
@@ -2348,12 +2380,12 @@ function rendreValeur() {
   const ligne = (lib, val, signe) => `<div class="ledger-row"><span>${lib}</span><span class="num">${signe}${X.fmtNum(val)}</span></div>`;
   wrap.innerHTML = `<section class="vue-bloc vue-valeur"><h3 class="vue-titre">${t("Ma valeur nette", "My net worth")}</h3><div class="vue-corps">
     <p class="plan-total" style="color:${v.net < 0 ? "var(--brick)" : "var(--ink)"};">${money(v.net)}<small>${t("ce que je possède moins ce que je dois", "what I own minus what I owe")}</small></p>
+    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${ligne(t("Mes biens", "My assets"), v.biens, "+ ")}${vivesActs().length ? ligne(t("Mes activités", "My businesses"), Math.abs(v.activite - valeurMateriel([""])), v.activite - valeurMateriel([""]) < 0 ? "− " : "+ ") : ""}${valeurMateriel([""]) ? ligne(t("Matériel gardé", "Equipment kept"), valeurMateriel([""]), "+ ") : ""}${v.duActivite ? ligne(t("Je dois à mon activité", "I owe my business"), v.duActivite, "− ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
+    ${materielsDe([""]).filter(present).map((x) => `<div class="ledger-row"><span>${esc(x.nom)}<small style="display:block;opacity:.7;">${t("Matériel gardé", "Equipment kept")}</small></span><span class="num">${X.fmtNum(x.valeur)} <button class="link-btn" data-mat-garde="${esc(x.id)}">${t("Modifier", "Edit")}</button></span></div>`).join("")}
+    ${htmlBiens()}
     ${bande}
     ${courbeValeur(points)}
     ${hausseBiens ? `<p class="settings-hint">${hausseBiens > 0 ? t("Sur la courbe, la hausse de ", "On the curve, a rise of ") : t("Sur la courbe, la baisse de ", "On the curve, a fall of ")}<b>${money(Math.abs(hausseBiens))}</b>${t(" vient des biens ajoutés, retirés ou réestimés : ce n'est pas de l'argent gagné ou perdu. La phrase au-dessus de la courbe n'en tient pas compte.", " comes from assets added, removed or revalued: it is not money earned or lost. The sentence above the curve leaves it out.")}</p>` : ""}
-    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${v.biens ? ligne(t("Mes biens", "My assets"), v.biens, "+ ") : ""}${vivesActs().length ? ligne(t("Mon activité", "My business"), Math.abs(v.activite - valeurMateriel([""])), v.activite - valeurMateriel([""]) < 0 ? "− " : "+ ") : ""}${valeurMateriel([""]) ? ligne(t("Matériel gardé", "Equipment kept"), valeurMateriel([""]), "+ ") : ""}${v.duActivite ? ligne(t("Je dois à mon activité", "I owe my business"), v.duActivite, "− ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
-    ${materielsDe([""]).filter(present).map((x) => `<div class="ledger-row"><span>${esc(x.nom)}<small style="display:block;opacity:.7;">${t("Matériel gardé", "Equipment kept")}</small></span><span class="num">${X.fmtNum(x.valeur)} <button class="link-btn" data-mat-garde="${esc(x.id)}">${t("Modifier", "Edit")}</button></span></div>`).join("")}
-    ${htmlBiens()}
     </div></section>`;
   wrap.onclick = (e) => {
     const b = e.target.closest("[data-mat-garde]"); if (b) ouvrirMateriel(b.dataset.matGarde);
