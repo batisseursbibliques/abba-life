@@ -23,6 +23,7 @@
    La logique « quand inviter » est partagée avec l'accueil : /abba-batisseur/budget-cible.js
    ============================================================ */
 import * as C from "/abba-batisseur/budget-cible.js";
+import { brancherBiens, htmlBiens, ouvrirBien, totalBiens, ecartBiens } from "./biens.js";
 import { brancherProtection, rendreProtection } from "./protection.js";
 import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin } from "./reperes.js";
 import { analyserActivite } from "./dictee-act.js";
@@ -57,6 +58,7 @@ export function initBudget(ctx) {
   brancherReperes({ C, t, money, esc, ouvrir, fermer, entete, charger, sauver, nomMois, X: () => X, B: () => B, revenusDuMois: revenusRecus,
     rendre: () => X.rerender(), minimumChange: () => { const p = coussinProjet(); if (p) { p.source = ""; p.cibleMois = ""; } },
     dejaRembourse: () => (dettesDues().length ? mensualiteDette() : 0) });
+  brancherBiens({ t, money, esc, ouvrir, fermer, entete, X: () => X, B: () => B, change: () => { prendreInstantane(); sauver(); X.rerender(); } });
   brancherProtection({ t, money, esc, ouvrir, fermer, entete, sauver, X: () => X, B: () => B, rendre: () => X.rerender() });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
@@ -2285,7 +2287,7 @@ export function calculerValeur(dispo, projets, dettes, activite) {
 /* Pure : les n derniers mois (du plus ancien au plus récent) ; net = null si le mois n'a pas d'instantané ; le mois en cours prend la valeur du moment. */
 export function pointsValeur(snap, cleCourante, netVivant, n) {
   const cles = []; for (let k = cleCourante, i = 0; i < (n || 6); i++, k = C.moisPrecedent(k)) cles.unshift(k);
-  return cles.map((k) => ({ cle: k, net: k === cleCourante ? netVivant : (snap && snap[k] && typeof snap[k].net === "number" ? snap[k].net : null) }));
+  return cles.map((k) => ({ cle: k, net: k === cleCourante ? netVivant : (snap && snap[k] && typeof snap[k].net === "number" ? snap[k].net : null), biens: (snap && snap[k] && snap[k].biens) || 0 }));
 }
 /* Pure : évolution moyenne par mois entre le premier et le dernier point connus (null s'il n'y a qu'un mois). */
 export function tendanceValeur(points) {
@@ -2302,7 +2304,8 @@ function valeurActivites() {
 function valeurNette() {
   const d = disponible(); if (d === null) return null;
   const du = duActivites(), v = calculerValeur(d, B.projets, D().dettes, valeurActivites() + du);   // l'activité est créancière…
-  return { ...v, net: v.net - du, duActivite: du };   // … et la personne débitrice
+  const biens = totalBiens(B.biens);
+  return { ...v, net: v.net - du + biens, duActivite: du, biens };   // … et la personne débitrice
 }
 function prendreInstantane() {
   const v = valeurNette(); if (!v) return;
@@ -2327,10 +2330,16 @@ function courbeValeur(points) {
 function rendreValeur() {
   const wrap = document.getElementById("budValeurWrap"); if (!wrap || !X) return;
   const v = valeurNette();
-  if (!v) { wrap.innerHTML = ""; return; }
+  if (!v) {   // soldes pas encore écrits : on peut déjà noter ses biens
+    wrap.innerHTML = `<section class="vue-bloc vue-valeur"><h3 class="vue-titre">${t("Ma valeur nette", "My net worth")}</h3><div class="vue-corps">${htmlBiens()}</div></section>`;
+    wrap.onclick = (e) => { const b = e.target.closest("[data-bien]"); if (b) ouvrirBien(b.dataset.bien); };
+    return;
+  }
   const cleCourante = C.moisDe(X.todayStr());
   if (situationPret && budgetServeur && !(B.situation && B.situation[cleCourante])) { prendreInstantane(); setTimeout(() => sauver(), 0); }
-  const points = pointsValeur(B.situation, cleCourante, v.net, 6), tend = tendanceValeur(points), arr = tend === null ? 0 : arrondi(Math.abs(tend));
+  const points = pointsValeur(B.situation, cleCourante, v.net, 6);
+  if (points.length) points[points.length - 1].biens = v.biens;   // le mois en cours : les biens d'aujourd'hui
+  const hausseBiens = ecartBiens(points), tend = tendanceValeur(points.map((p) => (p.net === null ? p : { ...p, net: p.net - p.biens }))), arr = tend === null ? 0 : arrondi(Math.abs(tend));
   let bande;
   if (tend === null) bande = `<div class="plan-bande plan-attention"><p>${t("Première mesure enregistrée. Reviens le mois prochain : la courbe se dessine avec le temps.", "First measure saved. Come back next month: the curve builds up over time.")}</p></div>`;
   else if (arr === 0) bande = `<div class="plan-bande plan-attention"><p>${t("Ta situation est stable.", "Your situation is stable.")}</p></div>`;
@@ -2341,10 +2350,15 @@ function rendreValeur() {
     <p class="plan-total" style="color:${v.net < 0 ? "var(--brick)" : "var(--ink)"};">${money(v.net)}<small>${t("ce que je possède moins ce que je dois", "what I own minus what I owe")}</small></p>
     ${bande}
     ${courbeValeur(points)}
-    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${vivesActs().length ? ligne(t("Mon activité", "My business"), Math.abs(v.activite - valeurMateriel([""])), v.activite - valeurMateriel([""]) < 0 ? "− " : "+ ") : ""}${valeurMateriel([""]) ? ligne(t("Matériel gardé", "Equipment kept"), valeurMateriel([""]), "+ ") : ""}${v.duActivite ? ligne(t("Je dois à mon activité", "I owe my business"), v.duActivite, "− ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
+    ${hausseBiens ? `<p class="settings-hint">${hausseBiens > 0 ? t("Sur la courbe, la hausse de ", "On the curve, a rise of ") : t("Sur la courbe, la baisse de ", "On the curve, a fall of ")}<b>${money(Math.abs(hausseBiens))}</b>${t(" vient des biens ajoutés, retirés ou réestimés : ce n'est pas de l'argent gagné ou perdu. La phrase au-dessus de la courbe n'en tient pas compte.", " comes from assets added, removed or revalued: it is not money earned or lost. The sentence above the curve leaves it out.")}</p>` : ""}
+    <div class="vn-detail">${ligne(t("Argent disponible", "Available money"), v.dispo, "")}${v.biens ? ligne(t("Mes biens", "My assets"), v.biens, "+ ") : ""}${vivesActs().length ? ligne(t("Mon activité", "My business"), Math.abs(v.activite - valeurMateriel([""])), v.activite - valeurMateriel([""]) < 0 ? "− " : "+ ") : ""}${valeurMateriel([""]) ? ligne(t("Matériel gardé", "Equipment kept"), valeurMateriel([""]), "+ ") : ""}${v.duActivite ? ligne(t("Je dois à mon activité", "I owe my business"), v.duActivite, "− ") : ""}${ligne(t("Mes épargnes", "My savings"), v.epargne, "+ ")}${ligne(t("On me doit", "Owed to me"), v.creances, "+ ")}${ligne(t("Je dois", "I owe"), v.dettes, "− ")}</div>
     ${materielsDe([""]).filter(present).map((x) => `<div class="ledger-row"><span>${esc(x.nom)}<small style="display:block;opacity:.7;">${t("Matériel gardé", "Equipment kept")}</small></span><span class="num">${X.fmtNum(x.valeur)} <button class="link-btn" data-mat-garde="${esc(x.id)}">${t("Modifier", "Edit")}</button></span></div>`).join("")}
+    ${htmlBiens()}
     </div></section>`;
-  wrap.onclick = (e) => { const b = e.target.closest("[data-mat-garde]"); if (b) ouvrirMateriel(b.dataset.matGarde); };
+  wrap.onclick = (e) => {
+    const b = e.target.closest("[data-mat-garde]"); if (b) ouvrirMateriel(b.dataset.matGarde);
+    const bi = e.target.closest("[data-bien]"); if (bi) ouvrirBien(bi.dataset.bien);
+  };
 }
 
 /* ============================================================

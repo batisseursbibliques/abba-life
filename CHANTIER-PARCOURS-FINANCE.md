@@ -19,7 +19,7 @@ Document de suivi et de reprise. Dernière mise à jour : 31 décembre 2026.
 | 3 | Offrandes proposées à chaque revenu ; partage 10 / 5 / 10 / 5 / 70 | Fait (Life v160), testé |
 | 4 | Renvois du M11 vers Life, exemple de Koffi à 11 % | Fait (Parcours v215) |
 | 5 | Assurances et cautions | Fait (Life v161), à tester |
-| 6 | Biens (terrain, moto…) dans la valeur nette | À faire |
+| 6 | Biens (terrain, moto…) dans la valeur nette | Fait (Life v162), à tester |
 | 7 | Prix de revient et seuil de rentabilité | À faire |
 | 8 | Devis et facture | À faire |
 | 9 | Trésorerie prévisionnelle | À faire |
@@ -74,6 +74,7 @@ Les choix ci-dessous sont des **propositions**. L'utilisateur peut les changer. 
 - **31/12/2026** : point 3 publié (v160), validé par l'utilisateur avant construction. Partage : dîme 10, offrandes 5, épargne 10, générosité 5, vie courante 70. Nouveaux comptes seulement ; les anciens gardent leur répartition (`offerings` = 0) et ont le bouton « Adopter le partage du cours » (Réglages). Quand la part offrandes existe, « Offrandes / Missions » ne compte plus dans la générosité. Retour arrière : `git revert` du commit du point 3.
 - **31/12/2026** : point 3 testé par l'utilisateur, OK.
 - **31/12/2026** : point 5 publié (v161). Fichier `protection.js`, données `B.protection`. Bloc « Ma protection » dans « Ma situation » ; bannière 14 jours avant l'échéance (dans l'application, pas de notification du téléphone) ; « charges fixes » proposé seulement pour une prime mensuelle. Retour arrière : `git revert` du commit du point 5. Ensuite : point 6.
+- **31/12/2026** : point 6 publié (v162). Fichier `biens.js`, données `B.biens` (biens personnels seulement). La valeur nette les inclut sur une ligne « Mes biens » ; la tendance (« ta situation s'améliore de… ») les exclut, et une note explique la part de la courbe qui vient des biens. Retour arrière : `git revert` du commit du point 6. Ensuite : point 7.
 
 ## 6. Message pour reprendre depuis un autre compte Claude
 > Je continue le chantier « Parcours → Finances » d'ABBA Life. Voici le jeton GitHub. Clone `abba-life`, lis entièrement `CHANTIER-PARCOURS-FINANCE.md`, reprends au premier point non fait de la section 2, présente-moi ce que tu vas construire, puis publie et mets le document à jour.
