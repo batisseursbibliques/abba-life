@@ -21,7 +21,7 @@ Document de suivi et de reprise. Dernière mise à jour : 31 décembre 2026.
 | 5 | Assurances et cautions | Fait (Life v161), à tester |
 | 6 | Biens (terrain, moto…) dans la valeur nette | Fait (Life v162), à tester |
 | 7 | Prix de revient et seuil de rentabilité | Fait (Life v164), à tester |
-| 8 | Devis et facture | À faire |
+| 8 | Devis et facture | Fait (Life v165), à tester |
 | 9 | Trésorerie prévisionnelle | À faire |
 | 10 | Renvois du M14 vers Life | À faire (en dernier) |
 
@@ -77,6 +77,7 @@ Les choix ci-dessous sont des **propositions**. L'utilisateur peut les changer. 
 - **31/12/2026** : point 6 publié (v162). Fichier `biens.js`, données `B.biens` (biens personnels seulement). La valeur nette les inclut sur une ligne « Mes biens » ; la tendance (« ta situation s'améliore de… ») les exclut, et une note explique la part de la courbe qui vient des biens. Retour arrière : `git revert` du commit du point 6. Ensuite : point 7.
 - **31/12/2026** : correctif v163, demandé après essai sur téléphone, avant le point 7. Le calcul des soldes démarre seul à zéro (`demarrerSoldes`) ; « J'avais déjà de l'argent » ajoute la somme d'avant ; « + Mouvement » demande l'endroit ; valeur nette : total en haut puis détail ; titre « Mes deux chiffres » visible ; hors connexion, `watchBudget` ne prend plus « rien reçu » pour « vide ». Testé en Node/jsdom, à tester sur téléphone. Ensuite : point 7.
 - **31/12/2026** : points 5, 6 et correctif v163 testés par l'utilisateur, OK. Point 7 publié (v164) : fichier `prix.js`, données `B.prix`, accordéon « Mes prix » dans « Mon activité ». Ensuite : point 8.
+- **01/01/2027** : point 8 publié (v165) : fichier `facture.js`, données `B.docs`, `B.vendeurs`, `B.numDocs`, accordéon « Devis et factures ». Limite connue : l'APK Android n'a pas les modules de partage de fichier, il n'envoie que le texte par WhatsApp (image et PDF depuis Chrome). Un nouvel APK lèverait la limite (à décider avec l'utilisateur). Ensuite : point 9.
 
 ## 6. Message pour reprendre depuis un autre compte Claude
 > Je continue le chantier « Parcours → Finances » d'ABBA Life. Voici le jeton GitHub. Clone `abba-life`, lis entièrement `CHANTIER-PARCOURS-FINANCE.md`, reprends au premier point non fait de la section 2, présente-moi ce que tu vas construire, puis publie et mets le document à jour.

@@ -25,6 +25,7 @@
 import * as C from "/abba-batisseur/budget-cible.js";
 import { brancherBiens, htmlBiens, ouvrirBien, totalBiens, ecartBiens } from "./biens.js";
 import { brancherPrix, rendrePrix } from "./prix.js";
+import { brancherFacture, rendreFactures } from "./facture.js";
 import { brancherProtection, rendreProtection } from "./protection.js";
 import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin } from "./reperes.js";
 import { analyserActivite } from "./dictee-act.js";
@@ -60,6 +61,11 @@ export function initBudget(ctx) {
     rendre: () => X.rerender(), minimumChange: () => { const p = coussinProjet(); if (p) { p.source = ""; p.cibleMois = ""; } },
     dejaRembourse: () => (dettesDues().length ? mensualiteDette() : 0) });
   brancherPrix({ t, money, esc, ouvrir, fermer, entete, bandeAct, B: () => B, actes: () => vivesActs(), fixesDe: (a) => (((B.budgetAct || {})[a.id] || {}).charges || []).reduce((s, c) => s + (c.montant || 0), 0), change: () => { sauver(); rendreActivite(); } });
+  brancherFacture({ t, money, esc, ouvrir, fermer, entete, bandeAct, B: () => B, actes: () => vivesActs(), aujourdhui: () => X.todayStr(), caisses: (id) => caissesActivite(id),
+    clientsOuverts: (id) => (B.credits || []).filter((c) => c.activiteId === id && c.sens === "client" && c.montantRestant > 0 && !c.facture),
+    creerCreance: ({ actId, nom, total, reste, echeance, facture }) => { const c = { id: "cr_" + Date.now() + "_" + alea5(), activiteId: actId, sens: "client", nom, montantInitial: total, montantRestant: reste, creeLe: X.todayStr(), facture, ...(echeance ? { echeance } : {}) }; (B.credits = B.credits || []).push(c); return c; },
+    encaisser: ({ actId, montant, caisse, date, note, credit, acompte }) => { const a = vivesActs().find((x) => x.id === actId); return X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + alea5(), type: "revenu", category: acompte ? catAvance(a) : catPaiementClient(a), date, note, amount: montant, compte: caisse, ...(credit ? { credit } : {}) }); },
+    change: () => { sauver(); rendreActivite(); } });
   brancherBiens({ t, money, esc, ouvrir, fermer, entete, X: () => X, B: () => B, change: () => { prendreInstantane(); sauver(); X.rerender(); } });
   brancherProtection({ t, money, esc, ouvrir, fermer, entete, sauver, X: () => X, B: () => B, rendre: () => X.rerender() });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
@@ -923,7 +929,7 @@ const nomsFournisseurs = (actId) => [...new Set((B.credits || []).filter((c) => 
 
 /* Vente à crédit : le stock sort tout de suite, la somme s'inscrit chez le client. Le coût de la marchandise (resteCout) n'est compté dans le
    bénéfice qu'au fur et à mesure que le client paie, avec l'argent reçu : sinon le mois de la vente montrerait une fausse perte. */
-const clientDe = (actId, nom) => { const l = (B.credits || []).filter((c) => c.activiteId === actId && c.sens === "client" && cleNom(c.nom) === cleNom(nom)); return l.find((c) => c.montantRestant > 0) || l[0]; };
+const clientDe = (actId, nom) => { const l = (B.credits || []).filter((c) => c.activiteId === actId && c.sens === "client" && !c.facture && cleNom(c.nom) === cleNom(nom)); return l.find((c) => c.montantRestant > 0) || l[0]; };
 function ajouterCreance(actId, nom, total, ech, cout, ref) {
   if (!Array.isArray(B.credits)) B.credits = [];
   let c = clientDe(actId, nom);
@@ -1962,7 +1968,7 @@ function carteCredit(c, multi) {
   const pct = c.montantInitial > 0 ? Math.min(100, Math.round(((c.montantInitial - c.montantRestant) / c.montantInitial) * 100)) : 100;
   let ech = "";
   if (c.echeance && ouverte) { const retard = c.echeance < X.todayStr(); ech = `<p class="dette-ech ${retard ? "late" : ""}">${retard ? "⚠ " : ""}${t("Échéance : ", "Due: ")}${jourCourt(c.echeance)}</p>`; }
-  return `<div class="dette-track"><div class="dette-track-head"><p class="dette-track-title ${ouverte ? "" : "soldee"}">${esc(c.nom)}${multi && a ? ` · ${esc(a.nom)}` : ""}${ouverte ? "" : t(" — Soldé ✓", " — Settled ✓")}</p>${ouverte ? `<span class="dette-reste">${money(c.montantRestant)}</span>` : ""}</div>
+  return `<div class="dette-track"><div class="dette-track-head"><p class="dette-track-title ${ouverte ? "" : "soldee"}">${esc(c.nom)}${c.facture ? ` · ${esc(c.facture)}` : ""}${multi && a ? ` · ${esc(a.nom)}` : ""}${ouverte ? "" : t(" — Soldé ✓", " — Settled ✓")}</p>${ouverte ? `<span class="dette-reste">${money(c.montantRestant)}</span>` : ""}</div>
     <div class="dette-progress-track"><div class="dette-progress-fill ${client ? "creance" : ""}" style="width:${pct}%;"></div></div>
     <p class="dette-track-nums">${money(c.montantInitial)} ${client ? t("à payer au départ", "to pay at the start") : t("dus au départ", "owed at the start")} · ${pct} % ${client ? t("encaissé", "received") : t("payé", "paid")}</p>${ech}
     <div class="dette-actions">${ouverte ? `<button type="button" class="btn-secondary" data-cr-pay="${esc(c.id)}">${client ? t("J'ai encaissé", "I was paid") : t("J'ai payé", "I paid")}</button>` : ""}<button type="button" class="poste-del" data-cr-del="${esc(c.id)}" title="${t("Supprimer", "Delete")}" aria-label="${t("Supprimer", "Delete")}">🗑</button></div></div>`;
@@ -2122,6 +2128,7 @@ function rendreBudgetAct(cle, txs) {
   const sel = activiteSel(), acts = sel ? [sel] : vivesActs();
   w.innerHTML = acts.map((a) => blocBudgetAct(a, cle, txs, !sel && acts.length > 1)).join("");
   rendrePrix(acts, !sel && acts.length > 1);
+  rendreFactures(acts, !sel && acts.length > 1);
   const reste = acts.reduce((s, a) => s + suiviCharges(a, cle, txs).reste, 0), objs = acts.filter((a) => suiviCharges(a, cle, txs).objectif);
   if (sm) sm.textContent = reste > 0 ? t("Charges à payer : ", "Costs to pay: ") + X.fmtNum(reste) : objs.length ? t("Objectif : ", "Goal: ") + X.fmtNum(objs.reduce((s, a) => s + suiviCharges(a, cle, txs).objectif, 0)) : t("À régler", "To set up");
 }
@@ -2219,6 +2226,7 @@ export async function retirerActivite(o) {
     B.credits = (B.credits || []).filter((c) => c.activiteId !== act.id);
     if (B.budgetAct) delete B.budgetAct[act.id];
     B.prix = (B.prix || []).filter((p) => p.actId !== act.id);
+    B.docs = (B.docs || []).filter((d) => d.actId !== act.id);
     if (!B.comptes.some((c) => c.type === "activite") && B.situationRef) {   // plus aucune activité : le disponible reprend l'ancienne formule, sur les endroits personnels seulement
       B.situationRef.total = B.comptes.reduce((a, c) => a + (c.solde || 0), 0);
     }
