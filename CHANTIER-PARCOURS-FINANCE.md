@@ -1,0 +1,76 @@
+# CHANTIER « PARCOURS → FINANCES » : mettre le cours en pratique dans ABBA Life
+
+Document de suivi et de reprise. Dernière mise à jour : 31 décembre 2026.
+
+## 1. À lire en premier (tout Claude qui reprend)
+
+- **But** : une personne en formation doit pouvoir appliquer dans l'onglet Finances d'ABBA Life ce que le Parcours enseigne sur l'argent (modules 11, 14.1 et 14.2). Le chantier doit être terminé vite : pas d'ajout hors de cette liste sans l'accord de l'utilisateur.
+- **Règles de travail** : lire `CHANTIER-FINANCE.md`, sections 2 (organisation de l'onglet), 3 (cycle et jeton), 8 (vérifications) et 10 (pièges).
+- **Dépôts** (organisation `batisseursbibliques`) : `abba-life` (application), `ABBA-Parcours` (cours : `content/` et `content/en/`, cache dans `sw.js`), `abba-gestion` (copie automatique, ne pas la modifier à la main).
+- **Langues** : français et anglais, toujours les deux.
+- Après chaque point : cocher la section 2, écrire dans la section 5, puis publier.
+
+## 2. État des points
+
+| N° | Point | État |
+|----|-------|------|
+| 1 | Minimum pour vivre, moyenne sur 6 mois, coussin d'une semaine | Fait (Life v159) |
+| 2 | « Avant d'emprunter » : coût du prêt, comparaison, règle du tiers | Fait (Life v159) |
+| 3 | Offrandes proposées à chaque revenu ; partage 10 / 5 / 10 / 5 / 70 | En cours |
+| 4 | Renvois du M11 vers Life, exemple de Koffi à 11 % | Fait (Parcours v215) |
+| 5 | Assurances et cautions | À faire |
+| 6 | Biens (terrain, moto…) dans la valeur nette | À faire |
+| 7 | Prix de revient et seuil de rentabilité | À faire |
+| 8 | Devis et facture | À faire |
+| 9 | Trésorerie prévisionnelle | À faire |
+| 10 | Renvois du M14 vers Life | À faire (en dernier) |
+
+Ordre conseillé : 5, 6, 7, 8, 9, 10.
+
+## 3. Ce que chaque point doit faire
+
+Les choix ci-dessous sont des **propositions**. L'utilisateur peut les changer. Présenter le point en quelques lignes avant de le construire.
+
+### Point 5. Assurances et cautions (M11, leçons « Le crédit » et « L'épargne et la protection »)
+- Où : « Ma situation », bloc « Ma protection ».
+- Assurances : nom, ce qu'elle protège, prime, fréquence, échéance, délai d'attente. Rappel avant l'échéance. La prime peut devenir une charge fixe du budget.
+- Cautions (« je me suis porté garant ») : pour qui, montant, jusqu'à quand. Montrées comme un **risque**, pas comme une dette, sans les retirer de la valeur nette.
+- Réussi si : on voit d'un coup d'œil ce qui est protégé et ce qu'on risque de payer pour quelqu'un.
+
+### Point 6. Mes biens (M14.2, exercice « Mon inventaire »)
+- Où : « Ma situation », avec la valeur nette.
+- Liste : nom, type (terrain, maison, véhicule, matériel personnel, autre), valeur de revente prudente, date de l'estimation.
+- Valeur nette : ligne séparée « Mes biens ». Le matériel d'une activité, déjà compté dans le stock, ne doit pas l'être deux fois.
+- Réussi si : la valeur nette montre séparément l'argent disponible et les biens.
+
+### Point 7. Prix de revient et seuil de rentabilité (M14.2, leçon 6, exercice « Le prix et le seuil de rentabilité »)
+- Où : « Mon activité », par activité.
+- Coûts variables par unité, coûts fixes du mois, prix de vente ; résultat : marge par unité et nombre à vendre pour ne rien perdre.
+- Reprendre la même formule que le calculateur du Parcours (`prixCalc` dans `ABBA-Parcours/formation.js`).
+- Test du cours : 60 000 ÷ 350 donne environ 172 unités.
+
+### Point 8. Devis et facture (M14.2, leçon « Facturer »)
+- Où : « Mon activité », lié à « Clients et fournisseurs ».
+- Devis et facture avec numéro qui suit sans trou, date, vendeur, client, lignes, total, acompte, reste. Partage en image ou PDF.
+- Une facture non payée apparaît chez le client, sans compter deux fois la vente.
+- **Écrire clairement que ce n'est pas la facture normalisée** de l'administration. Vérifier les mentions obligatoires avec la leçon.
+
+### Point 9. Trésorerie prévisionnelle (M14.2, leçon 6)
+- Où : « Mon activité », par activité.
+- Trois mois devant : caisse de départ, entrées attendues (avec les clients qui doivent), sorties prévues (charges, fournisseurs), solde de fin de mois. Alerte si le solde passe sous zéro.
+- Différent du bénéfice : ne compter que l'argent qui bouge vraiment.
+
+### Point 10. Renvois du M14 vers Life
+- Encadré « Mets-le en pratique dans ABBA Life » à la fin des leçons concernées de `m14.json` et `m14b.json` (fr et en), comme dans `m11.json`.
+
+## 4. Vérifications
+- Syntaxe et banc d'essai (CHANTIER-FINANCE.md, section 8).
+- Numéro de cache de `sw.js` augmenté ; tout nouveau fichier JS ajouté à la liste du `sw.js`.
+- « Supprimer mes données Finance » (`effacer.js`) efface aussi les nouvelles données.
+- Publication vérifiée (workflows en succès), puis test sur le téléphone par l'utilisateur.
+
+## 5. Journal
+- **31/12/2026** : points 1, 2 et 4 faits. Fichier `reperes.js`. Test sur téléphone à faire.
+
+## 6. Message pour reprendre depuis un autre compte Claude
+> Je continue le chantier « Parcours → Finances » d'ABBA Life. Voici le jeton GitHub. Clone `abba-life`, lis entièrement `CHANTIER-PARCOURS-FINANCE.md`, reprends au premier point non fait de la section 2, présente-moi ce que tu vas construire, puis publie et mets le document à jour.
