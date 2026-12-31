@@ -1263,6 +1263,7 @@ html[data-theme="dark"] .vue-mois{background:rgba(201,162,39,.08);}
 /* Dettes et prêts : trois blocs nets (plan surélevé, je dois, on me doit) */
 .vue-plan{border-color:var(--sage);box-shadow:0 8px 20px rgba(76,122,94,.30);}
 .vue-plan .vue-titre{background:var(--sage);}
+.vue-protection .vue-titre{background:var(--navy);}
 .vue-dois .vue-titre{background:var(--brick);}
 .vue-du .vue-titre{background:var(--navy);}
 .vue-dois,.vue-du{margin-top:20px;}

@@ -9,6 +9,7 @@ import { reprogrammer, tester as testerRappel, autoriserAlarmes } from "./rappel
 import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
+import { echeancesProtection } from "./protection.js";
 import { annulerPaiements, fermerAccordeons, initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, budgetPret, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, peutDetailler, ouvrirVente, ouvrirDicteeActivite } from "./budget.js";
 import { effacer, initEffacer } from "./effacer.js";
 import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock, oublierTx } from "./stock.js";
@@ -417,6 +418,12 @@ document.addEventListener("DOMContentLoaded", () => {
     fmtNum, todayStr, monthNames: MONTHS_FR, expenseCats: EXPENSE_CATEGORIES, livingExclude: LIVING_EXCLUDE, nonRevenu: NON_REVENU, get generosityCats() { return categoriesGenerosite(); },
     ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab, rembourserDette: (d, m, compte, date) => mouvementDette(d, m, compte, date), supprimerMouvement: (id) => deleteTx(id), effacerMouvements: (ids) => effacerMouvements(ids), ouvrirMouvement: () => openTxModal(),
     rerender: () => { renderFinancePanel(); renderDashboard(); },
+    chargeFixe: (id, c) => {   // prime d'assurance mensuelle : créée, mise à jour ou retirée des charges fixes
+      const postes = DATA.settings.postes || [], ancien = postes.find((p) => p.id === id), d = new Date();
+      DATA.settings.postes = postes.filter((p) => p.id !== id);
+      if (c) DATA.settings.postes.push({ paiement: "mois", categorie: "Impôts, frais et cotisations", debut: moisKey(d.getFullYear(), d.getMonth()), ...ancien, id, type: "fixe", nom: c.nom, valeur: c.valeur, ...(c.jour ? { jour: c.jour } : {}) });
+      saveSettingsData(); renderPostesSettingsList();
+    },
     viewKey: () => `${financeViewYear}-${String(financeViewMonth + 1).padStart(2, "0")}`,
     detteOuverte, sensDe, pret: () => SETTINGS_RECUES, ouvrirRetrait: (id) => ouvrirRetraitEpargne(id), ouvrirAjout: (id) => ouvrirAjoutEpargne(id),
   });
@@ -1202,6 +1209,11 @@ function renderReminderBanner() {
     wrap.innerHTML += EN_
       ? `<div class="reminder-banner">💸 ${ech.length} payment${ech.length > 1 ? "s" : ""} ${retard ? "overdue or due soon" : "due soon"} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">see finance →</button></div>`
       : `<div class="reminder-banner">💸 ${ech.length} échéance${ech.length > 1 ? "s" : ""} ${retard ? "dépassée" + (ech.length > 1 ? "s" : "") + " ou proche" + (ech.length > 1 ? "s" : "") : "proche" + (ech.length > 1 ? "s" : "")} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">voir la finance →</button></div>`;
+  }
+  const ass = echeancesProtection(budgetActuel().protection, today);
+  if (ass.length > 0) {
+    const noms = ass.slice(0, 2).map((a) => escapeAttr(a.nom)).join(", ") + (ass.length > 2 ? "…" : "");
+    wrap.innerHTML += `<div class="reminder-banner">🛡️ ${EN_ ? "Insurance to pay" : "Assurance à payer"} (${noms}) — <button class="link-btn" data-goto="finance" style="color:inherit;">${EN_ ? "see finance" : "voir les finances"} →</button></div>`;
   }
   wrap.innerHTML += banniere();
   wrap.querySelectorAll("[data-goto]").forEach(btn => btn.addEventListener("click", () => goToTab(btn.dataset.goto)));
