@@ -297,7 +297,7 @@
   "Ces pourcentages s'inspirent de principes bibliques. Ce sont des repères, pas des obligations : tu peux les changer, et l'application calcule tout avec tes chiffres.": "These percentages are inspired by biblical principles. They are guidelines, not obligations: you can change them, and the app calculates everything with your figures.",
   "En savoir plus": "Learn more",
   "D'où viennent ces chiffres ?": "Where do these figures come from?",
-  "La Bible invite à honorer Dieu en premier avec ses revenus (Proverbes 3:9 ; Malachie 3:10), à mettre de côté pour l'avenir (Proverbes 21:20), à donner avec joie aux autres (2 Corinthiens 9:7 ; Proverbes 19:17) et à prendre soin de sa famille (1 Timothée 5:8). D'où les quatre parts : Dîme 10 %, Épargne 20 %, Générosité 5 %, Vie courante 65 %.": "The Bible invites us to honor God first with our income (Proverbs 3:9; Malachi 3:10), to set aside for the future (Proverbs 21:20), to give joyfully to others (2 Corinthians 9:7; Proverbs 19:17) and to take care of our family (1 Timothy 5:8). Hence the four shares: Tithe 10%, Savings 20%, Generosity 5%, Daily living 65%.",
+  "La Bible invite à honorer Dieu en premier avec ses revenus (Proverbes 3:9 ; Malachie 3:10), à mettre de côté pour l'avenir (Proverbes 21:20), à donner avec joie aux autres (2 Corinthiens 9:7 ; Proverbes 19:17) et à prendre soin de sa famille (1 Timothée 5:8). Le partage du cours : Dîme 10 %, Offrandes 5 %, Épargne 10 %, Générosité 5 %, Vie courante 70 %.": "The Bible invites us to honor God first with our income (Proverbs 3:9; Malachi 3:10), to set aside for the future (Proverbs 21:20), to give joyfully to others (2 Corinthians 9:7; Proverbs 19:17) and to take care of our family (1 Timothy 5:8). The course split: Tithe 10%, Offerings 5%, Savings 10%, Generosity 5%, Daily living 70%.",
   "Tu peux les modifier.": "You can change them.",
   "Change les pourcentages comme tu veux, puis touche « Enregistrer ». La somme doit faire 100 %.": "Change the percentages as you wish, then tap “Save”. The total must be 100%.",
   "Ce que ça change dans l'application.": "What this changes in the app.",
@@ -442,5 +442,10 @@
   "Budget et charges": "Budget and costs",
   "Stock et matériel": "Stock and equipment",
   "Achat de matériel": "Equipment purchase",
-  "Vente de matériel": "Equipment sale"
+  "Vente de matériel": "Equipment sale",
+  "Offrandes": "Offerings",
+  "Offrandes ({0}%)": "Offerings ({0}%)",
+  "Offrandes ({0} %)": "Offerings ({0}%)",
+  "Adopter le partage du cours": "Use the course split",
+  "Adopter le partage du cours : dîme 10 %, offrandes 5 %, épargne 10 %, générosité 5 %, vie courante 70 % ?": "Use the course split: tithe 10%, offerings 5%, savings 10%, generosity 5%, daily living 70%?"
 }

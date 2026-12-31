@@ -251,6 +251,19 @@ const INCOME_CATEGORIES_DICTEE = [...INCOME_CATEGORIES, "Retrait d'épargne"];  
 
 const GENEROSITY_CATS = ["Offrandes / Missions", "Aide aux pauvres / Générosité"];
 const LIVING_EXCLUDE = ["Dîme", "Épargne", ...GENEROSITY_CATS, "Prêt accordé", "Apport à mon activité", "Marchandise pour la maison"];
+const CAT_OFFRANDES = "Offrandes / Missions";
+// Quand les offrandes ont leur propre part, elles ne comptent plus dans la générosité (pas de double compte)
+const categoriesGenerosite = () => (DATA.settings.offerings > 0 ? GENEROSITY_CATS.filter((c) => c !== CAT_OFFRANDES) : GENEROSITY_CATS);
+// Partage du cours (module 11) : proposé d'office aux nouveaux comptes ; les anciens gardent le leur
+const PARTAGE_COURS = { tithe: 10, offerings: 5, savings: 10, generosity: 5, living: 70 };
+const DATE_PARTAGE_COURS = Date.parse("2026-12-31T13:00:00Z");
+function completerReglages(enregistres, creationCompte) {
+  const base = defaultData().settings;
+  // des réglages déjà enregistrés sans part « offrandes » : on ne change rien à leur répartition
+  if (enregistres && enregistres.tithe !== undefined) return { ...base, ...enregistres, offerings: enregistres.offerings || 0 };
+  const ancien = Date.parse(creationCompte || "") < DATE_PARTAGE_COURS;
+  return { ...base, ...(ancien ? { offerings: 0, savings: 20, living: 65 } : {}), ...(enregistres || {}) };
+}
 
 const EN_ = !!(window.I18N && window.I18N.lang === "en");
 const MONTHS_FR = EN_ ? ["January","February","March","April","May","June","July","August","September","October","November","December"] : ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
@@ -259,7 +272,7 @@ const DAYS_FR = EN_ ? ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"] : ["dim","lun"
 /* ---------- Données ---------- */
 function defaultData() {
   return {
-    settings: { currency: "FCFA", tithe: 10, savings: 20, generosity: 5, living: 65, postes: [] },
+    settings: { currency: "FCFA", tithe: 10, offerings: 5, savings: 10, generosity: 5, living: 70, postes: [] },
     spiritual: {},
     transactions: [],
     agenda: [],
@@ -401,7 +414,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initEffacer({ en: EN_, budget: budgetActuel, appliquer: appliquerEffacement, copie: window.Capacitor?.isNativePlatform?.() ? null : () => exportData({ target: document.getElementById("exportData") }) });
   initBudget({
     en: EN_, data: () => DATA, uid: () => (CURRENT_USER ? CURRENT_USER.uid : null),
-    fmtNum, todayStr, monthNames: MONTHS_FR, expenseCats: EXPENSE_CATEGORIES, livingExclude: LIVING_EXCLUDE, nonRevenu: NON_REVENU, generosityCats: GENEROSITY_CATS,
+    fmtNum, todayStr, monthNames: MONTHS_FR, expenseCats: EXPENSE_CATEGORIES, livingExclude: LIVING_EXCLUDE, nonRevenu: NON_REVENU, get generosityCats() { return categoriesGenerosite(); },
     ensureMonthsLoaded: (keys) => ensureMonthsLoaded(keys), ajouterMouvement, goToTab, rembourserDette: (d, m, compte, date) => mouvementDette(d, m, compte, date), supprimerMouvement: (id) => deleteTx(id), effacerMouvements: (ids) => effacerMouvements(ids), ouvrirMouvement: () => openTxModal(),
     rerender: () => { renderFinancePanel(); renderDashboard(); },
     viewKey: () => `${financeViewYear}-${String(financeViewMonth + 1).padStart(2, "0")}`,
@@ -614,7 +627,7 @@ async function onAuthChanged(user) {
 
   // Réglages (petit document, toujours en direct)
   unsubSettings = window.AbbaSync.watchSettings(user.uid, (settings) => {
-    DATA.settings = { ...defaultData().settings, ...(settings || {}) };
+    DATA.settings = completerReglages(settings, user.metadata && user.metadata.creationTime);
     SETTINGS_RECUES = true;
     saveLocalCache();
     renderDashboard();
@@ -1245,6 +1258,7 @@ function renderBarreAccueil(m) {
   const s = DATA.settings;
   const bs = [
     { label: "Dîme", pct: s.tithe, paid: m.tithePaid, color: "var(--gold)" },
+    ...(s.offerings > 0 ? [{ label: "Offrandes", pct: s.offerings, paid: m.offeringsPaid, color: "color-mix(in srgb, var(--gold) 55%, white)" }] : []),
     { label: "Épargne", pct: s.savings, paid: m.savingsPaid, color: "var(--navy)" },
     { label: "Générosité", pct: s.generosity, paid: m.generosityPaid, color: "var(--sage)" },
     { label: "Vie courante", pct: s.living, paid: m.livingPaid, color: "var(--ink-soft)" },
@@ -1272,10 +1286,11 @@ function monthTotals(year, month) {
   const depenses = argent.filter(t => t.type === "depense").reduce((s, t) => s + t.amount, 0);
   const tithePaid = pTxs.filter(t => t.type === "depense" && t.category === "Dîme").reduce((s, t) => s + t.amount, 0);
   const savingsPaid = pTxs.filter(t => t.type === "depense" && t.category === "Épargne").reduce((s, t) => s + t.amount, 0);
-  const generosityPaid = pTxs.filter(t => t.type === "depense" && GENEROSITY_CATS.includes(t.category)).reduce((s, t) => s + t.amount, 0);
+  const offeringsPaid = pTxs.filter(t => t.type === "depense" && t.category === CAT_OFFRANDES).reduce((s, t) => s + t.amount, 0);
+  const generosityPaid = pTxs.filter(t => t.type === "depense" && categoriesGenerosite().includes(t.category)).reduce((s, t) => s + t.amount, 0);
   const livingPaid = pTxs.filter(t => t.type === "depense" && !LIVING_EXCLUDE.includes(t.category)).reduce((s, t) => s + t.amount, 0);
   const dimeBase = dimeBaseDuMois(txs);   // = revenus, sauf si la dîme se calcule sur le bénéfice d'une activité (réglage)
-  return { txs, revenus, dimeBase, entrees, depenses, tithePaid, savingsPaid, generosityPaid, livingPaid };
+  return { txs, revenus, dimeBase, entrees, depenses, tithePaid, offeringsPaid, savingsPaid, generosityPaid, livingPaid };
 }
 
 // Une erreur dans un bloc d'affichage ne doit jamais vider les autres cartes : on la note et on continue
@@ -1308,10 +1323,11 @@ function renderFinancePanel() {
 }
 
 function renderBudgetBars(year, month) {
-  const { revenus, dimeBase, tithePaid, savingsPaid, generosityPaid, livingPaid } = monthTotals(year, month);
+  const { revenus, dimeBase, tithePaid, offeringsPaid, savingsPaid, generosityPaid, livingPaid } = monthTotals(year, month);
   const s = DATA.settings;
   const buckets = [
     { label: "Dîme", pct: s.tithe, paid: tithePaid, color: "var(--gold)" },
+    ...(s.offerings > 0 ? [{ label: "Offrandes", pct: s.offerings, paid: offeringsPaid, color: "color-mix(in srgb, var(--gold) 55%, white)" }] : []),
     { label: "Épargne", pct: s.savings, paid: savingsPaid, color: "var(--navy)" },
     { label: "Générosité", pct: s.generosity, paid: generosityPaid, color: "var(--sage)" },
     { label: "Vie courante", pct: s.living, paid: livingPaid, color: "var(--ink-soft)" },
@@ -1800,7 +1816,7 @@ function renderDettesTracking() {
 function renderAccResumes() {
   const s = DATA.settings, t = totauxDettes(), cur = s.currency;
   const set = (id, txt) => { const e = document.getElementById(id); if (e) e.textContent = txt; };
-  set("accBudgetSum", `${cur} · ${s.tithe}/${s.savings}/${s.generosity}/${s.living}`);
+  set("accBudgetSum", `${cur} · ${s.tithe}/${s.offerings > 0 ? s.offerings + "/" : ""}${s.savings}/${s.generosity}/${s.living}`);
   const np = (s.postes || []).length;
   set("accPostesSum", np ? (EN_ ? `${np} item${np > 1 ? "s" : ""}` : `${np} poste${np > 1 ? "s" : ""}`) : (EN_ ? "None" : "Aucun"));
   set("accDettesSum", (t.dois || t.du) ? (EN_ ? `I owe ${fmtNum(t.dois)} · Owed to me ${fmtNum(t.du)}` : `Je dois ${fmtNum(t.dois)} · On me doit ${fmtNum(t.du)}`) : (EN_ ? "None" : "Aucune"));
@@ -2247,7 +2263,7 @@ function dicteeResume() {
   const st = DATA.settings, cur = st.currency;
   const vie = rev * (st.living / 100), depVie = ok.filter((l) => l.type === "depense" && !LIVING_EXCLUDE.includes(l.categorie)).reduce((s, l) => s + l.montant, 0);
   let h = `<div class="dictee-resume"><div class="dictee-ligne"><span>Revenus</span><strong>${fmtNum(rev)} ${cur}</strong></div>${entrees > rev ? `<div class="dictee-ligne"><span>Emprunts et remboursements reçus</span><strong>${fmtNum(entrees - rev)} ${cur}</strong></div>` : ""}<div class="dictee-ligne"><span>Dépenses</span><strong>${fmtNum(dep)} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Solde de cette dictée</span><strong>${fmtNum(entrees - dep)} ${cur}</strong></div>`;
-  if (rev > 0) h += `<p class="eyebrow">Sur ces revenus, à mettre de côté</p><div class="dictee-ligne"><span>Dîme (${st.tithe} %)</span><strong>${fmtNum(Math.round(rev * st.tithe / 100))} ${cur}</strong></div><div class="dictee-ligne"><span>Épargne (${st.savings} %)</span><strong>${fmtNum(Math.round(rev * st.savings / 100))} ${cur}</strong></div><div class="dictee-ligne"><span>Générosité (${st.generosity} %)</span><strong>${fmtNum(Math.round(rev * st.generosity / 100))} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Utilisable pour la vie courante (${st.living} %)</span><strong>${fmtNum(Math.round(vie))} ${cur}</strong></div><div class="dictee-ligne"><span>Dépensé en vie courante</span><strong>${fmtNum(depVie)} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Reste utilisable</span><strong>${fmtNum(Math.round(vie - depVie))} ${cur}</strong></div>`;
+  if (rev > 0) h += `<p class="eyebrow">Sur ces revenus, à mettre de côté</p><div class="dictee-ligne"><span>Dîme (${st.tithe} %)</span><strong>${fmtNum(Math.round(rev * st.tithe / 100))} ${cur}</strong></div>${st.offerings > 0 ? `<div class="dictee-ligne"><span>Offrandes (${st.offerings} %)</span><strong>${fmtNum(Math.round(rev * st.offerings / 100))} ${cur}</strong></div>` : ""}<div class="dictee-ligne"><span>Épargne (${st.savings} %)</span><strong>${fmtNum(Math.round(rev * st.savings / 100))} ${cur}</strong></div><div class="dictee-ligne"><span>Générosité (${st.generosity} %)</span><strong>${fmtNum(Math.round(rev * st.generosity / 100))} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Utilisable pour la vie courante (${st.living} %)</span><strong>${fmtNum(Math.round(vie))} ${cur}</strong></div><div class="dictee-ligne"><span>Dépensé en vie courante</span><strong>${fmtNum(depVie)} ${cur}</strong></div><div class="dictee-ligne dictee-solde"><span>Reste utilisable</span><strong>${fmtNum(Math.round(vie - depVie))} ${cur}</strong></div>`;
   return h + "</div>";
 }
 function dicteeRendre() {
@@ -2563,13 +2579,14 @@ function renderHistorique() {
    RÉGLAGES
    ============================================================ */
 function setupSettings() {
-  ["settingTithe","settingSavings","settingGenerosity","settingLiving"].forEach(id => {
+  ["settingTithe","settingOfferings","settingSavings","settingGenerosity","settingLiving"].forEach(id => {
     document.getElementById(id).addEventListener("input", updateSettingsSum);
   });
 
   document.getElementById("saveSettings").addEventListener("click", () => {
     DATA.settings.currency = document.getElementById("settingCurrency").value.trim() || "FCFA";
     DATA.settings.tithe = Number(document.getElementById("settingTithe").value) || 0;
+    DATA.settings.offerings = Number(document.getElementById("settingOfferings").value) || 0;
     DATA.settings.savings = Number(document.getElementById("settingSavings").value) || 0;
     DATA.settings.generosity = Number(document.getElementById("settingGenerosity").value) || 0;
     DATA.settings.living = Number(document.getElementById("settingLiving").value) || 0;
@@ -2579,6 +2596,13 @@ function setupSettings() {
     const original = btn.textContent;
     btn.textContent = "Enregistré ✓";
     setTimeout(() => btn.textContent = original, 1400);
+  });
+
+  document.getElementById("partageCours").addEventListener("click", () => {
+    if (!confirm("Adopter le partage du cours : dîme 10 %, offrandes 5 %, épargne 10 %, générosité 5 %, vie courante 70 % ?")) return;
+    Object.assign(DATA.settings, PARTAGE_COURS);
+    saveSettingsData();
+    setupSettingsValues(); renderDashboard(); renderFinancePanel();
   });
 
   document.getElementById("exportData").addEventListener("click", exportData);
@@ -2628,14 +2652,16 @@ function setupSettingsValues() {
   const s = DATA.settings;
   document.getElementById("settingCurrency").value = s.currency;
   document.getElementById("settingTithe").value = s.tithe;
+  document.getElementById("settingOfferings").value = s.offerings || 0;
   document.getElementById("settingSavings").value = s.savings;
+  document.getElementById("partageCours").hidden = Object.entries(PARTAGE_COURS).every(([k, v]) => s[k] === v);
   document.getElementById("settingGenerosity").value = s.generosity;
   document.getElementById("settingLiving").value = s.living;
   updateSettingsSum();
   renderPostesSettingsList();
 }
 function updateSettingsSum() {
-  const total = ["settingTithe","settingSavings","settingGenerosity","settingLiving"]
+  const total = ["settingTithe","settingOfferings","settingSavings","settingGenerosity","settingLiving"]
     .reduce((s, id) => s + (Number(document.getElementById(id).value) || 0), 0);
   const el = document.getElementById("settingsSum");
   el.textContent = `Total actuel : ${total}%`;
@@ -2682,7 +2708,7 @@ async function importData(e) {
       const parsed = JSON.parse(reader.result);
       if (!parsed || typeof parsed !== "object") throw new Error("format invalide");
 
-      DATA.settings = { ...defaultData().settings, ...(parsed.settings || {}) };
+      DATA.settings = parsed.settings ? completerReglages(parsed.settings) : DATA.settings;
       DATA.agenda = parsed.agenda || [];
       DATA.dettes = parsed.dettes || [];
       saveSettingsData();

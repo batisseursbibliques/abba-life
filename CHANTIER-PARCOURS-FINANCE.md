@@ -16,7 +16,7 @@ Document de suivi et de reprise. Dernière mise à jour : 31 décembre 2026.
 |----|-------|------|
 | 1 | Minimum pour vivre, moyenne sur 6 mois, coussin d'une semaine | Fait (Life v159) |
 | 2 | « Avant d'emprunter » : coût du prêt, comparaison, règle du tiers | Fait (Life v159) |
-| 3 | Offrandes proposées à chaque revenu ; partage 10 / 5 / 10 / 5 / 70 | En cours |
+| 3 | Offrandes proposées à chaque revenu ; partage 10 / 5 / 10 / 5 / 70 | Fait (Life v160), à tester |
 | 4 | Renvois du M11 vers Life, exemple de Koffi à 11 % | Fait (Parcours v215) |
 | 5 | Assurances et cautions | À faire |
 | 6 | Biens (terrain, moto…) dans la valeur nette | À faire |
@@ -71,6 +71,7 @@ Les choix ci-dessous sont des **propositions**. L'utilisateur peut les changer. 
 
 ## 5. Journal
 - **31/12/2026** : points 1, 2 et 4 faits. Fichier `reperes.js`. Test sur téléphone à faire.
+- **31/12/2026** : point 3 publié (v160), validé par l'utilisateur avant construction. Partage : dîme 10, offrandes 5, épargne 10, générosité 5, vie courante 70. Nouveaux comptes seulement ; les anciens gardent leur répartition (`offerings` = 0) et ont le bouton « Adopter le partage du cours » (Réglages). Quand la part offrandes existe, « Offrandes / Missions » ne compte plus dans la générosité. Retour arrière : `git revert` du commit du point 3.
 
 ## 6. Message pour reprendre depuis un autre compte Claude
 > Je continue le chantier « Parcours → Finances » d'ABBA Life. Voici le jeton GitHub. Clone `abba-life`, lis entièrement `CHANTIER-PARCOURS-FINANCE.md`, reprends au premier point non fait de la section 2, présente-moi ce que tu vas construire, puis publie et mets le document à jour.

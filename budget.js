@@ -522,7 +522,7 @@ function etapePlan(cle, per) {
   const rev = m.querySelector("#budRev"), champs = [...m.querySelectorAll("[data-ligne]")];
   const maj = () => {
     const r = num(rev.value), p = (v) => Math.round(r * v / 100);
-    m.querySelector("#budEnvel").innerHTML = r ? `<div class="bud-env"><span>${t("Dîme", "Tithe")} ${s.tithe} %</span><b>${money(p(s.tithe))}</b></div><div class="bud-env"><span>${t("Épargne", "Savings")} ${s.savings} %</span><b>${money(p(s.savings))}</b></div><div class="bud-env"><span>${t("Générosité", "Generosity")} ${s.generosity} %</span><b>${money(p(s.generosity))}</b></div><div class="bud-env"><span>${t("Vie courante", "Living costs")} ${s.living} %</span><b>${money(p(s.living))}</b></div>` : "";
+    m.querySelector("#budEnvel").innerHTML = r ? `<div class="bud-env"><span>${t("Dîme", "Tithe")} ${s.tithe} %</span><b>${money(p(s.tithe))}</b></div>${s.offerings > 0 ? `<div class="bud-env"><span>${t("Offrandes", "Offerings")} ${s.offerings} %</span><b>${money(p(s.offerings))}</b></div>` : ""}<div class="bud-env"><span>${t("Épargne", "Savings")} ${s.savings} %</span><b>${money(p(s.savings))}</b></div><div class="bud-env"><span>${t("Générosité", "Generosity")} ${s.generosity} %</span><b>${money(p(s.generosity))}</b></div><div class="bud-env"><span>${t("Vie courante", "Living costs")} ${s.living} %</span><b>${money(p(s.living))}</b></div>` : "";
     const somme = champs.reduce((a, c) => a + num(c.value), 0), vie = p(s.living), ecart = vie - somme, el = m.querySelector("#budReste");
     if (!r) el.textContent = "";
     else if (ecart >= 0) { el.style.color = "var(--sage)"; el.textContent = t("Il te reste à répartir : ", "Left to allocate: ") + money(ecart); }
@@ -2722,7 +2722,7 @@ function carteMois() {
     return `<div class="budget-bar-row"><span class="budget-bar-label">${esc(catNom(c))}</span><span class="budget-bar-track"><span class="budget-bar-fill" style="width:${Math.min(ratio * 100, 100)}%;background:${col};"></span></span><span class="budget-bar-val">${X.fmtNum(reel)} / ${X.fmtNum(prevu)}</span></div>`;
   }).join("");
   const totPrevu = totalLignes(plan);
-  const env = [["Dîme", "Tithe", s.tithe, totalCat(cle, "Dîme")], ["Épargne", "Savings", s.savings, totalCat(cle, "Épargne")], ["Générosité", "Generosity", s.generosity, totalCat(cle, X.generosityCats)]]
+  const env = [["Dîme", "Tithe", s.tithe, totalCat(cle, "Dîme")], ...(s.offerings > 0 ? [["Offrandes", "Offerings", s.offerings, totalCat(cle, "Offrandes / Missions")]] : []), ["Épargne", "Savings", s.savings, totalCat(cle, "Épargne")], ["Générosité", "Generosity", s.generosity, totalCat(cle, X.generosityCats)]]
     .map(([fr, en, pc, fait]) => `<div class="ledger-row"><span>${t(fr, en)} (${t("prévu", "planned")} ${money(Math.round(plan.revenu * pc / 100))})</span><span class="num">${X.fmtNum(fait)}</span></div>`).join("");
   const moinsRecu = !passe && cle === C.moisDe(auj) && C.lire(auj).getDate() >= 20 && recu < plan.revenu * 0.8;
   return `<div class="card bud-card"><p class="eyebrow">${plan && plan.debut ? t("Mon budget du ", "My budget ") : t("Mon budget de ", "My budget for ")}${esc(libellePlan(cle))}</p>
@@ -2922,7 +2922,7 @@ export function partDettesRevenu(e) {
 export function apresRevenu(tx) {
   if (!X || tx.type !== "revenu" || X.nonRevenu.includes(tx.category) || !estPerso(tx)) return;   // l'argent de l'activité ne déclenche ni dîme ni épargne (étape J1)
   const s = D().settings, cle = tx.date.slice(0, 7), recu = revenusRecus(cle);
-  const lignes = [["Dîme", t("Dîme", "Tithe"), s.tithe], ["Épargne", t("Épargne", "Savings"), s.savings]].map(([cat, nom, pc]) => {
+  const lignes = [["Dîme", t("Dîme", "Tithe"), s.tithe], ["Offrandes / Missions", t("Offrandes", "Offerings"), s.offerings], ["Épargne", t("Épargne", "Savings"), s.savings]].map(([cat, nom, pc]) => {
     if (!pc) return null;
     if (cat === "Dîme" && tx.category === CAT_PAIE && aEndroitActivite() && dimeSur() === "benefice") return null;   // dîme sur le bénéfice : ce que je me paie n'est pas compté une 2e fois
     const du = (cat === "Dîme" ? dimeBaseMois(cle) : recu) * pc / 100, deja = totalCat(cle, cat), pour = Math.round(tx.amount * pc / 100), reste = Math.round(du - deja);
@@ -2936,7 +2936,7 @@ export function apresRevenu(tx) {
   const m = ouvrir(`${entete(t("D'abord Dieu, ensuite l'avenir", "God first, then the future"))}
     <p>${t("Tu viens de recevoir ", "You just received ")}<b>${money(tx.amount)}</b>.${t(" Avant les autres dépenses, mets de côté :", " Before other spending, set aside:")}</p>
     ${lignes.map((l, i) => `<div class="bud-ligne"><label class="bud-check"><input type="checkbox" data-pc="${i}" checked> ${esc(l.nom)}${l.dette ? ` <small>→ ${esc(l.detail)}</small>` : ` (${l.pc} %)`}</label><input class="text-input" type="number" inputmode="numeric" min="0" data-pm="${i}" value="${l.montant}"></div>`).join("")}
-    ${mDette > 0 ? `<p class="settings-hint">${t("Dîme et épargne d'abord, puis tes dettes : la somme proposée suit la mensualité de ton plan, et elle va à ta prochaine dette à solder.", "Tithe and savings first, then your debts: the proposed amount follows your plan's monthly payment and goes to the next debt to clear.")}</p>` : ""}
+    ${mDette > 0 ? `<p class="settings-hint">${t("Ce qui est pour Dieu et pour l'avenir d'abord, puis tes dettes : la somme proposée suit la mensualité de ton plan, et elle va à ta prochaine dette à solder.", "God and the future first, then your debts: the proposed amount follows your plan's monthly payment and goes to the next debt to clear.")}</p>` : ""}
     <p class="settings-hint">${t("Si tu l'as fait (ou si tu le fais maintenant), enregistre-le : ton suivi sera à jour.", "If you have done it (or are doing it now), record it: your tracking will be up to date.")}</p>
     <div class="bud-actions"><button class="btn-primary" id="apOk">${t("C'est fait : l'enregistrer", "Done: record it")}</button><button class="btn-secondary" data-bud-x>${t("Pas maintenant", "Not now")}</button></div>`);
   m.querySelector("#apOk").addEventListener("click", async () => {
