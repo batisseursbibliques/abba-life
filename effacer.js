@@ -48,6 +48,7 @@ export function effacer(donnees, portee, actId) {
     B.credits = (B.credits || []).filter((c) => !de(c.activiteId));
     B.prises = (B.prises || []).filter((p) => !de(p.actId));
     Object.keys(B.budgetAct || {}).forEach((k) => { if (de(k)) delete B.budgetAct[k]; });
+    B.prix = (B.prix || []).filter((p) => !de(p.actId));
     if (portee === "vider") comptes.forEach((c) => { if (vise.has(c.id)) c.solde = 0; });
     else { B.comptes = comptes.filter((c) => !(estCaisseAct(c) && vise.has(c.id))); B.activites = activites.filter((a) => !idsAct.has(a.id)); }
     if (!une) delete B.apportDepuis;

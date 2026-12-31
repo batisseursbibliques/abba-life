@@ -24,6 +24,7 @@
    ============================================================ */
 import * as C from "/abba-batisseur/budget-cible.js";
 import { brancherBiens, htmlBiens, ouvrirBien, totalBiens, ecartBiens } from "./biens.js";
+import { brancherPrix, rendrePrix } from "./prix.js";
 import { brancherProtection, rendreProtection } from "./protection.js";
 import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin } from "./reperes.js";
 import { analyserActivite } from "./dictee-act.js";
@@ -58,6 +59,7 @@ export function initBudget(ctx) {
   brancherReperes({ C, t, money, esc, ouvrir, fermer, entete, charger, sauver, nomMois, X: () => X, B: () => B, revenusDuMois: revenusRecus,
     rendre: () => X.rerender(), minimumChange: () => { const p = coussinProjet(); if (p) { p.source = ""; p.cibleMois = ""; } },
     dejaRembourse: () => (dettesDues().length ? mensualiteDette() : 0) });
+  brancherPrix({ t, money, esc, ouvrir, fermer, entete, bandeAct, B: () => B, actes: () => vivesActs(), fixesDe: (a) => (((B.budgetAct || {})[a.id] || {}).charges || []).reduce((s, c) => s + (c.montant || 0), 0), change: () => { sauver(); rendreActivite(); } });
   brancherBiens({ t, money, esc, ouvrir, fermer, entete, X: () => X, B: () => B, change: () => { prendreInstantane(); sauver(); X.rerender(); } });
   brancherProtection({ t, money, esc, ouvrir, fermer, entete, sauver, X: () => X, B: () => B, rendre: () => X.rerender() });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
@@ -2119,6 +2121,7 @@ function rendreBudgetAct(cle, txs) {
   const w = document.getElementById("budActBudgetWrap"), sm = document.getElementById("finActBudgetSum"); if (!w) return;
   const sel = activiteSel(), acts = sel ? [sel] : vivesActs();
   w.innerHTML = acts.map((a) => blocBudgetAct(a, cle, txs, !sel && acts.length > 1)).join("");
+  rendrePrix(acts, !sel && acts.length > 1);
   const reste = acts.reduce((s, a) => s + suiviCharges(a, cle, txs).reste, 0), objs = acts.filter((a) => suiviCharges(a, cle, txs).objectif);
   if (sm) sm.textContent = reste > 0 ? t("Charges à payer : ", "Costs to pay: ") + X.fmtNum(reste) : objs.length ? t("Objectif : ", "Goal: ") + X.fmtNum(objs.reduce((s, a) => s + suiviCharges(a, cle, txs).objectif, 0)) : t("À régler", "To set up");
 }
@@ -2215,6 +2218,7 @@ export async function retirerActivite(o) {
     B.activites = B.activites.filter((a) => a.id !== act.id);
     B.credits = (B.credits || []).filter((c) => c.activiteId !== act.id);
     if (B.budgetAct) delete B.budgetAct[act.id];
+    B.prix = (B.prix || []).filter((p) => p.actId !== act.id);
     if (!B.comptes.some((c) => c.type === "activite") && B.situationRef) {   // plus aucune activité : le disponible reprend l'ancienne formule, sur les endroits personnels seulement
       B.situationRef.total = B.comptes.reduce((a, c) => a + (c.solde || 0), 0);
     }
