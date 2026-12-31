@@ -23,6 +23,7 @@
    La logique « quand inviter » est partagée avec l'accueil : /abba-batisseur/budget-cible.js
    ============================================================ */
 import * as C from "/abba-batisseur/budget-cible.js";
+import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin } from "./reperes.js";
 import { analyserActivite } from "./dictee-act.js";
 import { stockActuel, oublierTx, rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe, coutDe, vendreStock, inventorie, ecartsInventaire, inventorier } from "./stock.js";
 
@@ -52,6 +53,9 @@ const moisDeLaSemaine = (s0) => { const r = new Set(); for (let i = 0; i < 7; i+
 export function initBudget(ctx) {
   brancherStock(() => ctx.rerender());
   X = ctx;
+  brancherReperes({ C, t, money, esc, ouvrir, fermer, entete, charger, sauver, nomMois, X: () => X, B: () => B, revenusDuMois: revenusRecus,
+    rendre: () => X.rerender(), minimumChange: () => { const p = coussinProjet(); if (p) { p.source = ""; p.cibleMois = ""; } },
+    dejaRembourse: () => (dettesDues().length ? mensualiteDette() : 0) });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-virement]")) { e.preventDefault(); ouvrirVirement(); } });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-paie]")) { e.preventDefault(); ouvrirJePaie(); } });
@@ -2348,7 +2352,7 @@ function rendreValeur() {
    est la moyenne des 3 derniers mois entiers (au moins 2 mois de dépenses saisies), sinon le budget du mois, sinon le dernier mois.
    Il est recalculé une fois par mois (et à chaque changement de niveau), pour que l'objectif ne bouge pas à chaque dépense.
    ============================================================ */
-const NIVEAUX = [1, 3, 6];
+const NIVEAUX = [0.25, 1, 3, 6];   // 0.25 = une semaine, le premier palier du module 11
 /* Pure : totaux = dépenses de vie courante des 3 derniers mois entiers (0 si rien) ; budget = total des lignes du budget du mois. */
 export function depenseMensuelleVie(totaux, budget) {
   const reels = (totaux || []).filter((v) => v > 0), somme = reels.reduce((a, v) => a + v, 0);
@@ -2368,7 +2372,7 @@ function phraseTenue(j) {
 const coussinProjet = () => (B.projets || []).find((p) => p.type === "coussin") || null;
 function assurerCoussin() {
   if (!budgetServeur || coussinProjet()) return;
-  B.projets.unshift({ id: "coussin", type: "coussin", nom: t("Coussin de sécurité", "Safety cushion"), niveau: 1, depenseMois: 0, cible: 0, cibleMois: "", deja: 0, date: "" });
+  B.projets.unshift({ id: "coussin", type: "coussin", nom: t("Coussin de sécurité", "Safety cushion"), niveau: 0.25, paliers: true, depenseMois: 0, cible: 0, cibleMois: "", deja: 0, date: "" });
   setTimeout(() => sauver(), 0);
 }
 let coussinCles = "", coussinPret = false;
@@ -2379,6 +2383,7 @@ function chargerCoussin() {
   charger(cles).then(() => { coussinPret = true; rendreFinance(); });
 }
 function calculerDepenseVie() {
+  const min = totalMin(B.reperes); if (min > 0) return { montant: min, source: "minimum", n: 0 };   // le minimum pour vivre écrit par la personne passe avant le calcul
   const cur = C.moisDe(X.todayStr()), plan = planPour(cur);
   const totaux = troisMoisPasses().map((k) => depensesVie(k + "-01", k + "-" + String(C.joursDuMois(k)).padStart(2, "0")).tot);
   return depenseMensuelleVie(totaux, plan ? (estPartiel(cur) ? Math.round(totalLignes(plan) * 30 / joursPlan(cur)) : totalLignes(plan)) : 0);   // un budget de quelques jours est ramené à un mois
@@ -2387,16 +2392,17 @@ function majCoussin() {
   const p = coussinProjet(); if (!p) return;
   chargerCoussin();
   if (!coussinPret || !budgetServeur) return;
+  if (!p.paliers) { if ((p.niveau || 1) === 1 && !(p.depenseMois && p.deja >= p.depenseMois)) p.niveau = 0.25; p.paliers = true; setTimeout(() => sauver(), 0); }   // une fois : on commence par la semaine
   const cur = C.moisDe(X.todayStr()), niv = p.niveau || 1;
-  if (p.source === "manuel" && p.depenseMois) { if (p.cible !== niv * p.depenseMois) { p.cible = niv * p.depenseMois; setTimeout(() => sauver(), 0); } return; }   // N : saisi par la personne, on n'y touche jamais
+  if (p.source === "manuel" && p.depenseMois) { if (p.cible !== Math.round(niv * p.depenseMois)) { p.cible = Math.round(niv * p.depenseMois); setTimeout(() => sauver(), 0); } return; }   // N : saisi par la personne, on n'y touche jamais
   const r = calculerDepenseVie();   // N : jamais figé : recalculé à chaque affichage (3 mois entiers passés, ou budget du mois), effacé s'il n'y a plus rien
   if (!r) { if (p.depenseMois) { p.depenseMois = 0; p.cible = 0; p.source = ""; p.nbMois = 0; p.cibleMois = cur; setTimeout(() => sauver(), 0); } return; }
-  if (p.depenseMois !== r.montant || p.source !== r.source || p.nbMois !== r.n || p.cible !== niv * r.montant) {
-    p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = cur; p.cible = niv * r.montant;
+  if (p.depenseMois !== r.montant || p.source !== r.source || p.nbMois !== r.n || p.cible !== Math.round(niv * r.montant)) {
+    p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = cur; p.cible = Math.round(niv * r.montant);
     setTimeout(() => sauver(), 0);
   }
 }
-const origineCoussin = (source, n) => source === "manuel" ? t("ce que tu as écrit", "what you wrote") : source === "reel" ? t("d'après tes dépenses des ", "based on your spending of the last ") + (n || 3) + t(" derniers mois", " months") : t("d'après ton budget du mois", "based on your monthly budget");
+const origineCoussin = (source, n) => source === "minimum" ? t("ton minimum pour vivre", "your minimum to live") : source === "manuel" ? t("ce que tu as écrit", "what you wrote") : source === "reel" ? t("d'après tes dépenses des ", "based on your spending of the last ") + (n || 3) + t(" derniers mois", " months") : t("d'après ton budget du mois", "based on your monthly budget");
 /* N : si la personne a écrit son montant et que ses dépenses réelles (au moins 2 mois) s'en écartent de plus de 15 %, on le lui signale, sans jamais le changer à sa place */
 function suggestionReelle(p) {
   if (!p || p.source !== "manuel" || !p.depenseMois) return null;
@@ -2416,18 +2422,19 @@ function definirDepenseMois() {
   m.querySelector("#cdOk").addEventListener("click", () => {
     const v = Math.round(Number(m.querySelector("#cdMt").value) || 0);
     if (v <= 0) { m.querySelector("#budErr").textContent = t("Écris un montant.", "Write an amount."); return; }
-    p.depenseMois = v; p.source = "manuel"; p.nbMois = 0; p.cibleMois = mois0; p.cible = (p.niveau || 1) * v;
+    p.depenseMois = v; p.source = "manuel"; p.nbMois = 0; p.cibleMois = mois0; p.cible = Math.round((p.niveau || 1) * v);
     sauver(); fermer(); X.rerender();
   });
   const au = m.querySelector("#cdAuto"); if (au) au.addEventListener("click", () => { p.source = ""; p.depenseMois = 0; p.cible = 0; p.nbMois = 0; p.cibleMois = ""; sauver(); fermer(); X.rerender(); });
 }
-const NIVEAU_LIB = (n) => n === 1 ? t("Premier coussin : 1 mois de dépenses", "First cushion: 1 month of spending") : n === 3 ? t("3 mois de dépenses", "3 months of spending") : t("6 mois de dépenses, le plus prudent quand les revenus varient", "6 months of spending, the safest when income varies");
+const NIVEAU_COURT = (n) => n === 0.25 ? t("1 semaine", "1 week") : n + " " + t("mois", "months");
+const NIVEAU_LIB = (n) => n === 0.25 ? t("Premier palier : 1 semaine de dépenses", "First step: 1 week of spending") : n === 1 ? t("1 mois de dépenses", "1 month of spending") : n === 3 ? t("3 mois de dépenses", "3 months of spending") : t("6 mois de dépenses, le plus prudent quand les revenus varient", "6 months of spending, the safest when income varies");
 function carteCoussin() {
   const p = coussinProjet(); if (!p) return "";
   majCoussin();
-  const niveau = NIVEAUX.includes(p.niveau) ? p.niveau : 1, dm = p.depenseMois || 0, cible = dm ? niveau * dm : 0, deja = p.deja || 0;
+  const niveau = NIVEAUX.includes(p.niveau) ? p.niveau : 1, dm = p.depenseMois || 0, cible = dm ? Math.round(niveau * dm) : 0, deja = p.deja || 0;
   const pct = cible ? Math.min(100, Math.round(deja / cible * 100)) : 0, atteint = cible > 0 && deja >= cible, suivant = NIVEAUX[NIVEAUX.indexOf(niveau) + 1];
-  const origine = p.source === "manuel" ? t("ce que tu as écrit", "what you wrote") : p.source === "reel" ? t("d'après tes dépenses des ", "based on your spending of the last ") + (p.nbMois || 3) + t(" derniers mois", " months") : p.source === "budget" ? t("d'après ton budget du mois", "based on your monthly budget") : t("d'après ton dernier mois", "based on your last month");
+  const origine = p.source === "minimum" ? t("ton minimum pour vivre", "your minimum to live") : p.source === "manuel" ? t("ce que tu as écrit", "what you wrote") : p.source === "reel" ? t("d'après tes dépenses des ", "based on your spending of the last ") + (p.nbMois || 3) + t(" derniers mois", " months") : p.source === "budget" ? t("d'après ton budget du mois", "based on your monthly budget") : t("d'après ton dernier mois", "based on your last month");
   let corps;
   if (!dm) {
     corps = `<p class="plan-total">${money(deja)}<small>${t("mis de côté", "set aside")}</small></p>
@@ -2437,7 +2444,7 @@ function carteCoussin() {
   } else {
     const j = joursTenus(deja, dm);
     const bande = deja > 0 ? `<div class="plan-bande"><small>${t("Tu tiens", "You can last")}</small><b>${esc(phraseTenue(j))}</b><small>${t("sans aucun revenu", "with no income at all")}</small></div>` : `<div class="plan-bande plan-attention"><p>${t("Tu n'as pas encore de coussin. Mets de côté une première somme, même petite : chaque jour tenu compte.", "You have no cushion yet. Set aside a first amount, even a small one: every day counts.")}</p></div>`;
-    const fin = atteint ? (suivant ? `<div class="plan-bande"><p>${t("Bravo, ce niveau est atteint ✓ Prochaine étape : ", "Well done, this level is reached ✓ Next step: ")}<b>${suivant} ${t("mois", "months")}</b></p></div><button class="btn-primary" data-cous-niveau="${suivant}">${t("Viser ", "Aim for ")}${suivant}${t(" mois", " months")}</button>` : `<div class="plan-bande"><p>${t("Bravo, ton coussin est complet ✓ Garde-le pour les temps difficiles.", "Well done, your cushion is complete ✓ Keep it for hard times.")}</p></div>`) : "";
+    const fin = atteint ? (suivant ? `<div class="plan-bande"><p>${t("Bravo, ce niveau est atteint ✓ Prochaine étape : ", "Well done, this level is reached ✓ Next step: ")}<b>${NIVEAU_COURT(suivant)}</b></p></div><button class="btn-primary" data-cous-niveau="${suivant}">${t("Viser ", "Aim for ")}${NIVEAU_COURT(suivant)}</button>` : `<div class="plan-bande"><p>${t("Bravo, ton coussin est complet ✓ Garde-le pour les temps difficiles.", "Well done, your cushion is complete ✓ Keep it for hard times.")}</p></div>`) : "";
     corps = `<p class="plan-total">${money(deja)}<small>${t("mis de côté sur ", "set aside of ")}${money(cible)}</small></p>
       <div class="budget-bar-track bud-jauge plan-barre"><span class="budget-bar-fill" style="width:${pct}%;background:var(--gold);"></span></div>
       <p class="plan-hint">${pct} %</p>
@@ -2818,6 +2825,7 @@ export function rendreFinance() {
   try { rendreMouvSpeciaux(); } catch (err) { console.error("Mouvements :", err); }
   try { rendreActivite(); } catch (err) { console.error("Mon activité :", err); }
   try { chargerPrises(); rendreDuActivite(); } catch (err) { console.error("Dû à l'activité :", err); }
+  try { rendreReperes(); rendreBoutonPret(); } catch (err) { console.error("Mes deux chiffres :", err); }
   try { rendreValeur(); } catch (err) { console.error("Valeur nette :", err); }
   try { rendreParcours(); } catch (err) { console.error("Où j'en suis :", err); }
   try { rendreTendances(); } catch (err) { console.error("Tendances :", err); }
@@ -2833,12 +2841,12 @@ export function rendreFinance() {
   w.querySelectorAll("[data-bud-bilan]").forEach((b) => b.addEventListener("click", () => etapeBilan(b.dataset.budBilan, null)));
   w.querySelectorAll("[data-cous-niveau]").forEach((b) => b.addEventListener("click", () => {
     const p = coussinProjet(), n = Number(b.dataset.cousNiveau); if (!p || !NIVEAUX.includes(n)) return;
-    p.niveau = n; p.cible = n * (p.depenseMois || 0); sauver();
+    p.niveau = n; p.cible = Math.round(n * (p.depenseMois || 0)); sauver();
   }));
   const aj = document.getElementById("budProjAjout"); if (aj) aj.addEventListener("click", ouvrirProjet);
   w.querySelectorAll("[data-bud-proj-add]").forEach((b) => b.addEventListener("click", () => ajouterSomme(b.dataset.budProjAdd)));
   w.querySelectorAll("[data-bud-cou-dm]").forEach((b) => b.addEventListener("click", () => definirDepenseMois()));
-  w.querySelectorAll("[data-bud-cou-use]").forEach((b) => b.addEventListener("click", () => { const r = calculerDepenseVie(), p = coussinProjet(); if (!r || !p) return; p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = C.moisDe(X.todayStr()); p.cible = (p.niveau || 1) * r.montant; sauver(); X.rerender(); }));
+  w.querySelectorAll("[data-bud-cou-use]").forEach((b) => b.addEventListener("click", () => { const r = calculerDepenseVie(), p = coussinProjet(); if (!r || !p) return; p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = C.moisDe(X.todayStr()); p.cible = Math.round((p.niveau || 1) * r.montant); sauver(); X.rerender(); }));
   w.querySelectorAll("[data-bud-proj-ret]").forEach((b) => b.addEventListener("click", () => { if (X.ouvrirRetrait) X.ouvrirRetrait(b.dataset.budProjRet); }));
   w.querySelectorAll("[data-bud-proj-del]").forEach((b) => b.addEventListener("click", () => {
     const p = B.projets.find((x) => x.id === b.dataset.budProjDel); if (!p) return;

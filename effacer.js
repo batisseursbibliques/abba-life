@@ -64,7 +64,7 @@ export function effacer(donnees, portee, actId) {
 
   // Personnel
   if (persoAussi) {
-    Object.assign(B, { mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], planDettes: null, corrections: [] });
+    Object.assign(B, { mois: {}, semaines: {}, bilans: {}, projets: [], favoris: [], planDettes: null, corrections: [], reperes: null });
     delete B.apportDepuis;
     d.dettes = [];
     d.settings = { ...d.settings, postes: [] };

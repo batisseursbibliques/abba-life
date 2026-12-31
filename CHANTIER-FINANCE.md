@@ -370,6 +370,8 @@ Cause trouvée dans le code : `majCoussin` ne recalcule `depenseMois` que **si l
 
 ## 9. JOURNAL DE BORD (le plus récent en haut)
 
+- **2026-12-31 — Liens avec le module 11** (cache v159) : nouveau fichier `reperes.js` : « Mes deux chiffres » (minimum pour vivre, moyenne sur 6 mois, salaire de la semaine = minimum ÷ 4) dans « Ma situation » ; calculateur « Avant d'emprunter » (2 offres, coût, taux réel, règle du tiers) dans « Dettes et prêts » ; coussin : palier d'une semaine, calculé sur le minimum s'il est écrit. Testé en Node/jsdom, pas sur téléphone. Restent : offrandes dans le partage, renvoi depuis le M11 du Parcours vers Life.
+
 | Date | Étape | Fait | Commit / cache | À vérifier sur téléphone |
 |------|-------|------|----------------|--------------------------|
 | 2026-12-20 | O4 | Boutons flottants (✏️ notes, bulle guide) : transparents au repos (opacité 45 %, sans flou), pleins au toucher, cachés quand une fenêtre est ouverte (fenetres.js repris de Parcours) | cache v132 | Ouvrir « Reprendre mon apport » : les deux boutons disparaissent ; fermer : ils reviennent, discrets |
