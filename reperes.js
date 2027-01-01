@@ -20,6 +20,19 @@ export function partPeriode(montant, mode, jour, du, au, joursMois) {
   return Math.round(montant * (f - d + 1) / joursMois);
 }
 
+const PRIORITES = [["Nourriture", "Logement", "Santé", "Transport"], ["Remboursement de dette"], ["Communication", "Éducation des enfants", "Soins aux parents", "Impôts, frais et cotisations", "Autre dépense", "Habits, hygiène et beauté"], ["Formation et livres", "Famille et proches"]];
+/* Pure. voulu = { catégorie: montant } ; sert chaque groupe dans l'ordre (au prorata s'il manque), le reste des catégories en dernier. */
+export function ajuster(voulu, dispo) {
+  let reste = Math.max(0, Math.floor(dispo));
+  const r = {}, connus = PRIORITES.flat();
+  [...PRIORITES, Object.keys(voulu).filter((c) => !connus.includes(c))].forEach((g) => {
+    const total = g.reduce((a, c) => a + (voulu[c] || 0), 0), k = total > reste ? reste / total : 1;
+    g.forEach((c) => { if (voulu[c]) r[c] = Math.floor(voulu[c] * k); });
+    reste -= Math.min(total, reste);
+  });
+  return r;
+}
+
 /* Pure. cles = 6 mois entiers (du plus récent au plus ancien) ; ecrits = B.reperes.gains ; notes = revenus notés par mois.
    Un mois à zéro compte dès que le suivi a commencé ; les mois d'avant sont ignorés. */
 export function moyenneGains(cles, ecrits, notes) {

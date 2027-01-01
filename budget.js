@@ -28,7 +28,7 @@ import { brancherPrix, rendrePrix } from "./prix.js";
 import { brancherFacture, rendreFactures } from "./facture.js";
 import { brancherTreso, rendreTreso } from "./tresorerie.js";
 import { brancherProtection, rendreProtection } from "./protection.js";
-import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin, CAT_MIN, partPeriode, revenuNecessaire, ouvrirMinimum } from "./reperes.js";
+import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin, CAT_MIN, partPeriode, revenuNecessaire, ouvrirMinimum, ajuster } from "./reperes.js";
 import { analyserActivite } from "./dictee-act.js";
 import { stockActuel, oublierTx, rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe, coutDe, vendreStock, inventorie, ecartsInventaire, inventorier } from "./stock.js";
 
@@ -553,22 +553,42 @@ function etapePlan(cle, per) {
     <div class="bud-lignes">${cats.map((c, i) => `<div class="bud-lg"><label class="bud-ligne"><span>${esc(catNom(c))}${c === "Remboursement de dette" && dettes ? `<small>${t("Je dois", "I owe")} ${money(dettes)}</small>` : ""}${indice(c) ? `<small>${indice(c)}</small>` : ""}</span><input class="text-input" type="number" inputmode="numeric" min="0" data-ligne="${i}" value="${esc(valeur(c))}" placeholder="0"></label>
       <div class="bud-mode"><select class="text-input" data-mode="${i}" aria-label="${t("Quand", "When")}">${Object.entries(MODES_LIB()).map(([k, v]) => `<option value="${k}"${modeDe(c, planPour(cle)) === k ? " selected" : ""}>${v}</option>`).join("")}</select><select class="text-input" data-jour="${i}" aria-label="${t("Jour du mois", "Day of month")}"${modeDe(c, planPour(cle)) === "date" ? "" : " hidden"}>${Array.from({ length: 31 }, (_, k) => `<option value="${k + 1}"${jourDe(c, planPour(cle)) === k + 1 ? " selected" : ""}>${t("le ", "on the ")}${k + 1}</option>`).join("")}</select></div></div>`).join("")}</div>
     <p class="bud-reste" id="budReste"></p>
+    ${disponible() > 0 ? `<label class="bud-check"><input type="checkbox" id="budAvoir"> ${t("Compter aussi l'argent que j'ai déjà", "Also count the money I already have")} (${money(disponible())})</label>` : ""}
+    <div id="budAjust"></div>
     ${B.projets.length ? `<p class="settings-hint" id="budProjetsHint"></p>` : ""}
     <div class="bud-actions"><button class="btn-primary" id="budValider">${t("Valider mon budget", "Save my budget")}</button><button class="btn-secondary" data-bud-x>${t("Plus tard", "Later")}</button></div>
     <p class="auth-error" id="budErr"></p>`);
   const rev = m.querySelector("#budRev"), champs = [...m.querySelectorAll("[data-ligne]")];
+  const avoir = () => { const c = m.querySelector("#budAvoir"); return c && c.checked ? disponible() : 0; };
+  let avantAjust = null;
+  const champDette = champs[cats.indexOf("Remboursement de dette")];
+  const conseils = () => {
+    const r = num(rev.value), z = m.querySelector("#budAjust"), dispo = Math.round(r * s.living / 100) + avoir();
+    const ecart = dispo - champs.reduce((a, c) => a + num(c.value), 0);
+    const annuler = avantAjust ? `<button type="button" class="link-btn" data-aj="annuler">${t("Remettre mes montants d'avant", "Put my previous amounts back")}</button>` : "";
+    if (!r) { z.innerHTML = annuler; return; }
+    if (ecart < 0) { z.innerHTML = `<div class="plan-bande plan-attention"><p>${t("Je peux ajuster les lignes à ton argent : d'abord nourriture, logement, santé et transport, puis la dette, puis le reste.", "I can fit the lines to your money: food, housing, health and transport first, then debt, then the rest.")}</p></div><button type="button" class="btn-secondary" data-aj="ajuster">${t("Ajuster mon budget", "Adjust my budget")}</button> ${annuler}`; return; }
+    const coupes = avantAjust ? champs.map((c, i) => [cats[i], num(avantAjust[i]) - num(c.value)]).filter((x) => x[1] > 0) : [];
+    const detteCoupee = coupes.some((x) => x[0] === "Remboursement de dette");
+    z.innerHTML = (coupes.length ? `<p class="settings-hint">${t("J'ai réduit : ", "I reduced: ")}${coupes.map(([c, v]) => esc(catNom(c)) + " −" + X.fmtNum(Math.round(v))).join(", ")}.</p>` : "")
+      + (detteCoupee ? `<div class="plan-bande plan-attention"><p>${t("Ta dette n'est pas payée comme prévu. Parle à ton créancier avant la date.", "Your debt is not paid as planned. Talk to your lender before the due date.")}</p></div>` : "")
+      + (ecart > 0 && !coupes.length ? `<p class="settings-hint">${t("Il reste ", "There is ")}${money(ecart)}${t(" : pense d'abord à ton coussin de sécurité ou à ta dette, ensuite au confort.", " left: think of your safety cushion or your debt first, then comfort.")}</p>${detteMois && champDette ? `<button type="button" class="link-btn" data-aj="dette">${t("Ajouter à la dette", "Add to debt payment")}</button>` : ""}` : "")
+      + annuler;
+  };
   const maj = () => {
     const r = num(rev.value), p = (v) => Math.round(r * v / 100);
     m.querySelector("#budEnvel").innerHTML = r ? `<div class="bud-env"><span>${t("Dîme", "Tithe")} ${s.tithe} %</span><b>${money(p(s.tithe))}</b></div>${s.offerings > 0 ? `<div class="bud-env"><span>${t("Offrandes", "Offerings")} ${s.offerings} %</span><b>${money(p(s.offerings))}</b></div>` : ""}<div class="bud-env"><span>${t("Épargne", "Savings")} ${s.savings} %</span><b>${money(p(s.savings))}</b></div><div class="bud-env"><span>${t("Générosité", "Generosity")} ${s.generosity} %</span><b>${money(p(s.generosity))}</b></div><div class="bud-env"><span>${t("Vie courante", "Living costs")} ${s.living} %</span><b>${money(p(s.living))}</b></div>` : "";
-    const somme = champs.reduce((a, c) => a + num(c.value), 0), vie = p(s.living), ecart = vie - somme, el = m.querySelector("#budReste");
+    const somme = champs.reduce((a, c) => a + num(c.value), 0), vie = p(s.living) + avoir(), ecart = vie - somme, el = m.querySelector("#budReste");
     if (!r) el.textContent = "";
     else if (ecart >= 0) { el.style.color = "var(--sage)"; el.textContent = t("Il te reste à répartir : ", "Left to allocate: ") + money(ecart); }
     else { el.style.color = "var(--brick)"; el.textContent = t("Tu prévois ", "You plan ") + money(-ecart) + t(" de trop par rapport à ta part de vie courante.", " more than your living-costs share."); }
     const bm = m.querySelector("#budMin");
     if (bm) {
-      bm.className = "plan-bande" + (r && r < besoin ? " plan-attention" : "");
-      bm.innerHTML = `<p>${perio ? t("Ton minimum pour cette période : ", "Your minimum for this period: ") : t("Ton minimum pour ce mois : ", "Your minimum for this month: ")}<b>${money(minPeriode + dettePeriode)}</b>${dettePeriode ? t(" (dette comprise)", " (debt included)") : ""}. ${t("Il te faut recevoir au moins ", "You need to receive at least ")}<b>${money(besoin)}</b>.</p>${r ? `<p>${r >= besoin ? t("✓ Ce que tu attends le couvre.", "✓ What you expect covers it.") : t("Il te manque ", "You are short ") + "<b>" + money(besoin - r) + "</b>" + t(" de revenu. Réduis des lignes ou cherche à faire rentrer plus.", " of income. Cut some lines or look for more income.")}</p>` : ""}`;
+      const couvre = Math.round(r * s.living / 100) + avoir() >= minPeriode + dettePeriode;
+      bm.className = "plan-bande" + (r && !couvre ? " plan-attention" : "");
+      bm.innerHTML = `<p>${perio ? t("Ton minimum pour cette période : ", "Your minimum for this period: ") : t("Ton minimum pour ce mois : ", "Your minimum for this month: ")}<b>${money(minPeriode + dettePeriode)}</b>${dettePeriode ? t(" (dette comprise)", " (debt included)") : ""}. ${t("Il te faut recevoir au moins ", "You need to receive at least ")}<b>${money(besoin)}</b>.</p>${r ? `<p>${couvre ? t("✓ Ton argent le couvre.", "✓ Your money covers it.") : t("Il te manque ", "You are short ") + "<b>" + money(besoin - r - Math.round(avoir() * 100 / s.living)) + "</b>" + t(" de revenu. Réduis des lignes ou cherche à faire rentrer plus.", " of income. Cut some lines or look for more income.")}</p>` : ""}`;
     }
+    conseils();
     const ph = m.querySelector("#budProjetsHint");
     if (ph) ph.textContent = t("Tes projets d'épargne demandent environ ", "Your savings projects need about ") + money(Math.round(mensualiteProjets(cle))) + t(" ce mois-ci (épargne prévue : ", " this month (planned savings: ") + money(p(s.savings)) + ").";
   };
@@ -587,6 +607,20 @@ function etapePlan(cle, per) {
     maj();
   });
   maj();
+  m.addEventListener("click", (e) => {
+    const a = e.target.dataset && e.target.dataset.aj; if (!a) return;
+    const dispo = Math.round(num(rev.value) * s.living / 100) + avoir();
+    if (a === "ajuster") {
+      avantAjust = avantAjust || champs.map((c) => c.value);
+      const res = ajuster(Object.fromEntries(champs.map((c, i) => [cats[i], num(c.value)])), dispo);
+      champs.forEach((c, i) => { c.value = res[cats[i]] || ""; });
+    } else if (a === "annuler") { champs.forEach((c, i) => { c.value = avantAjust[i]; }); avantAjust = null; }
+    else {
+      const du_ = dettesDues().reduce((x, d) => x + d.montantRestant, 0), libre = dispo - champs.reduce((x, c) => x + num(c.value), 0);
+      champDette.value = Math.round(num(champDette.value) + Math.max(0, Math.min(libre, du_ - num(champDette.value))));
+    }
+    maj();
+  });
   const em = m.querySelector("#budEcrireMin"); if (em) em.addEventListener("click", ouvrirMinimum);
   m.querySelector("#budValider").addEventListener("click", () => {
     const r = num(rev.value); if (!r) { m.querySelector("#budErr").textContent = t("Écris d'abord le revenu que tu attends.", "First write the income you expect."); return; }
