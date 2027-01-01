@@ -7,7 +7,7 @@ async function main() {
   // 1. Code natif
   const dest = 'android/app/src/main/java/org/batisseursbibliques/batisseur';
   fs.mkdirSync(dest, { recursive: true });
-  for (const f of ['MainActivity.java', 'VoixService.java', 'AbbaVoixPlugin.java']) {
+  for (const f of ['MainActivity.java', 'VoixService.java', 'AbbaVoixPlugin.java', 'AbbaPartagePlugin.java']) {
     const code = fs.readFileSync(path.join('native', f), 'utf8').replace('package org.batisseursbibliques.abba;', 'package org.batisseursbibliques.batisseur;');
     fs.writeFileSync(path.join(dest, f), code);
   }
