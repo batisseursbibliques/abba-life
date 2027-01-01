@@ -12,6 +12,14 @@ export const parMois = (montant, freq) => Math.round(Math.max(0, +montant || 0) 
 /* Revenu à recevoir pour que la part « vie courante » couvre le minimum et la dette. */
 export const revenuNecessaire = (min, dette, part) => Math.ceil(((min || 0) + (dette || 0)) * 100 / (part > 0 ? part : 100));
 
+export const CAT_MIN = { logement: "Logement", nourriture: "Nourriture", transport: "Transport", communication: "Communication", sante: "Santé", hygiene: "Habits, hygiène et beauté", education: "Éducation des enfants", parents: "Soins aux parents", impots: "Impôts, frais et cotisations", autres: "Autre dépense", formation: "Formation et livres", famille: "Famille et proches" };
+/* Pure. Part d'un montant mensuel pour une période d'un même mois : « à une date » = en entier si le jour tombe dedans, sinon rien ; le reste au prorata des jours. */
+export function partPeriode(montant, mode, jour, du, au, joursMois) {
+  const d = +du.slice(8), f = +au.slice(8);
+  if (mode === "date") { const j = Math.min(jour, joursMois); return j >= d && j <= f ? montant : 0; }
+  return Math.round(montant * (f - d + 1) / joursMois);
+}
+
 /* Pure. cles = 6 mois entiers (du plus récent au plus ancien) ; ecrits = B.reperes.gains ; notes = revenus notés par mois.
    Un mois à zéro compte dès que le suivi a commencé ; les mois d'avant sont ignorés. */
 export function moyenneGains(cles, ecrits, notes) {
@@ -75,7 +83,7 @@ export function rendreReperes() {
   w.querySelector("#repGains").addEventListener("click", ouvrirGains);
 }
 
-function ouvrirMinimum() {
+export function ouvrirMinimum() {
   const { t } = H, rep = H.B().reperes || {};
   const L = { logement: t("Logement (loyer, eau, électricité)", "Housing (rent, water, power)"), nourriture: t("Nourriture", "Food"), transport: t("Transport", "Transport"), communication: t("Communication (téléphone, internet)", "Communication (phone, internet)"), sante: t("Santé", "Health"), hygiene: t("Habits et hygiène indispensables", "Essential clothing and hygiene"), education: t("Éducation des enfants", "Children's education"), parents: t("Soins aux parents", "Care for parents"), impots: t("Impôts, frais et cotisations", "Taxes, fees and dues"), autres: t("Autre chose obligatoire", "Other essential"), formation: t("Formation et livres (facultatif)", "Training and books (optional)"), famille: t("Famille et proches (facultatif)", "Family (optional)") };
   const saisi = (k) => (rep.saisi && rep.saisi[k] !== undefined ? rep.saisi[k] : rep.min && rep.min[k]) || "";

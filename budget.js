@@ -28,7 +28,7 @@ import { brancherPrix, rendrePrix } from "./prix.js";
 import { brancherFacture, rendreFactures } from "./facture.js";
 import { brancherTreso, rendreTreso } from "./tresorerie.js";
 import { brancherProtection, rendreProtection } from "./protection.js";
-import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin } from "./reperes.js";
+import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin, CAT_MIN, partPeriode, revenuNecessaire, ouvrirMinimum } from "./reperes.js";
 import { analyserActivite } from "./dictee-act.js";
 import { stockActuel, oublierTx, rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe, coutDe, vendreStock, inventorie, ecartsInventaire, inventorier } from "./stock.js";
 
@@ -507,13 +507,33 @@ function etapePlan(cle, per) {
   const perio = per || (plan && plan.debut ? { debut: plan.debut, fin: plan.fin } : null), lib = perio ? libellePlan(cle, perio) : nomMois(cle);
   const s = D().settings;
   const dernier = depensesVie(prevKey + "-01", prevKey + "-" + String(C.joursDuMois(prevKey)).padStart(2, "0")).par;
-  const revenuInit = plan ? plan.revenu : (planPrev ? planPrev.revenu : (revenusRecus(prevKey) || ""));
+  const neuf = !plan || (!!per && (plan.debut !== per.debut || plan.fin !== per.fin));
+  const du = perio ? perio.debut : cle + "-01", au = perio ? perio.fin : finDuMois(cle), partiel = du !== cle + "-01" || au !== finDuMois(cle);
+  const part = (c, v) => partPeriode(v, modeDe(c, planPour(cle)), jourDe(c, planPour(cle)), du, au, C.joursDuMois(cle));
+  const minParCat = {};
+  Object.entries(CAT_MIN).forEach(([k, c]) => { const v = Number(B.reperes && B.reperes.min && B.reperes.min[k]) || 0; if (v) minParCat[c] = v; });
+  const aMin = Object.keys(minParCat).length > 0, detteMois = preRemplirDette(cle);
+  const minPeriode = Object.entries(minParCat).reduce((a, [c, v]) => a + part(c, v), 0);
+  const dettePeriode = detteMois ? part("Remboursement de dette", detteMois.montant) : 0;
+  const besoin = revenuNecessaire(minPeriode, dettePeriode, s.living);
+  const revenuInit = !neuf ? plan.revenu : partiel ? "" : plan ? plan.revenu : (planPrev ? planPrev.revenu : (revenusRecus(prevKey) || ""));
   const dettes = (D().dettes || []).filter((d) => X.detteOuverte(d) && X.sensDe(d) === "dois").reduce((a, d) => a + d.montantRestant, 0);
   const postes = (s.postes || []).map((p) => `${esc(p.nom)} (${p.type === "fixe" ? money(p.valeur) : p.valeur + " %"})`).join(", ");
   const cats = lignesVie();
-  const preDette = (c) => (c === "Remboursement de dette" && !plan) ? preRemplirDette(cle) : null;
-  const valeur = (c) => plan ? (plan.lignes[c] || "") : (preDette(c) ? preDette(c).montant : (planPrev && planPrev.lignes[c]) || (dernier[c] ? arrondi(dernier[c]) : ""));
-  const indice = (c) => plan ? "" : (preDette(c) ? preDette(c).indice : (planPrev && planPrev.lignes[c] ? t("comme le mois dernier", "same as last month") : (dernier[c] ? t("d'après ton mois dernier", "based on last month") : "")));
+  const ancien = (c) => (planPrev && planPrev.lignes[c]) || (dernier[c] ? arrondi(dernier[c]) : 0);
+  const valeur = (c) => {
+    if (!neuf) return plan.lignes[c] || "";
+    if (c === "Remboursement de dette" && detteMois) return part(c, detteMois.montant) || "";
+    if (aMin && minParCat[c]) return part(c, minParCat[c]) || "";
+    return partiel ? "" : ancien(c) || "";
+  };
+  const indice = (c) => {
+    if (!neuf) return "";
+    if (c === "Remboursement de dette" && detteMois) return detteMois.indice;
+    const avant = ancien(c) ? t("le mois dernier : ", "last month: ") + X.fmtNum(ancien(c)) : "";
+    if (aMin && minParCat[c]) return (part(c, minParCat[c]) ? t("d'après ton minimum", "from your minimum") : t("à payer hors de cette période", "due outside this period")) + (avant ? " · " + avant : "");
+    return avant;
+  };
   const prud = revenuPrudent(moisAvant(cle, 6).map(revenusRecus));
   let attendu = revenuInit, baseRev = plan && plan.base === "prudent" ? "prudent" : "attendu";
   if (plan && plan.attendu) attendu = plan.attendu;
@@ -525,6 +545,7 @@ function etapePlan(cle, per) {
   const m = ouvrir(`${entete(perio ? t("Budget du ", "Budget ") + esc(lib) : t("Budget de ", "Budget for ") + esc(nomMois(cle)))}
     <p class="settings-hint">${t("Écris ce que tu comptes recevoir, et ce que tu prévois pour chaque besoin. Pour chaque besoin, dis quand il se paie : chaque semaine, à une date, ou au besoin. L'application en fera ton budget de chaque semaine.", "Write what you expect to receive and what you plan for each need. For each need, say when it is paid: every week, on a date, or as needed. The app will turn it into your weekly budget.")}</p>
     <label class="field"><span>${perio ? t("Revenu que j'attends sur cette période", "Income I expect in this period") : t("Revenu que j'attends ce mois-ci", "Income I expect this month")} (${esc(cur())})</span><input id="budRev" class="text-input" type="number" inputmode="numeric" min="0" value="${esc(revenuInit)}" placeholder="${t("Ex. 150000", "E.g. 150000")}"></label>
+    ${aMin ? `<div class="plan-bande" id="budMin"></div>` : `<p class="settings-hint">${t("Écris ton minimum pour vivre : les lignes se rempliront toutes seules.", "Write your minimum to live: the lines will fill themselves in.")}</p><button type="button" class="link-btn" id="budEcrireMin">${t("Écrire mon minimum", "Write my minimum")}</button>`}
     ${blocPrudent}
     <div class="bud-envel" id="budEnvel"></div>
     <p class="eyebrow" style="margin-top:12px;">${t("Ma vie courante, besoin par besoin", "My living costs, need by need")}</p>
@@ -543,6 +564,11 @@ function etapePlan(cle, per) {
     if (!r) el.textContent = "";
     else if (ecart >= 0) { el.style.color = "var(--sage)"; el.textContent = t("Il te reste à répartir : ", "Left to allocate: ") + money(ecart); }
     else { el.style.color = "var(--brick)"; el.textContent = t("Tu prévois ", "You plan ") + money(-ecart) + t(" de trop par rapport à ta part de vie courante.", " more than your living-costs share."); }
+    const bm = m.querySelector("#budMin");
+    if (bm) {
+      bm.className = "plan-bande" + (r && r < besoin ? " plan-attention" : "");
+      bm.innerHTML = `<p>${perio ? t("Ton minimum pour cette période : ", "Your minimum for this period: ") : t("Ton minimum pour ce mois : ", "Your minimum for this month: ")}<b>${money(minPeriode + dettePeriode)}</b>${dettePeriode ? t(" (dette comprise)", " (debt included)") : ""}. ${t("Il te faut recevoir au moins ", "You need to receive at least ")}<b>${money(besoin)}</b>.</p>${r ? `<p>${r >= besoin ? t("✓ Ce que tu attends le couvre.", "✓ What you expect covers it.") : t("Il te manque ", "You are short ") + "<b>" + money(besoin - r) + "</b>" + t(" de revenu. Réduis des lignes ou cherche à faire rentrer plus.", " of income. Cut some lines or look for more income.")}</p>` : ""}`;
+    }
     const ph = m.querySelector("#budProjetsHint");
     if (ph) ph.textContent = t("Tes projets d'épargne demandent environ ", "Your savings projects need about ") + money(Math.round(mensualiteProjets(cle))) + t(" ce mois-ci (épargne prévue : ", " this month (planned savings: ") + money(p(s.savings)) + ").";
   };
@@ -561,6 +587,7 @@ function etapePlan(cle, per) {
     maj();
   });
   maj();
+  const em = m.querySelector("#budEcrireMin"); if (em) em.addEventListener("click", ouvrirMinimum);
   m.querySelector("#budValider").addEventListener("click", () => {
     const r = num(rev.value); if (!r) { m.querySelector("#budErr").textContent = t("Écris d'abord le revenu que tu attends.", "First write the income you expect."); return; }
     const lignes = {}, modes = {}; champs.forEach((c, i) => { const v = num(c.value); if (!v) return; lignes[cats[i]] = Math.round(v); const md = m.querySelector(`[data-mode="${i}"]`).value; modes[cats[i]] = md === "date" ? { mode: md, jour: Number(m.querySelector(`[data-jour="${i}"]`).value) || 1 } : { mode: md }; });
