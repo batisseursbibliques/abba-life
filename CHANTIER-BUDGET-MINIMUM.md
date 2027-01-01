@@ -20,3 +20,5 @@ Vérifications : syntaxe, essais Node, cache `sw.js` augmenté, `effacer.js`, wo
 
 ## Reprendre depuis un autre compte
 > Voici le jeton GitHub. Clone `abba-life`, lis `CHANTIER-BUDGET-MINIMUM.md`, reprends au premier point non coché, publie et mets le cahier à jour.
+
+- 01/01/2027 : décision de l'utilisateur (v172) : la dette ne passe pas avant la communication ; les deux se partagent à parts égales, après nourriture, logement, santé, transport.

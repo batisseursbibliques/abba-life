@@ -567,7 +567,7 @@ function etapePlan(cle, per) {
     const ecart = dispo - champs.reduce((a, c) => a + num(c.value), 0);
     const annuler = avantAjust ? `<button type="button" class="link-btn" data-aj="annuler">${t("Remettre mes montants d'avant", "Put my previous amounts back")}</button>` : "";
     if (!r) { z.innerHTML = annuler; return; }
-    if (ecart < 0) { z.innerHTML = `<div class="plan-bande plan-attention"><p>${t("Je peux ajuster les lignes à ton argent : d'abord nourriture, logement, santé et transport, puis la dette, puis le reste.", "I can fit the lines to your money: food, housing, health and transport first, then debt, then the rest.")}</p></div><button type="button" class="btn-secondary" data-aj="ajuster">${t("Ajuster mon budget", "Adjust my budget")}</button> ${annuler}`; return; }
+    if (ecart < 0) { z.innerHTML = `<div class="plan-bande plan-attention"><p>${t("Je peux ajuster les lignes à ton argent : d'abord nourriture, logement, santé et transport, puis la dette et la communication à parts égales, puis le reste.", "I can fit the lines to your money: food, housing, health and transport first, then debt and communication in equal shares, then the rest.")}</p></div><button type="button" class="btn-secondary" data-aj="ajuster">${t("Ajuster mon budget", "Adjust my budget")}</button> ${annuler}`; return; }
     const coupes = avantAjust ? champs.map((c, i) => [cats[i], num(avantAjust[i]) - num(c.value)]).filter((x) => x[1] > 0) : [];
     const detteCoupee = coupes.some((x) => x[0] === "Remboursement de dette");
     z.innerHTML = (coupes.length ? `<p class="settings-hint">${t("J'ai réduit : ", "I reduced: ")}${coupes.map(([c, v]) => esc(catNom(c)) + " −" + X.fmtNum(Math.round(v))).join(", ")}.</p>` : "")
