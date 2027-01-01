@@ -43,6 +43,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp android-batisseur/android/app/build/outputs/apk/debug/app-debug.apk ABBA-Batisseur.apk
+          # Lancé sur une autre branche que main : version d'essai à part, le lien des membres ne change pas.
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            gh release delete essai --yes --cleanup-tag 2>/dev/null || true
+            gh release create essai ABBA-Batisseur.apk --target "$GITHUB_SHA" --title "ABBA Bâtisseur (essai)" --notes "Version d'essai, à ne pas diffuser." --prerelease
+            exit 0
+          fi
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
           gh release create latest ABBA-Batisseur.apk --title "ABBA Bâtisseur (Android)" --notes "Dernière version de l'application Android ABBA Bâtisseur : Life, Formation et Mise en Action, avec les rappels de prière." --latest
       - name: Journal de construction (en cas d'échec)

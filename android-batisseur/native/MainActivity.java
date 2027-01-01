@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         poserJournal();
         registerPlugin(AbbaVoixPlugin.class);
+        registerPlugin(AbbaPartagePlugin.class);
         super.onCreate(savedInstanceState);
         getBridge().addWebViewListener(new WebViewListener() {
             // Android coupe le moteur d'affichage (mémoire pleine, plantage) : sans ceci, toute l'application se ferme.

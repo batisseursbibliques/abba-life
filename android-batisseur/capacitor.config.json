@@ -1,7 +1,7 @@
 {
   "appId": "org.batisseursbibliques.batisseur",
   "appName": "ABBA Bâtisseur",
-  "appendUserAgent": "ABBABatisseur/3",
+  "appendUserAgent": "ABBABatisseur/4",
   "webDir": "www",
   "server": {
     "url": "https://batisseursbibliques.org/abba-batisseur/",
