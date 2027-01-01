@@ -18,6 +18,8 @@ const jour = (s) => (s ? s.split("-").reverse().join("/") : "");
 let H = null;
 export function brancherFacture(h) { H = h; }
 const natif = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+/* Module natif de l'APK (version 4 et plus) : la page ne peut pas envoyer de fichier toute seule dans l'application. */
+const partageNatif = () => { const C = window.Capacitor; if (!natif() || !/ABBABatisseur\/([4-9]|\d\d)/.test(navigator.userAgent)) return null; return (C.Plugins && C.Plugins.AbbaPartage) || (typeof C.registerPlugin === "function" ? C.registerPlugin("AbbaPartage") : null); };
 const vendeur = (actId) => (H.B().vendeurs || {})[actId] || {};
 const champ = (id, lib, v, type, ph) => `<label class="field"><span>${lib}</span><input class="text-input" id="fx_${id}" type="${type || "text"}"${type === "number" ? ' inputmode="numeric" min="0"' : ""} value="${H.esc(v === undefined || v === null ? "" : String(v))}" placeholder="${H.esc(ph || "")}" autocomplete="off"></label>`;
 
@@ -190,7 +192,12 @@ export function pdfImage(jpeg, l, h) {
 
 const octets = (url) => Uint8Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0));
 async function envoyer(nom, type, donnees) {
-  const fichier = new File([donnees], nom, { type });
+  const fichier = new File([donnees], nom, { type }), p = partageNatif();
+  if (p) {
+    const base64 = await new Promise((ok, non) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = non; r.readAsDataURL(fichier); });
+    try { await p.partager({ nom, type, donnees: base64 }); } catch (e) { alert(H.t("Le partage n'a pas marché : fais une capture d'écran.", "Sharing failed: take a screenshot.")); console.error(e); }
+    return;
+  }
   if (navigator.canShare && navigator.canShare({ files: [fichier] })) { try { await navigator.share({ files: [fichier] }); return; } catch (e) { if (e.name === "AbortError") return; } }
   const a = document.createElement("a"); a.href = URL.createObjectURL(fichier); a.download = nom; document.body.appendChild(a); a.click(); a.remove();
 }
@@ -199,7 +206,7 @@ function voir(d) {
   const { t, money } = H, c = dessiner(d), texte = contenuDoc(d, t, money).map((y) => (y.trait ? "———" : y.s + (y.d ? " : " + y.d : ""))).join("\n");
   const m = H.ouvrir(`${H.entete(d.num)}
     <img alt="${d.num}" src="${c.toDataURL("image/png")}" style="width:100%;border:1px solid var(--line);border-radius:6px;">
-    ${natif() ? `<p class="settings-hint">${t("Pour envoyer l'image : fais une capture d'écran. Pour le fichier image ou PDF, ouvre ABBA dans Chrome.", "To send the picture, take a screenshot. For the image or PDF file, open ABBA in Chrome.")}</p>
+    ${natif() && !partageNatif() ? `<p class="settings-hint">${t("Pour envoyer l'image : fais une capture d'écran, ou mets à jour l'application.", "To send the picture, take a screenshot, or update the app.")}</p>
       <div class="bud-actions"><button class="btn-primary" id="fx_wa">${t("Envoyer le texte par WhatsApp", "Send the text on WhatsApp")}</button></div>`
       : `<div class="bud-actions"><button class="btn-primary" id="fx_img">${t("Partager l'image", "Share the image")}</button><button class="btn-secondary" id="fx_pdf">PDF</button></div>`}
     <div class="bud-liens" style="margin-top:12px;">
