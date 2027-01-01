@@ -59,6 +59,7 @@ export function initBudget(ctx) {
   brancherStock(() => ctx.rerender());
   X = ctx;
   brancherReperes({ C, t, money, esc, ouvrir, fermer, entete, charger, sauver, nomMois, X: () => X, B: () => B, revenusDuMois: revenusRecus,
+    dette: () => { const p = preRemplirDette(C.moisDe(X.todayStr())); return p ? p.montant : 0; }, partVie: () => D().settings.living,
     rendre: () => X.rerender(), minimumChange: () => { const p = coussinProjet(); if (p) { p.source = ""; p.cibleMois = ""; } },
     dejaRembourse: () => (dettesDues().length ? mensualiteDette() : 0) });
   brancherPrix({ t, money, esc, ouvrir, fermer, entete, bandeAct, B: () => B, actes: () => vivesActs(), fixesDe: (a) => (((B.budgetAct || {})[a.id] || {}).charges || []).reduce((s, c) => s + (c.montant || 0), 0), change: () => { sauver(); rendreActivite(); } });

@@ -3,8 +3,8 @@
 Validé par l'utilisateur le 01/01/2027. Règles de travail : `CHANTIER-FINANCE.md`, sections 2, 3, 8 et 10. Français et anglais. Jeton jamais écrit dans un fichier.
 
 ## Points
-- [ ] 1. Minimum complet (`reperes.js`) : mêmes noms que le budget (Logement, Nourriture, Transport, Communication, Santé, Habits/hygiène, Éducation des enfants, Soins aux parents, Impôts/frais/cotisations, Autre obligation ; Formation et Famille facultatives ; ni Loisirs ni Cérémonies). Montant par mois, trimestre ou an, ramené au mois. Dette reprise du plan de sortie de dettes (pas retapée). Garder les montants déjà écrits.
-- [ ] 1b. Revenu nécessaire = (minimum + dette) ÷ part de vie courante. Corriger « Mes deux chiffres », qui compare les gains au minimum sans les parts.
+- [x] 1. Minimum complet (`reperes.js`) : mêmes noms que le budget (Logement, Nourriture, Transport, Communication, Santé, Habits/hygiène, Éducation des enfants, Soins aux parents, Impôts/frais/cotisations, Autre obligation ; Formation et Famille facultatives ; ni Loisirs ni Cérémonies). Montant par mois, trimestre ou an, ramené au mois. Dette reprise du plan de sortie de dettes (pas retapée). Garder les montants déjà écrits.
+- [x] 1b. Revenu nécessaire = (minimum + dette) ÷ part de vie courante. Corriger « Mes deux chiffres », qui compare les gains au minimum sans les parts.
 - [ ] 2. Création du budget (`budget.js`, `ouvrirChoixBudget`, `etapePlan`) : après la durée, afficher le minimum de la période et le revenu nécessaire ; vérifier le revenu attendu dès la saisie (pas de question oui/non) ; lignes pré-remplies depuis le minimum, modifiables ; indiquer le montant du mois dernier. Sans minimum écrit : inviter à l'écrire.
 - [ ] 3. Semaine et période : lignes « chaque semaine » au prorata des jours ; « à une date » en entier seulement si la date tombe dedans ; « au besoin » au prorata.
 - [ ] 4. Revenu insuffisant : dîme et autres parts sur le reçu ; servir nourriture, logement, santé, transport, puis le reste ; montrer le manque ; dette : conseiller de parler au créancier, ne pas réduire en silence ; option « compter l'argent que j'ai déjà ».
@@ -14,6 +14,7 @@ Vérifications : syntaxe, essais Node, cache `sw.js` augmenté, `effacer.js`, wo
 
 ## Journal
 - 01/01/2027 : cahier ouvert.
+- 01/01/2027 : points 1 et 1b publiés (v169), à tester sur téléphone. Les anciens montants sont gardés ; « autres » devient « Autre chose obligatoire » (le téléphone est à déplacer dans Communication par la personne). Ensuite : point 2.
 
 ## Reprendre depuis un autre compte
 > Voici le jeton GitHub. Clone `abba-life`, lis `CHANTIER-BUDGET-MINIMUM.md`, reprends au premier point non coché, publie et mets le cahier à jour.

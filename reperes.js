@@ -4,8 +4,13 @@
    - Calculateur de prêt : rien n'est enregistré.
    Le contexte (données, fenêtres) vient de budget.js.
    ============================================================ */
-export const POSTES_MIN = ["logement", "nourriture", "transport", "sante", "autres"];
+export const POSTES_MIN = ["logement", "nourriture", "transport", "communication", "sante", "hygiene", "education", "parents", "impots", "autres", "formation", "famille"];
 export const totalMin = (rep) => POSTES_MIN.reduce((a, k) => a + (Number(rep && rep.min && rep.min[k]) || 0), 0);
+
+/* Montant saisi par mois (1), trimestre (3) ou an (12), ramené au mois. */
+export const parMois = (montant, freq) => Math.round(Math.max(0, +montant || 0) / (+freq || 1));
+/* Revenu à recevoir pour que la part « vie courante » couvre le minimum et la dette. */
+export const revenuNecessaire = (min, dette, part) => Math.ceil(((min || 0) + (dette || 0)) * 100 / (part > 0 ? part : 100));
 
 /* Pure. cles = 6 mois entiers (du plus récent au plus ancien) ; ecrits = B.reperes.gains ; notes = revenus notés par mois.
    Un mois à zéro compte dès que le suivi a commencé ; les mois d'avant sont ignorés. */
@@ -54,12 +59,15 @@ export function rendreReperes() {
   if (id !== demande) { demande = id; pret = false; H.charger(cles).then(() => { pret = true; H.rendre(); }); }
   if (!pret) return;
   const { t, money, esc } = H, rep = H.B().reperes || {}, min = totalMin(rep), moy = moyenne();
+  const dette = H.dette(), besoin = revenuNecessaire(min, dette, H.partVie());
   let avis = "";
-  if (min && moy) avis = moy.montant >= min
-    ? `<div class="plan-bande"><p>${t("Tu gagnes en moyenne plus que ton minimum. Ta difficulté, c'est quand l'argent arrive par à-coups : donne-toi un salaire de ", "On average you earn more than your minimum. Your difficulty is irregular timing: pay yourself ")}<b>${money(Math.round(min / 4))}</b>${t(" par semaine.", " a week.")}</p></div>`
-    : `<div class="plan-bande plan-attention"><p>${t("Il te manque environ ", "You are short about ")}<b>${money(min - moy.montant)}</b>${t(" par mois. Baisse ce qui peut l'être et cherche à faire rentrer plus. Ton salaire de la semaine : ", " a month. Cut what you can and look for more income. Your weekly pay: ")}<b>${money(Math.round(min / 4))}</b> ${t("(minimum ÷ 4).", "(minimum ÷ 4).")}</p></div>`;
+  if (min && moy) avis = moy.montant >= besoin
+    ? `<div class="plan-bande"><p>${t("Tes gains couvrent ton minimum. Si l'argent arrive par à-coups, donne-toi un salaire de ", "Your income covers your minimum. If it comes irregularly, pay yourself ")}<b>${money(Math.round(min / 4))}</b>${t(" par semaine.", " a week.")}</p></div>`
+    : `<div class="plan-bande plan-attention"><p>${t("Il te manque environ ", "You are short about ")}<b>${money(besoin - moy.montant)}</b>${t(" de revenu par mois. Baisse ce qui peut l'être et cherche à faire rentrer plus.", " of income a month. Cut what you can and look for more income.")}</p></div>`;
   w.innerHTML = `<section class="vue-bloc vue-reperes"><h3 class="vue-titre">${t("Mes deux chiffres", "My two numbers")}</h3><div class="vue-corps">
     ${ligne(t("Mon minimum pour vivre par mois", "My minimum to live per month"), min ? money(min) : "—")}
+    ${min && dette ? ligne(t("Ma dette à rembourser par mois", "My debt payment per month"), money(dette)) : ""}
+    ${min ? ligne(t("Ce que je dois recevoir au moins", "What I need to receive at least"), money(besoin)) + `<p class="settings-hint">${t("La vie courante est ", "Living costs are ")}${H.partVie()} % ${t("de ce que tu reçois ; le reste va à la dîme et aux autres parts.", "of what you receive; the rest goes to tithe and the other shares.")}</p>` : ""}
     ${ligne(t("Ce que je gagne en moyenne", "My average income") + (moy ? ` <small>(${moy.n} ${t("mois", "months")})</small>` : ""), moy ? money(moy.montant) : "—")}
     ${avis}
     <div class="bud-liens"><button type="button" class="link-btn" id="repMin">${t(min ? "Modifier mon minimum" : "Écrire mon minimum", min ? "Edit my minimum" : "Write my minimum")}</button><button type="button" class="link-btn" id="repGains">${t("Mes 6 derniers mois", "My last 6 months")}</button></div></div></section>`;
@@ -69,15 +77,24 @@ export function rendreReperes() {
 
 function ouvrirMinimum() {
   const { t } = H, rep = H.B().reperes || {};
-  const L = { logement: t("Logement (loyer, eau, électricité)", "Housing (rent, water, power)"), nourriture: t("Nourriture", "Food"), transport: t("Transport pour aller travailler", "Transport to work"), sante: t("Santé (soins, médicaments)", "Health (care, medicine)"), autres: t("Téléphone et autres choses obligatoires", "Phone and other essentials") };
+  const L = { logement: t("Logement (loyer, eau, électricité)", "Housing (rent, water, power)"), nourriture: t("Nourriture", "Food"), transport: t("Transport", "Transport"), communication: t("Communication (téléphone, internet)", "Communication (phone, internet)"), sante: t("Santé", "Health"), hygiene: t("Habits et hygiène indispensables", "Essential clothing and hygiene"), education: t("Éducation des enfants", "Children's education"), parents: t("Soins aux parents", "Care for parents"), impots: t("Impôts, frais et cotisations", "Taxes, fees and dues"), autres: t("Autre chose obligatoire", "Other essential"), formation: t("Formation et livres (facultatif)", "Training and books (optional)"), famille: t("Famille et proches (facultatif)", "Family (optional)") };
+  const saisi = (k) => (rep.saisi && rep.saisi[k] !== undefined ? rep.saisi[k] : rep.min && rep.min[k]) || "";
+  const freq = (k) => `<select class="text-input" id="fq_${k}" aria-label="${t("Fréquence", "Frequency")}">${[[1, t("par mois", "a month")], [3, t("par trimestre", "a quarter")], [12, t("par an", "a year")]].map(([v, l]) => `<option value="${v}"${((rep.freq && rep.freq[k]) || 1) === v ? " selected" : ""}>${l}</option>`).join("")}</select>`;
   const m = H.ouvrir(`${H.entete(t("Mon minimum pour vivre", "My minimum to live"))}
-    <p class="settings-hint">${t("La somme en dessous de laquelle tu ne peux pas descendre. Pas le confort, pas les sorties. Ton coussin sera calculé sur elle.", "The amount you cannot go below. No comfort, no outings. Your cushion will be based on it.")}</p>
-    ${POSTES_MIN.map((k) => champ("min_" + k, L[k], rep.min && rep.min[k])).join("")}
+    <p class="settings-hint">${t("La somme en dessous de laquelle tu ne peux pas descendre. Pas les loisirs, pas les cérémonies. La dette est ajoutée d'après ton plan : ne la retape pas. Laisse vide ce qui ne te concerne pas.", "The amount you cannot go below. No leisure, no ceremonies. Debt is added from your plan: do not retype it. Leave blank what does not apply.")}</p>
+    ${POSTES_MIN.map((k) => champ("min_" + k, L[k], saisi(k)) + freq(k)).join("")}
+    <p class="bud-reste" id="minTotal"></p>
     <div class="bud-actions"><button class="btn-primary" id="repOk">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
   m.classList.add("ret-fen");
+  const lire = () => {
+    const s = {}, f = {}, min = {};
+    POSTES_MIN.forEach((k) => { s[k] = Math.max(0, Math.round(+m.querySelector("#min_" + k).value || 0)); f[k] = +m.querySelector("#fq_" + k).value; min[k] = parMois(s[k], f[k]); });
+    return { saisi: s, freq: f, min };
+  };
+  const total = () => { m.querySelector("#minTotal").textContent = t("Minimum par mois : ", "Minimum a month: ") + H.money(totalMin(lire())); };
+  total(); m.addEventListener("input", total); m.addEventListener("change", total);
   m.querySelector("#repOk").addEventListener("click", () => {
-    const min = Object.fromEntries(POSTES_MIN.map((k) => [k, Math.max(0, Math.round(+m.querySelector("#min_" + k).value || 0))]));
-    H.B().reperes = { ...rep, min }; H.minimumChange(); H.fermer(); H.sauver();
+    H.B().reperes = { ...rep, ...lire() }; H.minimumChange(); H.fermer(); H.sauver();
   });
 }
 
