@@ -50,7 +50,7 @@ export function effacer(donnees, portee, actId) {
     Object.keys(B.budgetAct || {}).forEach((k) => { if (de(k)) delete B.budgetAct[k]; });
     B.prix = (B.prix || []).filter((p) => !de(p.actId));
     B.docs = (B.docs || []).filter((d) => !de(d.actId));
-    [B.vendeurs, B.numDocs].forEach((o) => Object.keys(o || {}).forEach((k) => { if (de(k)) delete o[k]; }));
+    [B.vendeurs, B.numDocs, B.treso].forEach((o) => Object.keys(o || {}).forEach((k) => { if (de(k)) delete o[k]; }));
     if (portee === "vider") comptes.forEach((c) => { if (vise.has(c.id)) c.solde = 0; });
     else { B.comptes = comptes.filter((c) => !(estCaisseAct(c) && vise.has(c.id))); B.activites = activites.filter((a) => !idsAct.has(a.id)); }
     if (!une) delete B.apportDepuis;

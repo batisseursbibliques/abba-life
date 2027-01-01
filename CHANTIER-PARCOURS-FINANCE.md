@@ -22,7 +22,7 @@ Document de suivi et de reprise. Dernière mise à jour : 31 décembre 2026.
 | 6 | Biens (terrain, moto…) dans la valeur nette | Fait (Life v162), à tester |
 | 7 | Prix de revient et seuil de rentabilité | Fait (Life v164), testé |
 | 8 | Devis et facture | Fait (Life v165), testé ; APK 4 |
-| 9 | Trésorerie prévisionnelle | À faire |
+| 9 | Trésorerie prévisionnelle | Fait (Life v167), à tester |
 | 10 | Renvois du M14 vers Life | À faire (en dernier) |
 
 Ordre conseillé : 5, 6, 7, 8, 9, 10.
@@ -80,6 +80,7 @@ Les choix ci-dessous sont des **propositions**. L'utilisateur peut les changer. 
 - **01/01/2027** : point 8 publié (v165) : fichier `facture.js`, données `B.docs`, `B.vendeurs`, `B.numDocs`, accordéon « Devis et factures ». Limite connue : l'APK Android n'a pas les modules de partage de fichier, il n'envoie que le texte par WhatsApp (image et PDF depuis Chrome). Un nouvel APK lèverait la limite (à décider avec l'utilisateur). Ensuite : point 9.
 - **01/01/2027** : APK 4 d'essai (branche `apk-essai`, release « essai », module `AbbaPartage`) ; web v166 prêt. APRÈS le test de l'utilisateur : fusionner `apk-essai` dans `main` (publie la release des membres), puis passer `VERSION_APK` à 4 dans `abba-gestion/public/abba-batisseur/hub.js` (et son cache `sw.js`) pour proposer la mise à jour.
 - **01/01/2027** : APK 4 testé par l'utilisateur et publié aux membres (`VERSION_APK` = 4, cache hub v45). Reste : point 9 puis point 10.
+- **01/01/2027** : point 9 publié (v167) : fichier `tresorerie.js`, données `B.treso`, accordéon « Trésorerie à venir ». Reste le point 10.
 
 ## 6. Message pour reprendre depuis un autre compte Claude
 > Je continue le chantier « Parcours → Finances » d'ABBA Life. Voici le jeton GitHub. Clone `abba-life`, lis entièrement `CHANTIER-PARCOURS-FINANCE.md`, reprends au premier point non fait de la section 2, présente-moi ce que tu vas construire, puis publie et mets le document à jour.

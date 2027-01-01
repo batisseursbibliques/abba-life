@@ -26,6 +26,7 @@ import * as C from "/abba-batisseur/budget-cible.js";
 import { brancherBiens, htmlBiens, ouvrirBien, totalBiens, ecartBiens } from "./biens.js";
 import { brancherPrix, rendrePrix } from "./prix.js";
 import { brancherFacture, rendreFactures } from "./facture.js";
+import { brancherTreso, rendreTreso } from "./tresorerie.js";
 import { brancherProtection, rendreProtection } from "./protection.js";
 import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin } from "./reperes.js";
 import { analyserActivite } from "./dictee-act.js";
@@ -66,6 +67,7 @@ export function initBudget(ctx) {
     creerCreance: ({ actId, nom, total, reste, echeance, facture }) => { const c = { id: "cr_" + Date.now() + "_" + alea5(), activiteId: actId, sens: "client", nom, montantInitial: total, montantRestant: reste, creeLe: X.todayStr(), facture, ...(echeance ? { echeance } : {}) }; (B.credits = B.credits || []).push(c); return c; },
     encaisser: ({ actId, montant, caisse, date, note, credit, acompte }) => { const a = vivesActs().find((x) => x.id === actId); return X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + alea5(), type: "revenu", category: acompte ? catAvance(a) : catPaiementClient(a), date, note, amount: montant, compte: caisse, ...(credit ? { credit } : {}) }); },
     change: () => { sauver(); rendreActivite(); } });
+  brancherTreso({ t, money, esc, ouvrir, fermer, entete, nomMois, bandeAct, B: () => B, caisse: (a) => soldeActivite(a), chargesDe: (a) => (((B.budgetAct || {})[a.id] || {}).charges || []).reduce((s, c) => s + (c.montant || 0), 0), change: () => { sauver(); rendreActivite(); } });
   brancherBiens({ t, money, esc, ouvrir, fermer, entete, X: () => X, B: () => B, change: () => { prendreInstantane(); sauver(); X.rerender(); } });
   brancherProtection({ t, money, esc, ouvrir, fermer, entete, sauver, X: () => X, B: () => B, rendre: () => X.rerender() });
   document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-bud-soldes]")) { e.preventDefault(); ouvrirSoldes(); } });
@@ -2128,6 +2130,7 @@ function rendreBudgetAct(cle, txs) {
   const sel = activiteSel(), acts = sel ? [sel] : vivesActs();
   w.innerHTML = acts.map((a) => blocBudgetAct(a, cle, txs, !sel && acts.length > 1)).join("");
   rendrePrix(acts, !sel && acts.length > 1);
+  rendreTreso(acts, !sel && acts.length > 1, C.moisDe(X.todayStr()), (a) => suiviCharges(a, C.moisDe(X.todayStr()), txs).reste);
   rendreFactures(acts, !sel && acts.length > 1);
   const reste = acts.reduce((s, a) => s + suiviCharges(a, cle, txs).reste, 0), objs = acts.filter((a) => suiviCharges(a, cle, txs).objectif);
   if (sm) sm.textContent = reste > 0 ? t("Charges à payer : ", "Costs to pay: ") + X.fmtNum(reste) : objs.length ? t("Objectif : ", "Goal: ") + X.fmtNum(objs.reduce((s, a) => s + suiviCharges(a, cle, txs).objectif, 0)) : t("À régler", "To set up");
