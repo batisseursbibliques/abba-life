@@ -46,6 +46,10 @@ export function rendreFactures(acts, bande) {
   if (s) s.textContent = nb ? nb + " " + t(nb > 1 ? "documents" : "document", nb > 1 ? "documents" : "document") : t("Aucun", "None");
 }
 
+const dernier = (actId, type) => (((H.B().numDocs || {})[actId] || {})[type] || 0);
+const fixerDernier = (actId, type, n) => { const B = H.B(); B.numDocs = { ...(B.numDocs || {}), [actId]: { ...((B.numDocs || {})[actId] || {}), [type]: n } }; };
+const saisi = (e) => Math.min(999999, Math.max(0, Math.round(Number(e && e.value) || 0)));
+
 function mesInfos(actId, suite) {
   const { t } = H, a = H.actes().find((x) => x.id === actId); if (!a) return;
   const v = vendeur(actId);
@@ -56,10 +60,17 @@ function mesInfos(actId, suite) {
     ${champ("paiement", t("Comment on te paie", "How to pay you"), v.paiement, "text", t("Ex. Mobile Money au 01…, ou espèces", "E.g. Mobile Money on 01…, or cash"))}
     <label class="bud-check"><input type="checkbox" id="fx_tva"${v.tva ? " checked" : ""}> ${t("Je suis autorisé à facturer la TVA (18 %)", "I am allowed to charge VAT (18%)")}</label>
     <p class="settings-hint">${t("Ne coche que si tu es au régime réel. Dans le doute, demande à la DGI ou à un comptable.", "Tick only if you are under the real tax regime. If in doubt, ask the tax office or an accountant.")}</p>
+    <p class="eyebrow">${t("Numérotation", "Numbering")}</p>
+    ${champ("ndevis", t("Numéro du prochain devis", "Next quote number"), dernier(actId, "devis") + 1, "number")}${champ("nfacture", t("Numéro de la prochaine facture", "Next invoice number"), dernier(actId, "facture") + 1, "number")}
+    <p class="settings-hint">${t("Tu faisais déjà des factures ? Écris le numéro qui suit ta dernière. On peut avancer, jamais revenir en arrière : deux documents n'ont pas le même numéro.", "Already invoicing? Enter the number after your last one. You can move forward, never back: no two documents share a number.")}</p>
+    <p class="auth-error" id="fx_err"></p>
     <div class="bud-actions"><button class="btn-primary" id="fx_ok">${t("Enregistrer", "Save")}</button><button class="btn-secondary" data-bud-x>${t("Annuler", "Cancel")}</button></div>`);
   m.classList.add("ret-fen");
   m.querySelector("#fx_ok").addEventListener("click", () => {
     const g = (i) => m.querySelector("#fx_" + i).value.trim();
+    const nums = ["devis", "facture"].map((type) => ({ type, n: saisi(m.querySelector("#fx_n" + type)) }));
+    if (nums.some((x) => x.n <= dernier(actId, x.type))) { m.querySelector("#fx_err").textContent = t("Ce numéro est déjà passé. Le plus petit possible : devis " + (dernier(actId, "devis") + 1) + ", facture " + (dernier(actId, "facture") + 1) + ".", "That number is already used. Lowest possible: quote " + (dernier(actId, "devis") + 1) + ", invoice " + (dernier(actId, "facture") + 1) + "."); return; }
+    nums.forEach((x) => fixerDernier(actId, x.type, x.n - 1));
     H.B().vendeurs = { ...(H.B().vendeurs || {}), [actId]: { nom: g("nom") || a.nom, adresse: g("adresse"), tel: g("tel"), rccm: g("rccm"), ifu: g("ifu"), paiement: g("paiement"), tva: m.querySelector("#fx_tva").checked } };
     H.fermer(); H.change(); if (suite) suite();
   });
@@ -72,6 +83,7 @@ function ecrire(actId, type, modele, modifier) {
   const d = modele || {}, v = vendeur(actId), auj = H.aujourdhui(), fac = type === "facture";
   const ouverts = fac ? H.clientsOuverts(actId) : [], caisses = fac ? H.caisses(actId) : [];
   const m = H.ouvrir(`${H.entete((fac ? t("Facture", "Invoice") : t("Devis", "Quote")) + " · " + esc(a.nom))}
+    ${!modifier && !dernier(actId, type) ? `${champ("num", fac ? t("Numéro de cette facture", "Number of this invoice") : t("Numéro de ce devis", "Number of this quote"), 1, "number")}<p class="settings-hint">${t("Première fois ici. Si tu en as déjà fait ailleurs, écris le numéro qui suit ton dernier ; sinon laisse 1. La suite se compte toute seule.", "First time here. If you made some elsewhere, enter the number after your last one; otherwise keep 1. The rest follows by itself.")}</p>` : ""}
     ${champ("client", t("Client", "Customer"), d.client)}${champ("ctel", t("Son téléphone (facultatif)", "Phone (optional)"), d.clientTel, "tel")}${champ("cifu", t("Son IFU (si c'est une entreprise)", "Tax number (if a business)"), d.clientIfu)}
     <p class="eyebrow">${t("Ce qui est vendu", "Items")}</p><div id="fx_lignes"></div>
     <button type="button" class="link-btn" id="fx_plus">+ ${t("Ajouter une ligne", "Add a line")}</button>
@@ -114,8 +126,8 @@ function ecrire(actId, type, modele, modifier) {
     const B = H.B(), docs = [...(B.docs || [])];
     if (modifier) { doc.num = d.num; docs[docs.findIndex((y) => y.id === d.id)] = doc; }
     else {
-      const n = (((B.numDocs || {})[actId] || {})[type] || 0) + 1;
-      B.numDocs = { ...(B.numDocs || {}), [actId]: { ...((B.numDocs || {})[actId] || {}), [type]: n } };
+      const n = q("num") ? Math.max(1, saisi(q("num"))) : dernier(actId, type) + 1;
+      fixerDernier(actId, type, n);
       doc.num = numeroDoc(type, n); docs.push(doc);
       if (fac && d.id) { const i = docs.findIndex((y) => y.id === d.id); if (i >= 0) docs[i] = { ...docs[i], facture: doc.num }; }
     }
