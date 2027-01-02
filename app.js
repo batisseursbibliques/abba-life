@@ -10,7 +10,7 @@ import { DECLARATION } from "./declaration.js";
 import { estNatif, lireNatif, pauseNatif } from "./voixNative.js";
 import { analyser, trouverProjet } from "./dictee.js";
 import { echeancesProtection } from "./protection.js";
-import { annulerPaiements, fermerAccordeons, initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, budgetPret, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, peutDetailler, ouvrirVente, ouvrirDicteeActivite } from "./budget.js";
+import { annulerPaiements, fermerAccordeons, initBudget, setBudget, reinitBudget, rendreFinance, rendreAccueil, banniere, apresRevenu, restaurer as restaurerBudget, budgetActuel, budgetPret, chargerCacheLocal, projetsListe, favorisListe, appliquerProjets, lierEpargne, apresEpargne, comptesListe, compteParDefaut, memoriserCompte, estPerso, comptePourCategorie, categoriePersoSeule, dimeBaseDuMois, espaceActivite, activitesVives, activiteChoisie, caissesActivite, categoriesActivite, achatStockSiSuivi, peutDetailler, ouvrirVente, ouvrirDicteeActivite } from "./budget.js";
 import { effacer, initEffacer } from "./effacer.js";
 import { chargerStockLocal, setStock, reinitStock, stockActuel, restaurerStock, oublierTx } from "./stock.js";
 
@@ -2141,6 +2141,10 @@ function setupTxModal() {
       if (!tx.note && (proj || nomNouveau)) tx.note = (sensProjet === "depot" ? "Épargne · " : "Retrait · ") + (proj ? proj.nom : nomNouveau);
       if (proj) appliquerProjets([{ type: "ajout", id: proj.id, montant: (sensProjet === "depot" ? 1 : -1) * Math.round(amount) }]);
       else if (sensProjet === "depot" && choix === "nouveau") appliquerProjets([{ type: "nouveau", nom: nomNouveau, cible: Math.round(Number(document.getElementById("txProjetCible").value) || 0), deja: Math.round(amount) }]);
+      if (sensProjet === "depot") {
+        if (proj || choix === "nouveau") lierEpargne(tx.id, proj && proj.id, amount, nomNouveau);
+        else tx.aRanger = true;
+      }
     }
     const actDette = txDetteAction();   // remboursement, emprunt, prêt : la barre de la dette avance, comme avec la dictée
     let dettesTouchees = false;
@@ -2174,6 +2178,7 @@ function setupTxModal() {
     renderHistorique();
     closeTxModal();
     apresRevenu(tx);
+    if (tx.aRanger) apresEpargne([tx]);
   });
 }
 /* ============================================================
@@ -2357,7 +2362,7 @@ async function dicteeEnregistrer() {
   if (aGarder.some((l) => l.type === "misdecote" && l.dest.mode === "choisir")) { dEl("dicteeEtat").textContent = "Choisis d'abord pour quoi tu as mis de côté (ligne marquée ⚠)."; return; }
   if (aGarder.some((l) => l.type === "misdecote" && l.dest.mode === "nouveau" && !(l.dest.nom || "").trim())) { dEl("dicteeEtat").textContent = "Donne un nom au nouveau projet d'épargne."; return; }
   dEl("dicteeEtat").textContent = "";
-  const mois = new Set(), opsMd = [];
+  const mois = new Set(), opsMd = [], libres = [], liens = [];
   for (const l of aGarder) {
     const date = l.date || todayStr(), mk = monthKeyOf(date);
     await ensureMonthLoaded(mk);
@@ -2371,7 +2376,10 @@ async function dicteeEnregistrer() {
         continue;
       }
       const nomP = d.mode === "projet" ? d.nom : d.mode === "nouveau" ? (d.nom || "").trim() : "";
-      bk.transactions.push({ id: newTxId(), type: "depense", category: "Épargne", date, note: nomP ? "Épargne · " + nomP : "Mis de côté", amount: l.montant, ...(comptesListe().length ? { compte: comptePourCategorie("Épargne", l.compte || compteParDefaut()) } : {}) }); mois.add(mk);
+      const md = { id: newTxId(), type: "depense", category: "Épargne", date, note: nomP ? "Épargne · " + nomP : "Mis de côté", amount: l.montant, ...(comptesListe().length ? { compte: comptePourCategorie("Épargne", l.compte || compteParDefaut()) } : {}) };
+      if (d.mode === "projet" || d.mode === "nouveau") liens.push([md.id, d.mode === "projet" ? d.id : null, l.montant, nomP]);
+      else { md.aRanger = true; libres.push(md); }
+      bk.transactions.push(md); mois.add(mk);
       if (d.mode === "projet") opsMd.push({ type: "ajout", id: d.id, montant: l.montant });
       else if (d.mode === "nouveau") opsMd.push({ type: "nouveau", nom: nomP, cible: d.cible || 0, deja: l.montant });
       continue;
@@ -2382,6 +2390,11 @@ async function dicteeEnregistrer() {
       tx.poste = l.poste.id;
       if (!bk.reserves) bk.reserves = {};
       bk.reserves[l.poste.id] = Math.max(0, (bk.reserves[l.poste.id] || 0) - l.montant);
+    }
+    if (tx.type === "depense" && tx.category === "Épargne") {
+      const p = l.projet;
+      if (p && (p.mode === "existant" || p.mode === "nouveau")) liens.push([tx.id, p.mode === "existant" ? p.id : null, l.montant, p.nom]);
+      else { tx.aRanger = true; libres.push(tx); }
     }
     bk.transactions.push(tx); mois.add(mk);
   }
@@ -2406,10 +2419,12 @@ async function dicteeEnregistrer() {
     else if (p.mode === "nouveau" && p.sens === "depot") opsProjets.push({ type: "nouveau", nom: p.nom, cible: p.cible || 0, deja: l.montant });
   });
   if (opsProjets.length) appliquerProjets(opsProjets);
+  liens.forEach((x) => lierEpargne(...x));
   const d = parseDate(aGarder[aGarder.length - 1].date || todayStr());
   financeViewMonth = d.getMonth(); financeViewYear = d.getFullYear();
   renderFinancePanel(); renderDashboard(); renderHistorique();
   dEl("dicteeTexte").value = ""; dicteeLignes = [];
+  if (libres.length) setTimeout(() => { dEl("dicteeOverlay").classList.remove("open"); apresEpargne(libres); }, 0);
   dEl("dicteeResultat").innerHTML = `<p class="dictee-ok">✅ ${aGarder.length} mouvement${aGarder.length > 1 ? "s enregistrés" : " enregistré"}. Le suivi financier est à jour.</p><button type="button" class="btn-secondary full" id="dicteeFermerOk">Fermer</button>`;
   dEl("dicteeEtat").textContent = "";
 }

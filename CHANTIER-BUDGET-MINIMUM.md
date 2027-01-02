@@ -25,4 +25,4 @@ Vérifications : syntaxe, essais Node, cache `sw.js` augmenté, `effacer.js`, wo
 
 ## Point 6 : ranger l'épargne (validé le 02/01/2027)
 - [x] « C'est fait » : sans autre projet → coussin ; sinon choisir coussin, projet ou Partager (coussin d'abord jusqu'à 1 semaine, puis projets selon le besoin du mois). Bouton « Ranger mon épargne » pour ce qui n'est pas rangé. Suppression : coussin/projet et dette (`detteId`, nouveaux mouvements seulement) reviennent. Publié v173, à tester.
-- [ ] « + Mouvement » sans projet choisi et dictée : même question.
+- [x] « + Mouvement » sans projet choisi et dictée : même question (v174), à tester. Avec un projet choisi, la suppression retire aussi la somme.

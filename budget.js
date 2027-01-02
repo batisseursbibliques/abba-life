@@ -2557,7 +2557,14 @@ function definirDepenseMois() {
 const NIVEAU_COURT = (n) => n === 0.25 ? t("1 semaine", "1 week") : n + " " + t("mois", "months");
 const NIVEAU_LIB = (n) => n === 0.25 ? t("Premier palier : 1 semaine de dépenses", "First step: 1 week of spending") : n === 1 ? t("1 mois de dépenses", "1 month of spending") : n === 3 ? t("3 mois de dépenses", "3 months of spending") : t("6 mois de dépenses, le plus prudent quand les revenus varient", "6 months of spending, the safest when income varies");
 /* L'épargne mise de côté sur un revenu va dans le coussin ou un projet ; B.versEpargne[idMouvement] permet de l'annuler. */
-const epargneARanger = () => txPerso().filter((x) => x.type === "depense" && x.category === "Épargne" && [t("Mis de côté sur un revenu", "Set aside from income"), "Mis de côté sur un revenu"].includes(x.note) && !(B.versEpargne || {})[x.id]);
+const epargneARanger = () => txPerso().filter((x) => x.type === "depense" && x.category === "Épargne" && (x.aRanger || [t("Mis de côté sur un revenu", "Set aside from income"), "Mis de côté sur un revenu"].includes(x.note)) && !(B.versEpargne || {})[x.id]);
+/* Épargne saisie à la main ou dictée : garder le lien avec le projet (pour la suppression), ou demander où va l'argent. */
+export function lierEpargne(txId, projetId, montant, nom) {
+  const p = (B.projets || []).find((y) => y.id === projetId) || [...(B.projets || [])].reverse().find((y) => y.nom === nom);
+  if (!p) return;
+  B.versEpargne = B.versEpargne || {}; B.versEpargne[txId] = [{ id: p.id, montant: Math.round(montant) }]; sauver();
+}
+export function apresEpargne(txs) { if (txs.length) rangerEpargne(txs); }
 function rangerEpargne(txs) {
   assurerCoussin();
   const cou = coussinProjet(), total = Math.round(txs.reduce((a, x) => a + x.amount, 0)); if (!cou || !total) return;
