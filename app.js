@@ -1717,7 +1717,7 @@ async function mouvementDette(d, montant, compte, date) {
   await enregistrerTx({
     id: newTxId(), type: sens === "dois" ? "depense" : "revenu",
     category: sens === "dois" ? "Remboursement de dette" : "Remboursement reçu",
-    date: date || todayStr(), note: sens === "dois" ? `Remboursement — ${d.nom}` : `${d.nom} m'a remboursé`, amount: m,
+    date: date || todayStr(), note: sens === "dois" ? `Remboursement — ${d.nom}` : `${d.nom} m'a remboursé`, amount: m, detteId: d.id,
     ...(compte ? { compte: comptePourCategorie(sens === "dois" ? "Remboursement de dette" : "Remboursement reçu", compte) } : {}),
   });
   if (compte) memoriserCompte(comptePourCategorie("Remboursement de dette", compte));
@@ -1987,6 +1987,10 @@ function deleteTx(id) {
   DATA.transactions = DATA.transactions.filter(t => !ids.has(t.id));
   oublierTx([...ids]);
   annulerPaiements(liees);
+  // supprimer un remboursement : la dette remonte
+  let detteRendue = false;
+  liees.forEach(x => { const d = x.detteId && (DATA.dettes || []).find(y => y.id === x.detteId); if (d) { d.montantRestant += x.amount; detteRendue = true; } });
+  if (detteRendue) saveDettesData();
   new Set(liees.map(t => monthKeyOf(t.date))).forEach(mk => {
     if (MONTHS_CACHE[mk]) {
       MONTHS_CACHE[mk].transactions = (MONTHS_CACHE[mk].transactions || []).filter(t => !ids.has(t.id));
@@ -2146,7 +2150,7 @@ function setupTxModal() {
         let m = Math.round(amount);
         if (m > d.montantRestant && !confirm(`Le montant dépasse le reste (${fmtNum(d.montantRestant)} ${DATA.settings.currency}). Enregistrer seulement ${fmtNum(d.montantRestant)} ${DATA.settings.currency} ?`)) return;
         m = Math.min(m, d.montantRestant);
-        d.montantRestant -= m; tx.amount = m; dettesTouchees = true;
+        d.montantRestant -= m; tx.amount = m; tx.detteId = d.id; dettesTouchees = true;
         if (!tx.note) tx.note = actDette === "remboursement" ? `Remboursement à ${d.nom}` : `${d.nom} m'a remboursé`;
       }
     } else if (actDette === "emprunt" || actDette === "pret") {

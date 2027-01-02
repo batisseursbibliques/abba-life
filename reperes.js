@@ -38,6 +38,18 @@ export function ajuster(voulu, dispo) {
   return r;
 }
 
+/* Pure. Coussin d'abord jusqu'au palier, puis les projets selon leur besoin du mois (au prorata), le surplus au coussin. */
+export function proposerPartage(montant, coussin, projets, palier, mois) {
+  const r = { [coussin.id]: Math.min(montant, Math.max(0, palier - coussin.deja)) };
+  let reste = montant - r[coussin.id];
+  const rang = (c) => +c.slice(0, 4) * 12 + +c.slice(5, 7);
+  const besoins = projets.map((p) => [p.id, Math.max(0, Math.ceil((p.cible - p.deja) / (p.date ? Math.max(1, rang(p.date) - rang(mois) + 1) : 12)))]);
+  const total = besoins.reduce((a, b) => a + b[1], 0), k = total > reste ? reste / total : 1;
+  besoins.forEach(([id, b]) => { r[id] = Math.floor(b * k); });
+  r[coussin.id] += reste - besoins.reduce((a, [id]) => a + r[id], 0);
+  return r;
+}
+
 /* Pure. cles = 6 mois entiers (du plus récent au plus ancien) ; ecrits = B.reperes.gains ; notes = revenus notés par mois.
    Un mois à zéro compte dès que le suivi a commencé ; les mois d'avant sont ignorés. */
 export function moyenneGains(cles, ecrits, notes) {

@@ -28,7 +28,7 @@ import { brancherPrix, rendrePrix } from "./prix.js";
 import { brancherFacture, rendreFactures } from "./facture.js";
 import { brancherTreso, rendreTreso } from "./tresorerie.js";
 import { brancherProtection, rendreProtection } from "./protection.js";
-import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin, CAT_MIN, partPeriode, revenuNecessaire, ouvrirMinimum, ajuster } from "./reperes.js";
+import { brancherReperes, rendreReperes, rendreBoutonPret, totalMin, CAT_MIN, partPeriode, revenuNecessaire, ouvrirMinimum, ajuster, proposerPartage } from "./reperes.js";
 import { analyserActivite } from "./dictee-act.js";
 import { stockActuel, oublierTx, rendreStock, brancherStock, noterAchats, ajouterDeja, materiel, modifierMateriel, supprimerMateriel, materielsDe, valeurMateriel, present, entrerStock, valeurStock, suit, mvtsDe, article, corrigerArticle, supprimerArticle, articlesDe, coutDe, vendreStock, inventorie, ecartsInventaire, inventorier } from "./stock.js";
 
@@ -1010,6 +1010,8 @@ const nomsClients = (actId) => [...new Set((B.credits || []).filter((c) => c.act
 export function annulerPaiements(txs) {
   let change = false;
   txs.forEach((x) => {
+    const vers = x && (B.versEpargne || {})[x.id];
+    if (vers) { vers.forEach((v) => { const p = B.projets.find((y) => y.id === v.id); if (p) p.deja = Math.max(0, (p.deja || 0) - v.montant); }); delete B.versEpargne[x.id]; change = true; }
     if (x && x.prise && (B.prises || []).some((p) => p.id === x.prise)) { B.prises = B.prises.filter((p) => p.id !== x.prise); change = true; }
     if (!x || !x.credit) return;
     const c = (B.credits || []).find((y) => y.id === x.credit); if (!c) return;
@@ -2554,7 +2556,43 @@ function definirDepenseMois() {
 }
 const NIVEAU_COURT = (n) => n === 0.25 ? t("1 semaine", "1 week") : n + " " + t("mois", "months");
 const NIVEAU_LIB = (n) => n === 0.25 ? t("Premier palier : 1 semaine de dépenses", "First step: 1 week of spending") : n === 1 ? t("1 mois de dépenses", "1 month of spending") : n === 3 ? t("3 mois de dépenses", "3 months of spending") : t("6 mois de dépenses, le plus prudent quand les revenus varient", "6 months of spending, the safest when income varies");
+/* L'épargne mise de côté sur un revenu va dans le coussin ou un projet ; B.versEpargne[idMouvement] permet de l'annuler. */
+const epargneARanger = () => txPerso().filter((x) => x.type === "depense" && x.category === "Épargne" && [t("Mis de côté sur un revenu", "Set aside from income"), "Mis de côté sur un revenu"].includes(x.note) && !(B.versEpargne || {})[x.id]);
+function rangerEpargne(txs) {
+  assurerCoussin();
+  const cou = coussinProjet(), total = Math.round(txs.reduce((a, x) => a + x.amount, 0)); if (!cou || !total) return;
+  const projets = B.projets.filter((p) => p.type !== "coussin" && !(p.cible > 0 && (p.deja || 0) >= p.cible));
+  const verser = (parts) => {
+    B.versEpargne = B.versEpargne || {};
+    const file = Object.entries(parts).filter((e) => e[1] > 0);
+    txs.forEach((x) => {
+      let r = x.amount; B.versEpargne[x.id] = [];
+      for (const e of file) { const v = Math.min(r, e[1]), p = B.projets.find((y) => y.id === e[0]); if (v <= 0 || !p) continue; p.deja = Math.round((p.deja || 0) + v); B.versEpargne[x.id].push({ id: p.id, montant: v }); e[1] -= v; r -= v; }
+    });
+    sauver(); X.rerender();
+    ouvrir(`${entete(t("C'est rangé ✓", "Saved ✓"))}<p>${Object.keys(parts).map((id) => B.projets.find((y) => y.id === id)).filter((p) => p && parts[p.id] > 0).map((p) => `${esc(p.nom)} : <b>${money(p.deja)}</b>`).join("<br>")}</p><div class="bud-actions"><button class="btn-primary" data-bud-x>OK</button></div>`);
+  };
+  if (!projets.length) return verser({ [cou.id]: total });
+  const m = ouvrir(`${entete(t("Où vont ces ", "Where do these ") + money(total) + " ?")}
+    ${[cou, ...projets].map((p) => `<button type="button" class="btn-secondary" data-vers="${esc(p.id)}">${esc(p.nom)}</button>`).join(" ")}
+    <button type="button" class="btn-primary" id="epPartager">${t("Partager", "Split")}</button>
+    <div id="epListe"></div>`);
+  m.querySelectorAll("[data-vers]").forEach((b) => b.addEventListener("click", () => verser({ [b.dataset.vers]: total })));
+  m.querySelector("#epPartager").addEventListener("click", () => {
+    const prop = proposerPartage(total, { id: cou.id, deja: cou.deja || 0 }, projets.map((p) => ({ id: p.id, cible: p.cible || 0, deja: p.deja || 0, date: p.date })), Math.round(0.25 * (cou.depenseMois || totalMin(B.reperes))), C.moisDe(X.todayStr()));
+    const z = m.querySelector("#epListe"), liste = [cou, ...projets];
+    z.innerHTML = liste.map((p, i) => `<label class="field"><span>${esc(p.nom)}</span><input class="text-input" type="number" inputmode="numeric" min="0" data-part="${i}" value="${prop[p.id] || 0}"></label>`).join("") + `<p class="bud-reste" id="epReste"></p><button type="button" class="btn-primary" id="epOk">${t("Valider le partage", "Confirm the split")}</button>`;
+    const champs = [...z.querySelectorAll("[data-part]")], ok = z.querySelector("#epOk");
+    const maj = () => { const e = total - champs.reduce((a, c) => a + num(c.value), 0); ok.disabled = e !== 0; z.querySelector("#epReste").textContent = e ? t("Écart à corriger : ", "Difference to fix: ") + money(e) : ""; };
+    z.addEventListener("input", maj); maj();
+    ok.addEventListener("click", () => verser(Object.fromEntries(liste.map((p, i) => [p.id, num(champs[i].value)]))));
+  });
+}
 function carteCoussin() {
+  const a = epargneARanger().reduce((s, x) => s + x.amount, 0);
+  return (a ? `<button type="button" class="btn-primary" data-ep-ranger>${t("Ranger mon épargne : ", "Place my savings: ")}${money(a)}</button>` : "") + carteCoussinBase();
+}
+function carteCoussinBase() {
   const p = coussinProjet(); if (!p) return "";
   majCoussin();
   const niveau = NIVEAUX.includes(p.niveau) ? p.niveau : 1, dm = p.depenseMois || 0, cible = dm ? Math.round(niveau * dm) : 0, deja = p.deja || 0;
@@ -2971,6 +3009,7 @@ export function rendreFinance() {
   }));
   const aj = document.getElementById("budProjAjout"); if (aj) aj.addEventListener("click", ouvrirProjet);
   w.querySelectorAll("[data-bud-proj-add]").forEach((b) => b.addEventListener("click", () => ajouterSomme(b.dataset.budProjAdd)));
+  w.querySelectorAll("[data-ep-ranger]").forEach((b) => b.addEventListener("click", () => rangerEpargne(epargneARanger())));
   w.querySelectorAll("[data-bud-cou-dm]").forEach((b) => b.addEventListener("click", () => definirDepenseMois()));
   w.querySelectorAll("[data-bud-cou-use]").forEach((b) => b.addEventListener("click", () => { const r = calculerDepenseVie(), p = coussinProjet(); if (!r || !p) return; p.depenseMois = r.montant; p.source = r.source; p.nbMois = r.n; p.cibleMois = C.moisDe(X.todayStr()); p.cible = Math.round((p.niveau || 1) * r.montant); sauver(); X.rerender(); }));
   w.querySelectorAll("[data-bud-proj-ret]").forEach((b) => b.addEventListener("click", () => { if (X.ouvrirRetrait) X.ouvrirRetrait(b.dataset.budProjRet); }));
@@ -3066,6 +3105,7 @@ export function apresRevenu(tx) {
     <p class="settings-hint">${t("Si tu l'as fait (ou si tu le fais maintenant), enregistre-le : ton suivi sera à jour.", "If you have done it (or are doing it now), record it: your tracking will be up to date.")}</p>
     <div class="bud-actions"><button class="btn-primary" id="apOk">${t("C'est fait : l'enregistrer", "Done: record it")}</button><button class="btn-secondary" data-bud-x>${t("Pas maintenant", "Not now")}</button></div>`);
   m.querySelector("#apOk").addEventListener("click", async () => {
+    const epargne = [];
     for (let i = 0; i < lignes.length; i++) {
       if (!m.querySelector(`[data-pc="${i}"]`).checked) continue;
       const v = num(m.querySelector(`[data-pm="${i}"]`).value); if (!v) continue;
@@ -3078,8 +3118,11 @@ export function apresRevenu(tx) {
         }
         continue;
       }
-      await X.ajouterMouvement({ id: "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7), type: "depense", category: lignes[i].cat, date: tx.date, note: t("Mis de côté sur un revenu", "Set aside from income"), amount: Math.round(v), ...(tx.compte ? { compte: tx.compte } : {}) });
+      const idTx = "tx_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+      if (lignes[i].cat === "Épargne") epargne.push({ id: idTx, amount: Math.round(v) });
+      await X.ajouterMouvement({ id: idTx, type: "depense", category: lignes[i].cat, date: tx.date, note: t("Mis de côté sur un revenu", "Set aside from income"), amount: Math.round(v), ...(tx.compte ? { compte: tx.compte } : {}) });
     }
     fermer();
+    if (epargne.length) rangerEpargne(epargne);
   });
 }

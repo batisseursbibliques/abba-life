@@ -22,3 +22,7 @@ Vérifications : syntaxe, essais Node, cache `sw.js` augmenté, `effacer.js`, wo
 > Voici le jeton GitHub. Clone `abba-life`, lis `CHANTIER-BUDGET-MINIMUM.md`, reprends au premier point non coché, publie et mets le cahier à jour.
 
 - 01/01/2027 : décision de l'utilisateur (v172) : la dette ne passe pas avant la communication ; les deux se partagent à parts égales, après nourriture, logement, santé, transport.
+
+## Point 6 : ranger l'épargne (validé le 02/01/2027)
+- [x] « C'est fait » : sans autre projet → coussin ; sinon choisir coussin, projet ou Partager (coussin d'abord jusqu'à 1 semaine, puis projets selon le besoin du mois). Bouton « Ranger mon épargne » pour ce qui n'est pas rangé. Suppression : coussin/projet et dette (`detteId`, nouveaux mouvements seulement) reviennent. Publié v173, à tester.
+- [ ] « + Mouvement » sans projet choisi et dictée : même question.
